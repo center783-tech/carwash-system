@@ -5,6 +5,11 @@ export function getZoneAvailability(date, start, serviceId) {
   return request.get('/zones/availability', { params: { date, start, serviceId } })
 }
 
+// 會員預約：指定日期下各時段的剩餘車位（所有車位區加總） -> [{ time: 'HH:mm', available }]
+export function getSlotAvailability(date, serviceId) {
+  return request.get('/zones/slots', { params: { date, serviceId } })
+}
+
 // 後台用
 export function listZones() {
   return request.get('/admin/zones')

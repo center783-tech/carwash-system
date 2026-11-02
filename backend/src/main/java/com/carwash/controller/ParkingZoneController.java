@@ -1,5 +1,6 @@
 package com.carwash.controller;
 
+import com.carwash.controller.dto.SlotAvailabilityResponse;
 import com.carwash.controller.dto.ZoneAvailabilityResponse;
 import com.carwash.controller.dto.ZoneRequest;
 import com.carwash.controller.dto.ZoneResponse;
@@ -29,6 +30,14 @@ public class ParkingZoneController {
             @RequestParam @DateTimeFormat(pattern = "HH:mm") LocalTime start,
             @RequestParam Long serviceId) {
         return ApiResponse.success(parkingZoneService.availability(date, start, serviceId));
+    }
+
+    /** 會員預約：指定日期下各時段的剩餘車位（所有啟用車位區加總），用來讓滿的時段直接不能選 */
+    @GetMapping("/api/zones/slots")
+    public ApiResponse<List<SlotAvailabilityResponse>> slots(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam Long serviceId) {
+        return ApiResponse.success(parkingZoneService.slotAvailability(date, serviceId));
     }
 
     // 以下僅限後台（SecurityConfig 的 /api/admin/** 規則）

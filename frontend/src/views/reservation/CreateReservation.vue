@@ -11,9 +11,26 @@
 
     <!-- Step 1: 選服務 -->
     <div v-if="activeStep === 0">
-      <el-select v-model="form.serviceId" placeholder="請選擇服務項目" style="width: 100%" @change="onServiceSelected">
-        <el-option v-for="s in services" :key="s.id" :label="`${s.bundle ? '【組合優惠】' : ''}${s.name}（NT$${s.price}）`" :value="s.id" />
-      </el-select>
+      <div class="service-list">
+        <button
+            v-for="s in services"
+            :key="s.id"
+            type="button"
+            class="service-card"
+            :class="{ 'service-card--active': form.serviceId === s.id }"
+            @click="form.serviceId = s.id"
+        >
+          <div class="service-card__head">
+            <strong>{{ s.name }}</strong>
+            <el-tag v-if="s.bundle" type="warning" size="small">組合優惠</el-tag>
+          </div>
+          <p v-if="s.description" class="service-card__desc">{{ s.description }}</p>
+          <div class="service-card__meta">
+            <span class="price-tag">NT$ {{ s.price }}</span>
+            <span>約 {{ s.durationMinutes }} 分鐘</span>
+          </div>
+        </button>
+      </div>
       <div class="step-actions">
         <el-button type="primary" :disabled="!form.serviceId" @click="activeStep = 1">下一步</el-button>
       </div>
@@ -22,7 +39,7 @@
     <!-- Step 2: 選日期時段 -->
     <div v-else-if="activeStep === 1">
       <el-alert type="info" :closable="false" show-icon style="margin-bottom: 16px">
-        預約需在 12 小時前完成，太早或太晚的時段不會顯示在選項裡。
+        預約需在 12 小時前完成，目前最早可預約 {{ earliestLabel }}。
       </el-alert>
 
       <div class="date-picker-block">
@@ -77,14 +94,27 @@
 
       <div class="date-picker-block" style="margin-top: 12px">
         <label>3. 選擇時段</label>
-      <el-time-select
-          v-model="form.timeSlotStart"
-          start="09:00" step="00:30" end="20:00"
-          :min-time="minTimeForSelectedDate"
-          placeholder="選擇時段"
-          :disabled="!form.reservationDate"
-          :editable="false"
-      />
+        <p v-if="!form.reservationDate" class="coupon-empty">請先選擇日期</p>
+        <div v-else v-loading="slotsLoading" class="slot-grid">
+          <button
+              v-for="s in visibleSlots"
+              :key="s.time"
+              type="button"
+              class="slot-cell"
+              :class="{ 'slot-cell--active': form.timeSlotStart === s.time }"
+              :disabled="s.available === 0"
+              @click="form.timeSlotStart = s.time"
+          >
+            {{ s.time }}
+            <small>{{ s.available === 0 ? '額滿' : `剩 ${s.available}` }}</small>
+          </button>
+        </div>
+        <p v-if="form.reservationDate && !slotsLoading && visibleSlots.length === 0" class="zone-full-hint">
+          這天沒有可預約的時段，請改選其他日期
+        </p>
+        <p v-else-if="form.reservationDate && !slotsLoading && visibleSlots.every((s) => s.available === 0)" class="zone-full-hint">
+          這天所有時段都已額滿，請改選其他日期
+        </p>
       </div>
       <div v-if="form.reservationDate && form.timeSlotStart" class="zone-picker">
         <label>選擇車位區</label>
@@ -117,12 +147,14 @@
 
     <!-- Step 3: 選車輛 -->
     <div v-else-if="activeStep === 2">
-      <el-select v-model="form.vehicleId" placeholder="請選擇車輛" style="width: 100%">
+      <el-select v-if="vehicles.length" v-model="form.vehicleId" placeholder="請選擇車輛" style="width: 100%">
         <el-option v-for="v in vehicles" :key="v.id" :label="`${v.plateNumber}（${v.brand} ${v.model}）`" :value="v.id" />
       </el-select>
-      <el-empty v-if="vehicles.length === 0" description="尚未新增車輛，請先到「我的車輛」新增">
-        <el-button type="primary" @click="router.push('/vehicles')">前往新增</el-button>
-      </el-empty>
+      <el-empty v-else description="尚未新增車輛" />
+      <el-button :type="vehicles.length ? 'default' : 'primary'" :link="vehicles.length > 0" style="margin-top: 12px" @click="vehicleDialogVisible = true">
+        ＋ 新增車輛
+      </el-button>
+      <VehicleFormDialog v-model="vehicleDialogVisible" @saved="onVehicleSaved" />
       <div class="step-actions">
         <el-button @click="activeStep = 1">上一步</el-button>
         <el-button type="primary" :disabled="!form.vehicleId" @click="activeStep = 3">下一步</el-button>
@@ -207,8 +239,9 @@ import { listVehicles } from '@/api/member'
 import { listMyCoupons } from '@/api/coupon'
 import { createReservation } from '@/api/reservation'
 import { payByNewebPay, chooseCashPayment } from '@/api/payment'
-import { getZoneAvailability, listClosedDates } from '@/api/zone'
+import { getZoneAvailability, getSlotAvailability, listClosedDates } from '@/api/zone'
 import { useAuthStore } from '@/store/auth'
+import VehicleFormDialog from '@/components/VehicleFormDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -222,6 +255,9 @@ const submitting = ref(false)
 const zones = ref([])
 const zonesLoading = ref(false)
 const closedDates = ref([])
+const slots = ref([])
+const slotsLoading = ref(false)
+const vehicleDialogVisible = ref(false)
 
 const form = reactive({
   serviceId: route.query.serviceId ? Number(route.query.serviceId) : null,
@@ -269,10 +305,6 @@ function couponLabel(c) {
   return `${c.couponCode}（${discount}${threshold}，有效至 ${c.endDate}）`
 }
 
-function onServiceSelected() {
-  // 預留：選完服務後可以依服務時長限制可選時段
-}
-
 // 把 Date 物件轉成「本地時區」的 YYYY-MM-DD 字串，不能用 toISOString()（那是 UTC，
 // 台灣是 UTC+8，用 toISOString() 會把日期往前推一天，這正是先前那個 10/24 變 10/23 的 bug）
 function toDateString(date) {
@@ -289,6 +321,13 @@ function earliestAllowed() {
   d.setHours(d.getHours() + 12)
   return d
 }
+
+const earliestLabel = computed(() => {
+  const d = earliestAllowed()
+  const mm = String(d.getMinutes() <= 30 ? (d.getMinutes() === 0 ? 0 : 30) : 0).padStart(2, '0')
+  const h = d.getMinutes() > 30 ? d.getHours() + 1 : d.getHours()
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(h).padStart(2, '0')}:${mm}`
+})
 
 // 營業時間最晚到 20:00，如果連當天 20:00 都不滿 12 小時，這天就整天不能選
 function isDateDisabled(date) {
@@ -352,7 +391,38 @@ const minTimeForSelectedDate = computed(() => {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
 })
 
-// 選好服務、日期、時段後，查各車位區此時段的剩餘車位；沒有空位的區不能選
+// 太早（不滿 12 小時）的時段直接不顯示，剩下的時段會標示剩餘車位或「額滿」
+const visibleSlots = computed(() => {
+  const min = minTimeForSelectedDate.value
+  return min ? slots.value.filter((s) => s.time >= min) : slots.value
+})
+
+// 選好服務與日期後，查當天每個時段的剩餘車位（所有車位區加總）
+watch(
+    () => [form.serviceId, form.reservationDate],
+    async ([serviceId, date]) => {
+      slots.value = []
+      if (!serviceId || !date) return
+      slotsLoading.value = true
+      try {
+        const result = await getSlotAvailability(date, serviceId)
+        // 回來時使用者可能已改選別的日期或服務，過期的結果不要蓋掉
+        if (form.serviceId === serviceId && form.reservationDate === date) {
+          slots.value = result
+          // 換了服務後，原本選的時段可能已經額滿
+          if (form.timeSlotStart && !result.some((s) => s.time === form.timeSlotStart && s.available > 0)) {
+            form.timeSlotStart = null
+            form.zoneId = null
+          }
+        }
+      } finally {
+        slotsLoading.value = false
+      }
+    }
+)
+
+// 選好服務、日期、時段後，查各車位區此時段的剩餘車位；沒有空位的區不能選。
+// 使用者還沒選過車位區時，自動選第一個有空位的（想換再自己點別區）
 watch(
     () => [form.serviceId, form.reservationDate, form.timeSlotStart],
     async ([serviceId, date, start]) => {
@@ -360,15 +430,23 @@ watch(
       if (!serviceId || !date || !start) return
       zonesLoading.value = true
       try {
-        zones.value = await getZoneAvailability(date, start, serviceId)
-        if (form.zoneId && !zones.value.some((z) => z.id === form.zoneId && z.available > 0)) {
-          form.zoneId = null
+        const result = await getZoneAvailability(date, start, serviceId)
+        if (form.serviceId !== serviceId || form.reservationDate !== date || form.timeSlotStart !== start) return
+        zones.value = result
+        if (!form.zoneId || !result.some((z) => z.id === form.zoneId && z.available > 0)) {
+          form.zoneId = result.find((z) => z.available > 0)?.id ?? null
         }
       } finally {
         zonesLoading.value = false
       }
     }
 )
+
+// 在預約流程中新增車輛後，重新載入清單並直接選中新車
+async function onVehicleSaved(saved) {
+  vehicles.value = await listVehicles(authStore.userId)
+  form.vehicleId = saved?.id ?? vehicles.value.at(-1)?.id ?? null
+}
 
 // 付款方式選擇視窗：回傳 CREDIT_CARD / CASH，或 null（稍後再付）
 const payDialogVisible = ref(false)
@@ -428,6 +506,8 @@ async function handleSubmit() {
 onMounted(async () => {
   services.value = await listServices()
   vehicles.value = await listVehicles(authStore.userId)
+  // 只有一輛車就直接選好，少點一次
+  if (vehicles.value.length === 1) form.vehicleId = vehicles.value[0].id
   myCoupons.value = await listMyCoupons(authStore.userId)
   closedDates.value = await listClosedDates()
   if (form.serviceId) activeStep.value = 1
@@ -550,6 +630,73 @@ onMounted(async () => {
 .closed-tag {
   margin-right: 12px;
   white-space: nowrap;
+}
+.service-list {
+  display: grid;
+  gap: 10px;
+}
+.service-card {
+  padding: 12px 16px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--paper-dim);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.service-card--active {
+  border-color: var(--rinse);
+  background: var(--el-color-primary-light-9);
+}
+.service-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.service-card__desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-text-secondary);
+}
+.service-card__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink-text-secondary);
+}
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  min-height: 24px;
+}
+.slot-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--paper-dim);
+  border-radius: var(--radius-md);
+}
+.slot-cell small {
+  font-size: 11px;
+  color: var(--ink-text-secondary);
+}
+.slot-cell:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.slot-cell--active {
+  border-color: var(--rinse);
+  background: var(--el-color-primary-light-9);
 }
 .zone-picker {
   margin-top: 16px;
