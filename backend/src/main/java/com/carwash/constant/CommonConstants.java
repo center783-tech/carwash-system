@@ -19,11 +19,6 @@ public final class CommonConstants {
     public static final String TIME_FORMAT = "HH:mm";
     public static final String DATETIME_FORMAT = "yyyy-MM-dd HH:mm:ss";
 
-    // ------- 營業時間（預約時段選擇用，對應前端 CreateReservation.vue 的 el-time-select） -------
-    public static final String BUSINESS_START_TIME = "09:00";
-    public static final String BUSINESS_END_TIME = "20:00";
-    public static final int TIME_SLOT_STEP_MINUTES = 30;
-
     // ------- 優惠券百分比折扣的基準值（PERCENTAGE 類型時，discountValue 是以 100 為基準的折扣率） -------
     public static final int PERCENTAGE_BASE = 100;
 }

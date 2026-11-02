@@ -4,6 +4,7 @@
   <div class="page-container">
     <div class="header-row">
       <h2>預約管理</h2>
+      <el-button type="primary" plain @click="openSearch">🔍 搜尋預約</el-button>
     </div>
 
     <div class="filter-panel">
@@ -119,6 +120,44 @@
 
     <el-empty v-if="!loading && filteredReservations.length === 0" description="沒有符合的預約紀錄" />
 
+    <!-- 搜尋預約：在全部預約裡找，輸入的每個關鍵字（空白隔開）都要出現在這筆預約的任何資訊中 -->
+    <el-dialog v-model="searchVisible" title="搜尋預約" width="min(760px, 94vw)" top="6vh" @opened="focusSearch">
+      <el-input
+          ref="searchInput"
+          v-model="keyword"
+          placeholder="輸入任何字，例如：王、ABC、洗車、現金、待確認、備註…（多個關鍵字用空白隔開）"
+          clearable
+          size="large"
+      />
+      <p class="search-meta">
+        <template v-if="searchLoading">載入全部預約中…</template>
+        <template v-else-if="!keyword.trim()">共 {{ allReservations.length }} 筆預約，輸入關鍵字開始搜尋</template>
+        <template v-else>找到 {{ searchResults.length }} 筆（共 {{ allReservations.length }} 筆）・點一筆可跳到該日的預約管理</template>
+      </p>
+      <div v-loading="searchLoading" class="search-results">
+        <div v-for="row in searchShown" :key="row.id" class="search-item" @click="gotoReservation(row)">
+          <div class="search-item__head">
+            <span class="order-no"><MarkText :text="orderNoAll(row)" :words="words" /></span>
+            <span><MarkText :text="`${row.reservationDate} ${row.timeSlotStart?.slice(0, 5)}`" :words="words" /></span>
+            <el-tag size="small" :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
+          </div>
+          <div class="search-item__line">
+            <MarkText :text="`${row.memberName || ''}・${row.plateNumber}・${row.serviceName}`" :words="words" />
+          </div>
+          <div class="search-item__sub">
+            <MarkText :text="`車位區：${row.zoneName || '無'}・員工：${row.employeeName || '未指派'}・NT$ ${row.totalAmount}・${paymentText(row)}`" :words="words" />
+          </div>
+          <div v-if="row.couponCode || row.remark" class="search-item__sub">
+            <MarkText :text="[row.couponCode && `優惠券：${row.couponCode}`, row.remark && `備註：${row.remark}`].filter(Boolean).join('・')" :words="words" />
+          </div>
+        </div>
+        <el-empty v-if="!searchLoading && keyword.trim() && searchResults.length === 0" description="找不到符合的預約" />
+        <p v-if="searchResults.length > searchShown.length" class="search-meta">
+          只顯示前 {{ searchShown.length }} 筆，請輸入更多關鍵字縮小範圍
+        </p>
+      </div>
+    </el-dialog>
+
     <!-- 指派員工：只列出此時段可指派的人（在職、會此服務、當天有班、時段不衝突） -->
     <el-dialog v-model="assignVisible" title="指派員工" width="420px">
       <p v-if="assignTarget" class="assign-info">
@@ -140,7 +179,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import {
@@ -154,19 +193,20 @@ const loading = ref(false)
 
 // 預約編號：星期字母（週一=A、週二=B…週日=G）＋ 當天流水號（001 起，依建立順序）
 const WEEK_LETTERS = ['G', 'A', 'B', 'C', 'D', 'E', 'F'] // Date.getDay(): 0=週日
-const orderNoMap = computed(() => {
+function buildOrderNoMap(list) {
   const byDate = {}
-  for (const r of reservations.value) (byDate[r.reservationDate] ||= []).push(r)
+  for (const r of list) (byDate[r.reservationDate] ||= []).push(r)
   const map = {}
-  for (const [date, list] of Object.entries(byDate)) {
+  for (const [date, group] of Object.entries(byDate)) {
     const [y, m, d] = date.split('-').map(Number)
     const letter = WEEK_LETTERS[new Date(y, m - 1, d).getDay()]
-    ;[...list].sort((a, b) => a.id - b.id).forEach((r, i) => {
+    ;[...group].sort((a, b) => a.id - b.id).forEach((r, i) => {
       map[r.id] = letter + String(i + 1).padStart(3, '0')
     })
   }
   return map
-})
+}
+const orderNoMap = computed(() => buildOrderNoMap(reservations.value))
 // 分類：依預約狀態／付款狀況篩選（已確認且已付款的歸在「已付款」）
 const categories = [
   { key: 'ALL', label: '全部' },
@@ -363,6 +403,71 @@ async function handleComplete(row) {
   fetchData()
 }
 
+// ------- 搜尋預約 -------
+// 搜尋範圍是「全部預約」，不受上面日期區間、分類限制；開啟時才一次載入
+const searchVisible = ref(false)
+const searchLoading = ref(false)
+const searchInput = ref(null)
+const keyword = ref('')
+const allReservations = ref([])
+const SEARCH_LIMIT = 50
+
+const allOrderNoMap = computed(() => buildOrderNoMap(allReservations.value))
+const orderNoAll = (row) => allOrderNoMap.value[row.id] || ''
+
+// 一筆預約的所有可見資訊串成一段文字，關鍵字只要出現在其中任何位置就算符合（一個字也行）
+function searchText(row) {
+  return [
+    orderNoAll(row), row.reservationDate, row.timeSlotStart?.slice(0, 5), row.timeSlotEnd?.slice(0, 5),
+    row.memberName, row.plateNumber, row.serviceName, row.zoneName,
+    row.employeeName || '未指派', rowStatusText(row), statusText(row.status), paymentText(row),
+    row.totalAmount, row.couponCode, row.remark, row.createdAt?.slice(0, 16).replace('T', ' ')
+  ].filter((v) => v != null && v !== '').join(' ').toLowerCase()
+}
+
+const words = computed(() => keyword.value.toLowerCase().split(/\s+/).filter(Boolean))
+const searchResults = computed(() => {
+  if (!words.value.length) return []
+  return allReservations.value.filter((r) => {
+    const text = searchText(r)
+    return words.value.every((w) => text.includes(w))
+  })
+})
+const searchShown = computed(() => searchResults.value.slice(0, SEARCH_LIMIT))
+
+// 把命中的關鍵字標黃；用元件組出來，不用 v-html，避免備註裡的內容被當成 HTML
+const MarkText = (props) => {
+  const text = String(props.text ?? '')
+  if (!props.words?.length) return text
+  const escaped = props.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'i'))
+  return parts.map((p, i) => (i % 2 ? h('mark', { class: 'hit' }, p) : p))
+}
+MarkText.props = ['text', 'words']
+
+async function openSearch() {
+  searchVisible.value = true
+  searchLoading.value = true
+  try {
+    allReservations.value = await listReservationsByDateRange('2000-01-01', '2099-12-31')
+  } finally {
+    searchLoading.value = false
+  }
+}
+
+function focusSearch() {
+  nextTick(() => searchInput.value?.focus())
+}
+
+// 點搜尋結果：回到預約管理，顯示那一天的預約
+function gotoReservation(row) {
+  quickRange.value = null
+  dateRange.value = [row.reservationDate, row.reservationDate]
+  category.value = 'ALL'
+  searchVisible.value = false
+  fetchData()
+}
+
 onMounted(fetchData)
 </script>
 
@@ -418,6 +523,28 @@ onMounted(fetchData)
   font-family: monospace;
   color: var(--el-color-primary);
 }
+.search-meta {
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--ink-text-secondary);
+}
+.search-results {
+  max-height: 60vh;
+  min-height: 40px;
+  overflow-y: auto;
+}
+.search-item {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+.search-item:hover { background: var(--el-color-primary-light-9); }
+.search-item__head { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.search-item__line { margin-top: 6px; font-size: 15px; font-weight: 500; }
+.search-item__sub { margin-top: 2px; font-size: 12px; color: var(--ink-text-secondary); }
+.hit { background: #ffe58f; color: inherit; border-radius: 2px; padding: 0 1px; }
 .mobile-only { display: none; }
 .rcard {
   padding: 10px 12px;

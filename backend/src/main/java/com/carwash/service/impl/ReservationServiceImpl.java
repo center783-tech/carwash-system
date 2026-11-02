@@ -1,5 +1,6 @@
 package com.carwash.service.impl;
 
+import com.carwash.constant.BusinessHours;
 import com.carwash.constant.DiscountType;
 import com.carwash.constant.PaymentMethod;
 import com.carwash.constant.PaymentProviders;
@@ -37,6 +38,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final MemberCouponRepository memberCouponRepository;
     private final ParkingZoneRepository parkingZoneRepository;
     private final ClosedDateRepository closedDateRepository;
+    private final SessionOverrideRepository sessionOverrideRepository;
     private final NewebPayService newebPayService;
 
     @Override
@@ -59,6 +61,11 @@ public class ReservationServiceImpl implements ReservationService {
 
         if (closedDateRepository.existsByClosedDate(reservationDate)) {
             throw new BusinessException("該日為休息日，不開放預約，請改選其他日期");
+        }
+
+        // 服務必須整段落在當天有營業的班別內（不能跨午休、超過下班，也不能落在休息的班別）
+        if (!BusinessHours.fits(sessionOverrideRepository.overridesFor(reservationDate), timeSlotStart, serviceItem.getDurationMinutes())) {
+            throw new BusinessException("此時段無法預約（該班別休息，或服務時間超過下班／午休時間），請改選其他時段");
         }
 
         Employee employee = null;

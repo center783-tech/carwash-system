@@ -97,8 +97,8 @@ const filters = [
   { key: 'COMPLETED', label: '已完成', statuses: ['COMPLETED'] },
   { key: 'CANCELLED', label: '已取消', statuses: ['CANCELLED'] }
 ]
-// 預設看進行中的 + 已完成（已完成的才找得到「去評價」），已取消的要自己勾
-const selectedFilters = ref(['PENDING', 'CONFIRMED', 'COMPLETED'])
+// 預設只看待確認，其他分類要自己勾
+const selectedFilters = ref(['PENDING'])
 
 function onFilterChange() {
   page.value = 0

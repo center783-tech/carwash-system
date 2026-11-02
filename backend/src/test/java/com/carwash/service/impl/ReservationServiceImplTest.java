@@ -35,6 +35,7 @@ class ReservationServiceImplTest {
     @Mock private MemberCouponRepository memberCouponRepository;
     @Mock private ParkingZoneRepository parkingZoneRepository;
     @Mock private ClosedDateRepository closedDateRepository;
+    @Mock private SessionOverrideRepository sessionOverrideRepository;
     @Mock private NewebPayService newebPayService;
 
     @InjectMocks
@@ -110,6 +111,59 @@ class ReservationServiceImplTest {
                 1L, 1L, 1L, null, 1L, date, startTime, null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("休息日");
+
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_serviceEndsAfterClosingTime_throwsBusinessException() {
+        // 30 分鐘的服務，16:45 開始會做到 17:15，超過下午班下班時間
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, 1L, null, 1L, date, LocalTime.of(16, 45), null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("無法預約");
+
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_crossesLunchBreak_throwsBusinessException() {
+        // 30 分鐘的服務，11:45 開始會做到 12:15，跨到午休
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, 1L, null, 1L, date, LocalTime.of(11, 45), null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("無法預約");
+    }
+
+    @Test
+    void createReservation_eveningClosedByDefault_throwsBusinessException() {
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, 1L, null, 1L, date, LocalTime.of(19, 0), null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("無法預約");
+    }
+
+    @Test
+    void createReservation_eveningOpened_success() {
+        when(sessionOverrideRepository.overridesFor(date)).thenReturn(
+                java.util.Map.of(com.carwash.constant.ShiftPeriod.EVENING, true));
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Reservation result = reservationService.createReservation(
+                1L, 1L, 1L, null, 1L, date, LocalTime.of(19, 0), null, null);
+
+        assertThat(result.getTimeSlotEnd()).isEqualTo(LocalTime.of(19, 30));
+    }
+
+    @Test
+    void createReservation_morningOff_throwsBusinessException() {
+        when(sessionOverrideRepository.overridesFor(date)).thenReturn(
+                java.util.Map.of(com.carwash.constant.ShiftPeriod.MORNING, false));
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, 1L, null, 1L, date, startTime, null, null)) // 10:00 落在休息的上午
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("無法預約");
 
         verify(reservationRepository, never()).save(any());
     }

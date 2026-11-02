@@ -105,7 +105,7 @@
             :disabled-date="isPastDate"
             style="width: 100%"
         />
-        <label>2. 選擇班別（可複選，兩個都選就是全天）</label>
+        <label>2. 選擇班別（可複選）</label>
         <div class="shift-row">
           <button
               v-for="sh in SHIFTS"
@@ -286,10 +286,11 @@ async function handleAssign() {
 const scheduleDialogVisible = ref(false)
 const scheduleEmployee = ref(null)
 const scheduleDates = ref([])
-// 班別固定兩種：上午班 08:00–12:00、下午班 13:00–17:00
+// 班別固定三種：上午班 08:00–12:00、下午班 13:00–17:00、晚班 19:00–22:00
 const SHIFTS = [
   { key: 'AM', label: '上午班', start: '08:00', end: '12:00' },
-  { key: 'PM', label: '下午班', start: '13:00', end: '17:00' }
+  { key: 'PM', label: '下午班', start: '13:00', end: '17:00' },
+  { key: 'EVE', label: '晚班', start: '19:00', end: '22:00' }
 ]
 const scheduleShifts = ref([])
 const scheduleSaving = ref(false)
@@ -509,10 +510,10 @@ onMounted(fetchData)
   align-self: flex-start;
   margin-top: 4px;
 }
-/* 左邊上午班、右邊下午班 */
+/* 上午班、下午班、晚班並排 */
 .shift-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
 .shift-card {
@@ -569,7 +570,7 @@ onMounted(fetchData)
 .week-grid__head,
 .week-grid__row {
   display: grid;
-  grid-template-columns: 64px 1fr 1fr;
+  grid-template-columns: 64px 1fr 1fr 1fr;
   align-items: center;
   gap: 6px;
   padding: 4px 8px;

@@ -106,7 +106,7 @@
             <template v-if="d.inMonth">
               <span v-if="d.closed" class="day__closed">休</span>
               <template v-else>
-                <span v-for="sh in SHIFT_KEYS" :key="sh" class="day__badge" :class="[`day__badge--${slotClass(d, sh).replace('slot--', '')}`, `shift--${sh}`]">
+                <span v-for="sh in visibleShifts(d)" :key="sh" class="day__badge" :class="[`day__badge--${slotClass(d, sh).replace('slot--', '')}`, `shift--${sh}`]">
                   {{ SHIFT_SHORT[sh] }}{{ working(d.date, sh).length }}
                 </span>
               </template>
@@ -126,7 +126,7 @@
             <div class="slot__name">{{ SHIFT_LABEL[sh] }}</div>
             <span v-for="n in working(selectedDay.date, sh)" :key="n.id" class="name-chip">{{ n.employeeName }}</span>
             <span v-for="n in onLeave(selectedDay.date, sh)" :key="n.id" class="name-chip name-chip--leave">{{ n.employeeName }}（假）</span>
-            <span v-if="!working(selectedDay.date, sh).length" class="slot__empty">{{ emptyText(selectedDay) }}</span>
+            <span v-if="!working(selectedDay.date, sh).length" class="slot__empty">{{ emptyText(selectedDay, sh) }}</span>
           </div>
         </div>
       </div>
@@ -137,16 +137,19 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { listScheduleOverview, listEmployees } from '@/api/employee'
-import { listClosedDates } from '@/api/zone'
+import { listClosedDates, listSessionOverrides } from '@/api/zone'
 import { useAuthStore } from '@/store/auth'
 
 const authStore = useAuthStore()
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
-const SHIFT_KEYS = ['AM', 'PM']
-const SHIFT_LABEL = { AM: '上午班', PM: '下午班' }
-const SHIFT_SHORT = { AM: '上', PM: '下' }
-const SHIFT_TIME = { AM: '08:00–12:00', PM: '13:00–17:00' }
+const SHIFT_KEYS = ['AM', 'PM', 'EVE']
+const SHIFT_LABEL = { AM: '上午班', PM: '下午班', EVE: '晚班' }
+const SHIFT_SHORT = { AM: '上', PM: '下', EVE: '晚' }
+const SHIFT_TIME = { AM: '08:00–12:00', PM: '13:00–17:00', EVE: '19:00–22:00' }
+// 平常上午班、下午班營業，晚班不營業；後台班別設定可以調整某幾天
+const SHIFT_PERIOD = { AM: 'MORNING', PM: 'AFTERNOON', EVE: 'EVENING' }
+const SHIFT_DEFAULT_OPEN = { AM: true, PM: true, EVE: false }
 
 // 每位員工固定一個顏色（依 id 取色），一眼就能認出是誰；色相拉開避免相鄰員工太像
 const HUES = [200, 150, 25, 280, 340, 50, 175, 235]
@@ -165,6 +168,7 @@ const viewMode = ref('week')
 const loading = ref(false)
 const schedules = ref([])
 const closedSet = ref(new Set())
+const sessionOpen = ref({}) // { 'YYYY-MM-DD:MORNING': true/false }，只記錄和平常不同的班別
 const selectedDate = ref(null)
 
 function toDateStr(date) {
@@ -228,9 +232,15 @@ const isCurrent = computed(() =>
         : toDateStr(monthStart.value) === toDateStr(thisMonth)
 )
 
-// 12:00 以前開始算上午班，之後算下午班（涵蓋舊資料裡不是固定時段的班）
+// 12:00 以前開始算上午班，19:00 以後算晚班，其餘算下午班（涵蓋舊資料裡不是固定時段的班）
 function shiftKeyOf(s) {
-  return s.startTime.slice(0, 5) < '12:00' ? 'AM' : 'PM'
+  const t = s.startTime.slice(0, 5)
+  return t < '12:00' ? 'AM' : t >= '19:00' ? 'EVE' : 'PM'
+}
+// 這個班別當天有沒有營業：後台有設定就依設定，沒設定用平常的
+function isShiftOpen(date, shift) {
+  const v = sessionOpen.value[`${date}:${SHIFT_PERIOD[shift]}`]
+  return v === undefined ? SHIFT_DEFAULT_OPEN[shift] : v
 }
 function inSlot(date, shift) {
   return schedules.value.filter((s) => s.workDate === date && shiftKeyOf(s) === shift)
@@ -306,17 +316,22 @@ function dayStat(date) {
 }
 const groupCount = (group, date) =>
   group.rows.filter((e) => shiftsOf(e.id, date).some((s) => s.status === 1)).length
-// 還沒休息、還沒過去、卻沒人上的班別（可能漏排）
-const gapShifts = (d) => (d.closed || d.past ? [] : SHIFT_KEYS.filter((sh) => !working(d.date, sh).length))
+// 還沒休息、還沒過去、有營業卻沒人上的班別（可能漏排）；沒營業的班別（例如平常的晚班）不算
+const gapShifts = (d) =>
+  d.closed || d.past ? [] : SHIFT_KEYS.filter((sh) => isShiftOpen(d.date, sh) && !working(d.date, sh).length)
+// 月檢視的小標籤：有營業或有人排班的班別才顯示，避免每天都出現一個沒用的「晚0」
+const visibleShifts = (d) => SHIFT_KEYS.filter((sh) => isShiftOpen(d.date, sh) || working(d.date, sh).length)
 
 // 有人上班 ok；休息日或已過去的日子 none；其餘沒人上班 gap（可能漏排）
 function slotClass(d, shift) {
   if (working(d.date, shift).length) return 'slot--ok'
-  if (d.closed || d.past) return 'slot--none'
+  if (d.closed || d.past || !isShiftOpen(d.date, shift)) return 'slot--none'
   return 'slot--gap'
 }
-function emptyText(d) {
-  return d.closed ? '休息' : d.past ? '無' : '⚠ 無人上班'
+function emptyText(d, shift) {
+  if (d.closed) return '休息'
+  if (!isShiftOpen(d.date, shift)) return '未營業'
+  return d.past ? '無' : '⚠ 無人上班'
 }
 
 async function fetchData() {
@@ -359,6 +374,13 @@ onMounted(async () => {
     closedSet.value = new Set((await listClosedDates()).map((c) => c.closedDate))
   } catch {
     closedSet.value = new Set()
+  }
+  try {
+    sessionOpen.value = Object.fromEntries(
+        (await listSessionOverrides()).map((o) => [`${o.overrideDate}:${o.period}`, o.open])
+    )
+  } catch {
+    sessionOpen.value = {}
   }
   fetchData()
 })
@@ -562,6 +584,10 @@ defineExpose({ refresh: fetchData })
   border-left-color: #5b5fc7;
   background: #f1f2fb;
 }
+.r-shift.shift--EVE {
+  border-left-color: #c58a1b;
+  background: #fbf3e2;
+}
 .r-shift--leave {
   border-left-color: #c4cacf !important;
   background: #f0f1f2 !important;
@@ -601,6 +627,10 @@ defineExpose({ refresh: fetchData })
   background: #eeeffa;
   box-shadow: inset 3px 0 0 #5b5fc7;
 }
+.slot--ok.shift--EVE {
+  background: #fbf1dc;
+  box-shadow: inset 3px 0 0 #c58a1b;
+}
 .slot--gap {
   background: #fde8e8;
   box-shadow: inset 3px 0 0 #d9534f;
@@ -620,6 +650,10 @@ defineExpose({ refresh: fetchData })
 }
 .head--PM {
   color: #5b5fc7;
+  font-weight: 600;
+}
+.head--EVE {
+  color: #a06a00;
   font-weight: 600;
 }
 
@@ -753,6 +787,10 @@ defineExpose({ refresh: fetchData })
 .day__badge--ok.shift--PM {
   color: #4448a8;
   background: #e0e2f7;
+}
+.day__badge--ok.shift--EVE {
+  color: #7a5200;
+  background: #f6e7c4;
 }
 .day__badge--gap {
   color: #fff;

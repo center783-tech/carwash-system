@@ -1,11 +1,13 @@
 package com.carwash.service.impl;
 
+import com.carwash.constant.BusinessHours;
 import com.carwash.controller.dto.SlotAvailabilityResponse;
 import com.carwash.controller.dto.ZoneAvailabilityResponse;
 import com.carwash.entity.ParkingZone;
 import com.carwash.entity.ServiceItem;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
+import com.carwash.repository.SessionOverrideRepository;
 import com.carwash.repository.ParkingZoneRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.repository.ServiceItemRepository;
@@ -26,15 +28,12 @@ import java.util.List;
 @Transactional
 public class ParkingZoneServiceImpl implements ParkingZoneService {
 
-    // 會員可預約的時段範圍，需與前端建立預約的時段選項一致
-    private static final LocalTime SLOT_FIRST = LocalTime.of(9, 0);
-    private static final LocalTime SLOT_LAST = LocalTime.of(20, 0);
-    private static final int SLOT_STEP_MINUTES = 30;
     private static final DateTimeFormatter SLOT_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final ParkingZoneRepository parkingZoneRepository;
     private final ReservationRepository reservationRepository;
     private final ServiceItemRepository serviceItemRepository;
+    private final SessionOverrideRepository sessionOverrideRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -96,8 +95,13 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
                 .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", serviceId));
         List<ParkingZone> zones = parkingZoneRepository.findByStatusOrderByIdAsc(1);
 
+        var overrides = sessionOverrideRepository.overridesFor(date);
+
+        // 只列出「做得完」的時段：沒營業的班別、午休，以及做完會超過該班下班時間的時段都不會出現
         List<SlotAvailabilityResponse> slots = new ArrayList<>();
-        for (LocalTime start = SLOT_FIRST; !start.isAfter(SLOT_LAST); start = start.plusMinutes(SLOT_STEP_MINUTES)) {
+        for (LocalTime start = BusinessHours.firstStart(); start.isBefore(BusinessHours.lastEnd());
+             start = start.plusMinutes(BusinessHours.SLOT_STEP_MINUTES)) {
+            if (!BusinessHours.fits(overrides, start, serviceItem.getDurationMinutes())) continue;
             LocalTime end = start.plusMinutes(serviceItem.getDurationMinutes());
             int available = 0;
             for (ParkingZone zone : zones) {

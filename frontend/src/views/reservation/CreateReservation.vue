@@ -87,6 +87,7 @@
             >
               {{ d.day }}
               <small v-if="d.closed">休</small>
+              <small v-else-if="d.half" class="day-cell__half">{{ d.half }}</small>
             </button>
           </div>
         </div>
@@ -109,6 +110,9 @@
             <small>{{ s.available === 0 ? '額滿' : `剩 ${s.available}` }}</small>
           </button>
         </div>
+        <p v-if="form.reservationDate" class="coupon-empty">
+          營業時間：上午班 08:00–12:00、下午班 13:00–17:00（有加開時另有晚班 19:00–22:00）。服務需在同一個班別內做完，不跨午休，所以耗時的服務不會開放太接近下班的時段{{ selectedService ? `（${selectedService.name}約 ${selectedService.durationMinutes} 分鐘）` : '' }}。
+        </p>
         <p v-if="form.reservationDate && !slotsLoading && visibleSlots.length === 0" class="zone-full-hint">
           這天沒有可預約的時段，請改選其他日期
         </p>
@@ -239,7 +243,7 @@ import { listVehicles } from '@/api/member'
 import { listMyCoupons } from '@/api/coupon'
 import { createReservation } from '@/api/reservation'
 import { payByNewebPay, chooseCashPayment } from '@/api/payment'
-import { getZoneAvailability, getSlotAvailability, listClosedDates } from '@/api/zone'
+import { getZoneAvailability, getSlotAvailability, listClosedDates, listSessionOverrides } from '@/api/zone'
 import { useAuthStore } from '@/store/auth'
 import VehicleFormDialog from '@/components/VehicleFormDialog.vue'
 
@@ -255,6 +259,7 @@ const submitting = ref(false)
 const zones = ref([])
 const zonesLoading = ref(false)
 const closedDates = ref([])
+const sessionOverrides = ref([])
 const slots = ref([])
 const slotsLoading = ref(false)
 const vehicleDialogVisible = ref(false)
@@ -329,19 +334,19 @@ const earliestLabel = computed(() => {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(h).padStart(2, '0')}:${mm}`
 })
 
-// 營業時間最晚到 20:00，如果連當天 20:00 都不滿 12 小時，這天就整天不能選
+// 營業時間最晚到 22:00（晚班加開時），如果連當天 22:00 都不滿 12 小時，這天就整天不能選
 function isDateDisabled(date) {
   if (closedDates.value.some((c) => c.closedDate === toDateString(date))) return true
   const dayEnd = new Date(date)
-  dayEnd.setHours(20, 0, 0, 0)
+  dayEnd.setHours(22, 0, 0, 0)
   return dayEnd < earliestAllowed()
 }
 
 const selectedMonth = ref(null) // 'YYYY-MM'
 
-// 月份選擇器：整個月都已過期（最後一天 20:00 不滿 12 小時）就不能選
+// 月份選擇器：整個月都已過期（最後一天 22:00 不滿 12 小時）就不能選
 function isMonthDisabled(date) {
-  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0, 20, 0, 0, 0)
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0, 22, 0, 0, 0)
   return lastDay < earliestAllowed()
 }
 
@@ -356,8 +361,13 @@ const monthDays = computed(() => {
   const closedSet = new Set(closedInMonth.value.map((c) => c.closedDate))
   return Array.from({ length: count }, (_, i) => {
     const date = `${selectedMonth.value}-${String(i + 1).padStart(2, '0')}`
-    const closed = closedSet.has(date)
-    return { day: i + 1, date, closed, disabled: closed || isDateDisabled(new Date(y, m - 1, i + 1)) }
+    // 平常上午班、下午班營業、晚班不營業；後台對這天有特別設定才會和平常不同。
+    // 一個班別都沒開 = 整天不能約；有調整的日子可選，但格子上會標示
+    const open = { MORNING: true, AFTERNOON: true, EVENING: false }
+    sessionOverrides.value.filter((o) => o.overrideDate === date).forEach((o) => { open[o.period] = o.open })
+    const closed = closedSet.has(date) || !(open.MORNING || open.AFTERNOON || open.EVENING)
+    const half = [!open.MORNING && '休上午', !open.AFTERNOON && '休下午', open.EVENING && '有晚班'].filter(Boolean).join(' ')
+    return { day: i + 1, date, closed, half, disabled: closed || isDateDisabled(new Date(y, m - 1, i + 1)) }
   })
 })
 
@@ -510,6 +520,7 @@ onMounted(async () => {
   if (vehicles.value.length === 1) form.vehicleId = vehicles.value[0].id
   myCoupons.value = await listMyCoupons(authStore.userId)
   closedDates.value = await listClosedDates()
+  sessionOverrides.value = await listSessionOverrides()
   if (form.serviceId) activeStep.value = 1
 })
 </script>
@@ -618,6 +629,11 @@ onMounted(async () => {
 .day-cell:disabled {
   cursor: not-allowed;
   opacity: 0.4;
+}
+.day-cell__half {
+  display: block;
+  margin: 0;
+  color: var(--el-color-warning);
 }
 .day-cell--closed {
   background: var(--paper-dim);

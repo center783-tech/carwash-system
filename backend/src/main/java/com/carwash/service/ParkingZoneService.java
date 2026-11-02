@@ -19,6 +19,6 @@ public interface ParkingZoneService {
     /** 列出啟用中的車位區，以及在指定日期時段（依服務時長計算結束時間）內各區的剩餘車位 */
     List<ZoneAvailabilityResponse> availability(LocalDate date, LocalTime start, Long serviceId);
 
-    /** 指定日期下，每個營業時段（09:00～20:00，每 30 分鐘）所有啟用車位區加總的剩餘車位 */
+    /** 指定日期下，每個「整段落在營業班別內」的時段（每 30 分鐘）所有啟用車位區加總的剩餘車位 */
     List<SlotAvailabilityResponse> slotAvailability(LocalDate date, Long serviceId);
 }

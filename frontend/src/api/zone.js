@@ -46,3 +46,19 @@ export function updateClosedDateReason(id, reason) {
 export function deleteClosedDate(id) {
   return request.delete(`/admin/closed-dates/${id}`)
 }
+
+
+// 班別設定：會員預約用（今天起和預設不同的班別） -> [{ id, overrideDate, period: 'MORNING' | 'AFTERNOON' | 'EVENING', open }]
+// 預設：上午班、下午班營業，晚班不營業；這裡只會出現「和預設不同」的日子
+export function listSessionOverrides() {
+  return request.get('/session-overrides')
+}
+
+export function saveSessionOverrides(dates, period, open) {
+  // 一次設定多天的同一個班別；open=true 營業（加開晚班）、false 休息
+  return request.post('/admin/session-overrides/batch', { dates, period, open })
+}
+
+export function deleteSessionOverride(id) {
+  return request.delete(`/admin/session-overrides/${id}`)
+}
