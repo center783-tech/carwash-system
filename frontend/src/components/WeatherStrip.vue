@@ -3,7 +3,7 @@
     <div class="weather__now">
       <span class="weather__icon" aria-hidden="true">{{ days[0].icon }}</span>
       <div>
-        <div class="weather__place">{{ LOCATION.name }} · 現在</div>
+        <div class="weather__place">{{ location.name }} · 現在</div>
         <div class="weather__temp">{{ currentTemp }}°C <small>{{ days[0].text }}</small></div>
       </div>
     </div>
@@ -23,9 +23,11 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { getWeatherSetting } from '@/api/settings'
 
-// 洗車場所在位置（預設台北），要換地點改這裡的經緯度即可
-const LOCATION = { name: '台北', latitude: 25.033, longitude: 121.565 }
+// 洗車場所在縣市：由後台「管理總覽」設定；讀不到設定時退回台北市
+const DEFAULT_LOCATION = { name: '台北市', latitude: 25.033, longitude: 121.565 }
+const location = ref(DEFAULT_LOCATION)
 
 // WMO weather code -> 圖示與中文說明
 function describe(code) {
@@ -55,9 +57,15 @@ const tip = computed(() => {
 
 onMounted(async () => {
   try {
+    try {
+      const s = await getWeatherSetting()
+      location.value = { name: s.name, latitude: s.latitude, longitude: s.longitude }
+    } catch {
+      // 取不到設定就用預設縣市，天氣照常顯示
+    }
     const params = new URLSearchParams({
-      latitude: LOCATION.latitude,
-      longitude: LOCATION.longitude,
+      latitude: location.value.latitude,
+      longitude: location.value.longitude,
       current: 'temperature_2m,weather_code',
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
       timezone: 'Asia/Taipei',

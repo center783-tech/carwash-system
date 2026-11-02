@@ -87,6 +87,17 @@
         </section>
       </div>
 
+      <section class="panel weather-setting">
+        <div class="panel__title"><h3>首頁天氣顯示縣市</h3></div>
+        <div class="weather-setting__row">
+          <el-select v-model="weatherCity" placeholder="選擇縣市" filterable :loading="weatherLoading" style="width: 200px">
+            <el-option v-for="c in weatherCities" :key="c.key" :label="c.name" :value="c.key" />
+          </el-select>
+          <el-button type="primary" :disabled="!weatherDirty" :loading="weatherSaving" @click="saveWeatherCity">儲存</el-button>
+        </div>
+        <p class="weather-setting__hint">會員在首頁看到的天氣預報，會以這裡選的縣市為準。</p>
+      </section>
+
       <div class="shortcuts">
         <router-link to="/admin/reservations">預約管理</router-link>
         <router-link to="/admin/services">服務項目</router-link>
@@ -106,6 +117,8 @@ import { listReservationsByDateRange } from '@/api/reservation'
 import { listServices } from '@/api/service'
 import { listEmployees } from '@/api/employee'
 import { getRevenueReport } from '@/api/report'
+import { getWeatherSetting, updateWeatherSetting } from '@/api/settings'
+import { ElMessage } from 'element-plus'
 
 const authStore = useAuthStore()
 // 營收報表後端只開放 ADMIN，STAFF 看不到營收卡片
@@ -217,7 +230,40 @@ async function fetchAll() {
 
 // 櫃檯會一直開著這頁，每分鐘自動更新一次
 let timer = null
+// 首頁天氣縣市：只在進頁面時讀一次，不跟著 60 秒自動重新整理，避免選到一半被蓋掉
+const weatherCities = ref([])
+const weatherCity = ref(null)
+const savedWeatherCity = ref(null)
+const weatherLoading = ref(false)
+const weatherSaving = ref(false)
+const weatherDirty = computed(() => weatherCity.value && weatherCity.value !== savedWeatherCity.value)
+
+async function fetchWeatherSetting() {
+  weatherLoading.value = true
+  try {
+    const s = await getWeatherSetting()
+    weatherCities.value = s.cities
+    weatherCity.value = savedWeatherCity.value = s.city
+  } catch {
+    // 讀不到就維持空白，不影響總覽其他內容
+  } finally {
+    weatherLoading.value = false
+  }
+}
+
+async function saveWeatherCity() {
+  weatherSaving.value = true
+  try {
+    const s = await updateWeatherSetting(weatherCity.value)
+    savedWeatherCity.value = s.city
+    ElMessage.success(`首頁天氣已改為${s.name}`)
+  } finally {
+    weatherSaving.value = false
+  }
+}
+
 onMounted(() => {
+  fetchWeatherSetting()
   fetchAll()
   timer = setInterval(fetchAll, 60000)
 })
@@ -321,6 +367,20 @@ onBeforeUnmount(() => clearInterval(timer))
   background: #fff;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
+}
+.weather-setting {
+  margin-top: 16px;
+}
+.weather-setting__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.weather-setting__hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-text-secondary);
 }
 .panel__title {
   display: flex;

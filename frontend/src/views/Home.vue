@@ -2,6 +2,8 @@
   <div class="home">
     <!-- ===== Hero ===== -->
     <section class="hero">
+      <div class="hero__photo" :style="{ backgroundImage: `url(${heroImg})` }" aria-hidden="true" />
+      <div class="hero__shade" aria-hidden="true" />
       <div class="hero__bubbles" aria-hidden="true">
         <span v-for="n in 10" :key="n" class="hero__bubble" :style="bubbleStyle(n)" />
       </div>
@@ -30,12 +32,6 @@
           <li>手工打蠟</li>
           <li>長效鍍膜</li>
         </ul>
-      </div>
-
-      <div class="hero__art">
-        <div class="hero__stage">
-          <CarWashScene />
-        </div>
       </div>
 
       <svg class="hero__wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true">
@@ -141,18 +137,21 @@
 
     <!-- ===== CTA ===== -->
     <section class="cta reveal">
+      <div class="cta__photo" :style="{ backgroundImage: `url(${ctaImg})` }" aria-hidden="true" />
       <div class="cta__bubbles" aria-hidden="true">
         <span v-for="n in 8" :key="n" class="hero__bubble" :style="bubbleStyle(n + 3)" />
       </div>
-      <h2>今天就讓愛車煥然一新</h2>
-      <p>註冊會員、新增愛車，三分鐘完成第一筆預約。</p>
-      <div class="cta__actions">
-        <router-link to="/services">
-          <el-button type="warning" size="large" round>立即預約</el-button>
-        </router-link>
-        <router-link v-if="!authStore.isLoggedIn" to="/register">
-          <el-button size="large" round plain class="cta__ghost">免費註冊</el-button>
-        </router-link>
+      <div class="cta__body">
+        <h2>今天就讓愛車煥然一新</h2>
+        <p>註冊會員、新增愛車，三分鐘完成第一筆預約。</p>
+        <div class="cta__actions">
+          <router-link to="/services">
+            <el-button type="warning" size="large" round>立即預約</el-button>
+          </router-link>
+          <router-link v-if="!authStore.isLoggedIn" to="/register">
+            <el-button size="large" round plain class="cta__ghost">免費註冊</el-button>
+          </router-link>
+        </div>
       </div>
     </section>
 
@@ -173,7 +172,8 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import CarWashScene from '@/components/CarWashScene.vue'
+import heroImg from '@/assets/images/hero-car-front.jpg'
+import ctaImg from '@/assets/images/cta-foam-car.jpg'
 import ServiceIcon from '@/components/ServiceIcon.vue'
 import WeatherStrip from '@/components/WeatherStrip.vue'
 import { listServices } from '@/api/service'
@@ -294,8 +294,8 @@ onBeforeUnmount(() => observer?.disconnect())
   align-items: center;
   justify-content: space-between;
   gap: 40px;
-  padding: 72px 56px 110px;
-  min-height: 520px;
+  padding: 96px 56px 130px;
+  min-height: 640px;
   overflow: hidden;
 }
 
@@ -393,18 +393,20 @@ onBeforeUnmount(() => observer?.disconnect())
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.hero__art {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
-  width: 460px;
+/* 滿版車頭照片：車頭在右、左邊用暗色漸層壓住，讓標題文字清楚 */
+.hero__photo {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: 70% 40%;
+  background-repeat: no-repeat;
 }
-.hero__stage {
-  padding: 24px 20px 12px;
-  border-radius: 24px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+.hero__shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(20, 32, 43, 0.96) 0%, rgba(20, 32, 43, 0.82) 30%, rgba(20, 32, 43, 0.28) 62%, rgba(20, 32, 43, 0.05) 100%),
+    linear-gradient(0deg, rgba(20, 32, 43, 0.55) 0%, transparent 35%);
 }
 
 .hero__wave {
@@ -687,13 +689,34 @@ onBeforeUnmount(() => observer?.disconnect())
 /* ---------- CTA ---------- */
 .cta {
   position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 300px;
   margin: 0 56px 64px;
-  padding: 56px 40px;
+  padding: 56px 56px;
   border-radius: 20px;
-  text-align: center;
+  text-align: left;
   color: var(--paper);
   background: linear-gradient(135deg, var(--rinse-deep), var(--ink) 80%);
   overflow: hidden;
+}
+/* 右側泡沫洗車照片，左緣漸層融進背景色 */
+.cta__photo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 52%;
+  background-size: cover;
+  background-position: 60% 50%;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 48%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 48%);
+}
+.cta__body {
+  position: relative;
+  z-index: 1;
+  max-width: 460px;
 }
 .cta h2 {
   position: relative;
@@ -709,7 +732,7 @@ onBeforeUnmount(() => observer?.disconnect())
 .cta__actions {
   position: relative;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 14px;
   flex-wrap: wrap;
 }
@@ -787,17 +810,19 @@ onBeforeUnmount(() => observer?.disconnect())
   .hero {
     flex-direction: column;
     text-align: left;
-    padding: 40px 24px 90px;
-    min-height: 0; /* 手機不用撐滿 520px，避免上下大片空白 */
+    justify-content: flex-end;
+    padding: 220px 24px 90px; /* 上方留給車頭照片，文字壓在照片下半部 */
+    min-height: 0;
     gap: 28px;
+  }
+  .hero__photo {
+    background-position: 78% 30%;
+  }
+  .hero__shade {
+    background: linear-gradient(180deg, rgba(20, 32, 43, 0.15) 0%, rgba(20, 32, 43, 0.75) 38%, rgba(20, 32, 43, 0.97) 70%);
   }
   .hero__headline {
     font-size: 34px;
-  }
-  .hero__art {
-    width: 100%;
-    max-width: 420px;
-    align-self: center;
   }
   .stats,
   .section,
@@ -807,7 +832,24 @@ onBeforeUnmount(() => observer?.disconnect())
   }
   .cta {
     margin: 0 24px 48px;
-    padding: 40px 20px;
+    padding: 190px 20px 36px; /* 上方留給泡沫洗車照片 */
+    text-align: center;
+  }
+  .cta__photo {
+    top: 0;
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: 200px;
+    -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
+  }
+  .cta__body {
+    max-width: none;
+  }
+  .cta__actions {
+    justify-content: center;
   }
   .section__head h2,
   .cta h2 {
