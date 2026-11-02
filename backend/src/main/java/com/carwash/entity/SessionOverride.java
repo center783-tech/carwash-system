@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -32,6 +34,8 @@ public class SessionOverride {
     private ShiftPeriod period;
 
     /** true = 這個班別當天營業；false = 當天休息 */
+    // 資料表是 TINYINT（跟其他 0/1 欄位一致），要明確指定，否則 Hibernate 預期 BIT 而 schema 驗證失敗
+    @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "is_open", nullable = false)
     private Boolean open;
 
