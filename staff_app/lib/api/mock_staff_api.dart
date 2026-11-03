@@ -1,0 +1,68 @@
+import '../models/employee.dart';
+import '../models/order.dart';
+import '../models/service_item.dart';
+import 'api_exception.dart';
+import 'staff_api.dart';
+
+/// 後端 /api/staff/** 完成前使用：員工、服務清單走真實 API，
+/// 佇列／建單／收款以記憶體模擬。
+class MockStaffApi implements StaffApi {
+  MockStaffApi(this._real);
+  final StaffApi _real;
+
+  int _nextId = 100;
+  List<ServiceItem> _services = const [];
+  final List<Order> _orders = [
+    const Order(id: 1, time: '09:00', plateNumber: 'ABC-1234', walkIn: false, serviceName: '基本洗車', status: OrderStatus.completed, employeeName: '小王'),
+    const Order(id: 2, time: '10:30', plateNumber: 'KLM-5521', walkIn: false, serviceName: '內裝清潔', status: OrderStatus.inProgress, employeeName: '小李'),
+    const Order(id: 3, time: '11:00', plateNumber: 'BKR-8830', walkIn: false, serviceName: '基本洗車', status: OrderStatus.confirmed),
+    const Order(id: 4, time: '13:30', plateNumber: 'NTP-0912', walkIn: true, serviceName: '鍍膜', status: OrderStatus.checkedIn, employeeName: '小王'),
+  ];
+
+  @override
+  Future<List<Employee>> listEmployees() => _real.listEmployees();
+
+  @override
+  Future<List<ServiceItem>> listServices() async =>
+      _services = await _real.listServices();
+
+  @override
+  Future<List<Order>> todayOrders() async {
+    await _delay();
+    return [..._orders]..sort((a, b) => a.time.compareTo(b.time));
+  }
+
+  @override
+  Future<void> updateStatus(
+      int orderId, OrderStatus status, int operatorId) async {
+    await _delay();
+    final i = _orders.indexWhere((o) => o.id == orderId);
+    if (i < 0) throw const ApiException('找不到訂單', 404);
+    _orders[i] = _orders[i].copyWith(status: status);
+  }
+
+  @override
+  Future<int> createOrder(NewOrder o, int operatorId) async {
+    await _delay();
+    final id = _nextId++;
+    final now = DateTime.now();
+    final svc = _services.where((s) => s.id == o.serviceId);
+    _orders.add(Order(
+      id: id,
+      time:
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      plateNumber: o.plateNumber,
+      walkIn: true,
+      serviceName: svc.isEmpty ? '服務 #${o.serviceId}' : svc.first.name,
+      status: OrderStatus.checkedIn,
+    ));
+    return id;
+  }
+
+  @override
+  Future<void> pay(int orderId, PayMethod method, num amount, int operatorId) =>
+      _delay();
+
+  Future<void> _delay() =>
+      Future<void>.delayed(const Duration(milliseconds: 250));
+}

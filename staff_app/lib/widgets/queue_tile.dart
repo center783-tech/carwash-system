@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+
+import '../models/order.dart';
+import '../theme.dart';
+
+class QueueTile extends StatelessWidget {
+  const QueueTile({
+    super.key,
+    required this.order,
+    required this.busy,
+    required this.onAction,
+  });
+
+  final Order order;
+  final bool busy;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = order.status.actionLabel;
+    final done = order.status == OrderStatus.completed;
+    final text = Theme.of(context).textTheme;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 72,
+              child: Text(order.time,
+                  style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(order.plateNumber,
+                          style: text.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      _SourceTag(walkIn: order.walkIn),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      order.serviceName,
+                      if (order.employeeName != null) order.employeeName!,
+                    ].join('・'),
+                    style: text.bodyMedium?.copyWith(color: AppColors.grey),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 128,
+              child: done || label == null
+                  ? Center(
+                      child: Text(order.status.label,
+                          style: text.titleMedium
+                              ?.copyWith(color: AppColors.grey)))
+                  : FilledButton(
+                      onPressed: busy ? null : onAction,
+                      style: order.status == OrderStatus.inProgress
+                          ? FilledButton.styleFrom(
+                              backgroundColor: AppColors.wax,
+                              foregroundColor: AppColors.ink)
+                          : null,
+                      child: busy
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 3))
+                          : Text(label),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SourceTag extends StatelessWidget {
+  const _SourceTag({required this.walkIn});
+  final bool walkIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = walkIn ? AppColors.wax : AppColors.rinse;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color),
+      ),
+      child: Text(walkIn ? '現場' : '線上',
+          style: const TextStyle(
+              fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.ink)),
+    );
+  }
+}
