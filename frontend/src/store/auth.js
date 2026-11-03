@@ -35,7 +35,10 @@ export const useAuthStore = defineStore('auth', {
       this.userId = null
       this.username = ''
       this.role = ''
-      localStorage.clear()
+      // 只清登入資訊；不能用 localStorage.clear()，否則「記住帳號」也會被刪掉
+      for (const key of ['token', 'userId', 'username', 'role']) {
+        localStorage.removeItem(key)
+      }
     }
   }
 })

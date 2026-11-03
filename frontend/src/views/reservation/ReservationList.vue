@@ -40,10 +40,6 @@
       <el-table-column label="付款">
         <template #default="{ row }">
           <el-tag :type="paymentTagType(row.paymentStatus)">{{ paymentText(row) }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="付款方式">
-        <template #default="{ row }">
           <el-button v-if="row.status === 'PENDING'" type="primary" link @click="handlePay(row.id, 'CREDIT_CARD')">
             信用卡付款
           </el-button>

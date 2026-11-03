@@ -97,5 +97,20 @@ async function handleLogin() {
   position: relative;
   z-index: 1;
   width: 360px;
+  /* 毛玻璃：白底約 88%，背景只透出柔和的色塊，不影響文字閱讀 */
+  --el-card-bg-color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+/* 輸入框維持實心白底 */
+.auth-card :deep(.el-input__wrapper) {
+  background: #fff;
+}
+@media (max-width: 900px) {
+  .auth-page { justify-content: center; padding: 0 16px; }
+  /* 手機卡片置中，整體壓暗讓卡片四周對比一致 */
+  .auth-shade { background: rgba(20, 32, 43, 0.7); }
 }
 </style>
