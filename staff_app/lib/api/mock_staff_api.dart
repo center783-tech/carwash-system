@@ -1,5 +1,6 @@
 import '../models/employee.dart';
 import '../models/order.dart';
+import '../models/reservation.dart';
 import '../models/service_item.dart';
 import 'api_exception.dart';
 import 'staff_api.dart';
@@ -62,6 +63,46 @@ class MockStaffApi implements StaffApi {
   @override
   Future<void> pay(int orderId, PayMethod method, num amount, int operatorId) =>
       _delay();
+
+  @override
+  Future<void> updateOrder(int orderId,
+      {required String plateNumber,
+      required int serviceId,
+      int? employeeId,
+      required int operatorId}) async {
+    await _delay();
+    final i = _orders.indexWhere((o) => o.id == orderId);
+    if (i < 0) throw const ApiException('找不到訂單', 404);
+    final svc = _services.where((s) => s.id == serviceId);
+    final emp = employeeId == null
+        ? const <Employee>[]
+        : (await _real.listEmployees()).where((e) => e.id == employeeId);
+    _orders[i] = _orders[i].copyWith(
+      plateNumber: plateNumber,
+      serviceId: serviceId,
+      serviceName: svc.isEmpty ? null : svc.first.name,
+      employeeId: employeeId,
+      employeeName: emp.isEmpty ? null : emp.first.name,
+    );
+  }
+
+  @override
+  Future<void> deleteOrder(int orderId, int operatorId) async {
+    await _delay();
+    _orders.removeWhere((o) => o.id == orderId);
+  }
+
+  // 線上預約有真實端點，直接轉給真實 API。
+  @override
+  Future<List<OnlineReservation>> todayReservations() =>
+      _real.todayReservations();
+  @override
+  Future<void> confirmReservation(int id) => _real.confirmReservation(id);
+  @override
+  Future<void> collectReservationCash(int id) =>
+      _real.collectReservationCash(id);
+  @override
+  Future<void> completeReservation(int id) => _real.completeReservation(id);
 
   Future<void> _delay() =>
       Future<void>.delayed(const Duration(milliseconds: 250));

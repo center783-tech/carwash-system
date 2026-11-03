@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../models/pricing.dart';
+import '../models/reservation.dart';
 import '../providers/auth_provider.dart';
 import '../providers/console_provider.dart';
 import '../theme.dart';
+import '../widgets/order_edit_dialog.dart';
 import '../widgets/order_form.dart';
 import '../widgets/queue_tile.dart';
+import '../widgets/reservation_tile.dart';
 
 class ConsoleScreen extends StatelessWidget {
   const ConsoleScreen({super.key});
@@ -127,8 +131,41 @@ class _ClockState extends State<_Clock> {
   }
 }
 
+/// 左欄：現場佇列／線上預約 兩個分頁。
 class _QueuePane extends StatelessWidget {
   const _QueuePane();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<ConsoleProvider>();
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TabBar(
+            labelStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            unselectedLabelStyle: const TextStyle(fontSize: 18),
+            tabs: [
+              Tab(height: 56, text: '現場佇列（${c.orders.length}）'),
+              Tab(height: 56, text: '線上預約（${c.reservations.length}）'),
+            ],
+          ),
+          const Expanded(
+            child: TabBarView(
+              // 禁止左右滑動切換，避免誤觸佇列按鈕時跳頁。
+              physics: NeverScrollableScrollPhysics(),
+              children: [_WalkInList(), _ReservationList()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReservationList extends StatelessWidget {
+  const _ReservationList();
 
   @override
   Widget build(BuildContext context) {
@@ -137,14 +174,79 @@ class _QueuePane extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text('今日佇列（${c.orders.length}）',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700)),
+        if (c.reservationError != null)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.all(12),
+            color: const Color(0xFFFDECEA),
+            child: Text(c.reservationError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: c.refresh,
+            child: c.reservations.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 120),
+                      Center(
+                          child: Text('今日沒有線上預約',
+                              style: TextStyle(color: AppColors.grey))),
+                    ],
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: c.reservations.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) {
+                      final r = c.reservations[i];
+                      return ReservationTile(
+                        reservation: r,
+                        busy: c.busyReservationIds.contains(r.id),
+                        onAction: () async {
+                          // 收款動作一律先確認金額，避免誤按。
+                          if (r.nextAction == ReservationAction.collectCash &&
+                              !await _confirmCash(context, r)) {
+                            return;
+                          }
+                          final err = await c.runReservationAction(r);
+                          if (err != null) {
+                            messenger
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(SnackBar(content: Text(err)));
+                          }
+                        },
+                        onCollectCash: () async {
+                          if (!await _confirmCash(context, r)) return;
+                          final err = await c.runReservationAction(r,
+                              action: ReservationAction.collectCash);
+                          messenger
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(SnackBar(
+                                content: Text(err ?? '已收款 ${r.plateNumber}')));
+                        },
+                      );
+                    },
+                  ),
+          ),
         ),
+      ],
+    );
+  }
+}
+
+class _WalkInList extends StatelessWidget {
+  const _WalkInList();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<ConsoleProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (c.queueError != null)
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -173,16 +275,53 @@ class _QueuePane extends StatelessWidget {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
                       final o = c.orders[i];
+                      void toast(String? err, [String? ok]) {
+                        final msg = err ?? ok;
+                        if (msg == null) return;
+                        messenger
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(SnackBar(content: Text(msg)));
+                      }
+
                       return QueueTile(
                         order: o,
                         busy: c.busyOrderIds.contains(o.id),
-                        onAction: () async {
-                          final err = await c.advance(o);
-                          if (err != null) {
-                            messenger
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(SnackBar(content: Text(err)));
-                          }
+                        onAction: () async => toast(await c.advance(o)),
+                        onEdit: () async {
+                          final r = await showOrderEditDialog(context,
+                              order: o,
+                              services: c.services,
+                              employees: c.employees);
+                          if (r == null) return;
+                          toast(
+                              await c.updateOrder(o,
+                                  plateNumber: r.plateNumber,
+                                  serviceId: r.serviceId,
+                                  employeeId: r.employeeId),
+                              '訂單已更新');
+                        },
+                        onDelete: () async {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('刪除訂單'),
+                              content: Text('確定要刪除 ${o.plateNumber} 的訂單嗎？此動作無法復原。'),
+                              actions: [
+                                TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('取消')),
+                                FilledButton(
+                                    key: const Key('confirm-delete'),
+                                    style: FilledButton.styleFrom(
+                                        backgroundColor:
+                                            Theme.of(ctx).colorScheme.error),
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('刪除')),
+                              ],
+                            ),
+                          );
+                          if (ok != true) return;
+                          toast(await c.deleteOrder(o), '訂單已刪除');
                         },
                       );
                     },
@@ -221,4 +360,25 @@ class _FormPane extends StatelessWidget {
       ],
     );
   }
+}
+
+Future<bool> _confirmCash(BuildContext context, OnlineReservation r) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('現場收款'),
+      content: Text('${r.plateNumber}・${r.serviceName}\n'
+          '請向客人收取現金 ${formatMoney(r.totalAmount)}'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消')),
+        FilledButton(
+            key: const Key('confirm-cash'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('已收款')),
+      ],
+    ),
+  );
+  return ok == true;
 }

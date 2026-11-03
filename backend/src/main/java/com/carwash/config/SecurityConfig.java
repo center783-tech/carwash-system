@@ -83,6 +83,8 @@ public class SecurityConfig {
                         // EMPLOYEE（一般員工）只開放查看總班表，其他後台端點一律不行
                         .requestMatchers(HttpMethod.GET, "/api/admin/schedules", "/api/closed-dates").hasAnyRole("ADMIN", "STAFF", "EMPLOYEE", "MEMBER")
                         .requestMatchers("/api/admin/**", "/api/employees/**").hasAnyRole("ADMIN", "STAFF")
+                        // 現場操作台（現場訂單與收款）僅限後台；否則會被下面的 anyRequest() 放行給 MEMBER
+                        .requestMatchers("/api/staff/**").hasAnyRole("ADMIN", "STAFF")
                         // 預約的確認／完成是後台作業；跨會員的日期區間查詢會洩漏所有人的預約
                         .requestMatchers(HttpMethod.PUT, "/api/reservations/*/confirm", "/api/reservations/*/complete", "/api/reservations/*/assign").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/reservations/by-date-range", "/api/reservations/*/assignable-employees").hasAnyRole("ADMIN", "STAFF")

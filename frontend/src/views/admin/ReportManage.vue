@@ -78,6 +78,18 @@
             <small>（依預約日期統計）</small>
           </section>
 
+          <!-- 營收來源：線上預約與現場訂單並列 -->
+          <section v-if="report.bySource" class="sources" aria-label="營收來源">
+            <div v-for="s in report.bySource" :key="s.source" class="source" :class="'source--' + s.source">
+              <span class="source__label">{{ sourceName(s.source) }}</span>
+              <span class="source__value">{{ money(s.revenue) }}</span>
+              <span class="source__sub">
+                {{ s.count }} 筆・佔 {{ sourcePercent(s.revenue) }}%
+              </span>
+              <span class="source__track"><span class="source__fill" :style="{ width: sourcePercent(s.revenue) + '%' }" /></span>
+            </div>
+          </section>
+
           <!-- 趨勢 -->
           <section class="card">
             <div class="card__head">
@@ -269,6 +281,12 @@ const methodMax = computed(() => Math.max(1, ...(report.value?.byMethod ?? []).m
 const serviceMax = computed(() => Math.max(1, ...(report.value?.byService ?? []).map((s) => Number(s.revenue))))
 const share = (v, max) => Math.max(2, (Number(v) / max) * 100)
 const methodName = (m) => METHOD_NAMES[m] || m
+const SOURCE_NAMES = { RESERVATION: '線上預約', WALK_IN: '現場訂單' }
+const sourceName = (s) => SOURCE_NAMES[s] || s
+const sourcePercent = (v) => {
+  const total = Number(report.value?.summary?.revenue ?? 0)
+  return total > 0 ? Math.round((Number(v) / total) * 100) : 0
+}
 const money = (n) => `NT$ ${Number(n).toLocaleString('zh-TW')}`
 
 let requestSeq = 0
@@ -366,6 +384,8 @@ async function exportExcel() {
 
   const tableFmts = [null, MONEY_FMT, '#,##0']
   block(trendTitle.value, [[trendColumn.value, '營收', '筆數'], ...r.trend.map((x) => [x.label, Number(x.revenue), x.count])],
+    { header: true, fmts: tableFmts })
+  block('營收來源', [['來源', '營收', '筆數'], ...(r.bySource ?? []).map((x) => [sourceName(x.source), Number(x.revenue), x.count])],
     { header: true, fmts: tableFmts })
   block('付款方式', [['方式', '營收', '筆數'], ...r.byMethod.map((x) => [methodName(x.method), Number(x.revenue), x.count])],
     { header: true, fmts: tableFmts })
@@ -519,6 +539,57 @@ onMounted(fetchReport)
   background: var(--ink-text-secondary);
   margin: 0 10px;
   vertical-align: middle;
+}
+
+/* ---------- 營收來源（預約 / 現場並列） ---------- */
+.sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.source {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px;
+  background: #fff;
+  border: 1px solid var(--paper-dim);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+.source__label {
+  font-size: 13px;
+  color: var(--ink-text-secondary);
+}
+.source__value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.source__sub {
+  font-size: 13px;
+  color: var(--ink-text-secondary);
+}
+.source__track {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: var(--paper-dim);
+  overflow: hidden;
+}
+.source__fill {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.source--WALK_IN .source__fill {
+  background: #e8a33d;
+}
+@media (max-width: 600px) {
+  .sources {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- 卡片 ---------- */

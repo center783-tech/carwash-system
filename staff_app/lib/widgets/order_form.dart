@@ -32,7 +32,6 @@ class _OrderFormState extends State<OrderForm> {
   final _discount = TextEditingController();
   int? _serviceId;
   int? _employeeId;
-  PayMethod _method = PayMethod.cash;
   bool _submitting = false;
   String? _error;
   String? _plateError;
@@ -81,7 +80,7 @@ class _OrderFormState extends State<OrderForm> {
       serviceId: _service!.id,
       employeeId: _employeeId,
       discount: _discountValue,
-      method: _method,
+      method: PayMethod.cash,
       amount: _amount,
     ));
     if (!mounted) return;
@@ -94,7 +93,6 @@ class _OrderFormState extends State<OrderForm> {
         _discount.clear();
         _serviceId = null;
         _employeeId = null;
-        _method = PayMethod.cash;
       }
     });
     if (err == null) {
@@ -172,17 +170,11 @@ class _OrderFormState extends State<OrderForm> {
               labelText: '手動折扣（選填）', prefixText: 'NT\$ '),
         ),
         const SizedBox(height: 16),
-        Text('收款方式', style: text.titleMedium),
-        const SizedBox(height: 8),
-        SegmentedButton<PayMethod>(
-          showSelectedIcon: false,
-          segments: [
-            for (final m in PayMethod.values)
-              ButtonSegment(value: m, label: Text(m.label)),
-          ],
-          selected: {_method},
-          onSelectionChanged: (s) => setState(() => _method = s.first),
-        ),
+        Row(children: [
+          const Icon(Icons.payments_outlined, color: AppColors.grey),
+          const SizedBox(width: 8),
+          Text('收款方式：現金（現場僅收現金）', style: text.titleMedium),
+        ]),
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(16),

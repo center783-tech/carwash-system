@@ -36,7 +36,9 @@ class Order {
   final String time;
   final String plateNumber;
   final bool walkIn;
+  final int? serviceId;
   final String serviceName;
+  final int? employeeId;
   final String? employeeName;
   final OrderStatus status;
 
@@ -47,16 +49,32 @@ class Order {
     required this.walkIn,
     required this.serviceName,
     required this.status,
+    this.serviceId,
+    this.employeeId,
     this.employeeName,
   });
 
-  Order copyWith({OrderStatus? status}) => Order(
+  /// 已完成（已收款）的訂單不能再修改或刪除。
+  bool get editable =>
+      status != OrderStatus.completed && status != OrderStatus.cancelled;
+
+  Order copyWith({
+    OrderStatus? status,
+    String? plateNumber,
+    int? serviceId,
+    String? serviceName,
+    int? employeeId,
+    String? employeeName,
+  }) =>
+      Order(
         id: id,
         time: time,
-        plateNumber: plateNumber,
+        plateNumber: plateNumber ?? this.plateNumber,
         walkIn: walkIn,
-        serviceName: serviceName,
-        employeeName: employeeName,
+        serviceId: serviceId ?? this.serviceId,
+        serviceName: serviceName ?? this.serviceName,
+        employeeId: employeeId ?? this.employeeId,
+        employeeName: employeeName ?? this.employeeName,
         status: status ?? this.status,
       );
 
@@ -69,7 +87,9 @@ class Order {
       time: t.length >= 5 ? t.substring(0, 5) : t,
       plateNumber: j['plateNumber'] as String? ?? '',
       walkIn: j['source'] == 'WALK_IN',
+      serviceId: (j['serviceId'] as num?)?.toInt(),
       serviceName: j['serviceName'] as String? ?? '',
+      employeeId: (j['employeeId'] as num?)?.toInt(),
       employeeName: j['employeeName'] as String?,
       status: OrderStatus.parse(j['status'] as String?),
     );
@@ -77,8 +97,8 @@ class Order {
 }
 
 enum PayMethod {
-  cash('CASH', '現金'),
-  card('CREDIT_CARD', '刷卡');
+  // 現場只收現金。
+  cash('CASH', '現金');
 
   final String code;
   final String label;

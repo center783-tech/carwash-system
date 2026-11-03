@@ -36,6 +36,9 @@ class ReportServiceImplTest {
     @Mock
     private ReservationRepository reservationRepository;
 
+    @Mock
+    private com.carwash.repository.WalkInOrderRepository walkInOrderRepository;
+
     @InjectMocks
     private ReportServiceImpl service;
 
@@ -128,6 +131,34 @@ class ReportServiceImplTest {
                 .containsExactly("鍍膜", "精緻洗車");
         assertThat(report.byMethod().get(0).method()).isEqualTo(PaymentMethod.CREDIT_CARD);
         assertThat(report.byMethod().get(0).revenue()).isEqualByComparingTo("2800");
+    }
+
+    @Test
+    void walkInOrdersAreCombinedWithReservationRevenue_andListedBySource() {
+        LocalDate day = LocalDate.of(2026, 10, 10);
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any()))
+                .thenReturn(List.of(payment("精緻洗車", "300", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID, day.atTime(10, 0))));
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any())).thenReturn(List.of());
+        com.carwash.entity.WalkInOrder walkIn = com.carwash.entity.WalkInOrder.builder()
+                .serviceItem(ServiceItem.builder().name("精緻洗車").build())
+                .orderDate(day).orderTime(java.time.LocalTime.of(11, 30))
+                .originalAmount(new BigDecimal("300")).discountAmount(new BigDecimal("50"))
+                .paidAmount(new BigDecimal("250")).paymentMethod(PaymentMethod.CASH)
+                .paidAt(day.atTime(11, 31)).build();
+        when(walkInOrderRepository.findPaidBetween(any(), any())).thenReturn(List.of(walkIn));
+        lenient().when(reservationRepository.countByReservationDateBetween(any(), any())).thenReturn(1L);
+
+        RevenueReportResponse report = service.revenueReport(ReportPeriod.DAY, day);
+
+        assertThat(report.summary().revenue()).isEqualByComparingTo("550");
+        assertThat(report.summary().paymentCount()).isEqualTo(2);
+        assertThat(report.bySource()).extracting(RevenueReportResponse.SourceItem::source)
+                .containsExactly("RESERVATION", "WALK_IN");
+        assertThat(report.bySource().get(0).revenue()).isEqualByComparingTo("300");
+        assertThat(report.bySource().get(1).revenue()).isEqualByComparingTo("250");
+        assertThat(report.bySource().get(1).count()).isEqualTo(1);
+        assertThat(report.byService().get(0).revenue()).isEqualByComparingTo("550");
+        assertThat(report.trend().get(11).revenue()).isEqualByComparingTo("250");
     }
 
     @Test

@@ -1,5 +1,6 @@
 import '../models/employee.dart';
 import '../models/order.dart';
+import '../models/reservation.dart';
 import '../models/service_item.dart';
 import 'api_client.dart';
 
@@ -12,9 +13,23 @@ abstract class StaffApi {
   /// 建立訂單並回傳訂單 id。
   Future<int> createOrder(NewOrder order, int operatorId);
   Future<void> pay(int orderId, PayMethod method, num amount, int operatorId);
+
+  /// 修改車牌、服務項目、負責員工。
+  Future<void> updateOrder(int orderId,
+      {required String plateNumber,
+      required int serviceId,
+      int? employeeId,
+      required int operatorId});
+  Future<void> deleteOrder(int orderId, int operatorId);
+
+  // 線上預約：使用後端既有的預約／付款端點。
+  Future<List<OnlineReservation>> todayReservations();
+  Future<void> confirmReservation(int id);
+  Future<void> collectReservationCash(int id);
+  Future<void> completeReservation(int id);
 }
 
-/// 員工與服務清單使用後端現有端點；/api/staff/** 為建議契約，後端尚未實作。
+/// 員工、服務清單與線上預約使用後端既有端點；/api/staff/** 為現場訂單端點。
 class HttpStaffApi implements StaffApi {
   HttpStaffApi(this._client);
   final ApiClient _client;
@@ -72,4 +87,49 @@ class HttpStaffApi implements StaffApi {
         'amount': amount,
         'operatedByEmployeeId': operatorId,
       });
+
+  @override
+  Future<void> updateOrder(int orderId,
+          {required String plateNumber,
+          required int serviceId,
+          int? employeeId,
+          required int operatorId}) =>
+      _client.patch('/staff/orders/$orderId', data: {
+        'plateNumber': plateNumber,
+        'serviceId': serviceId,
+        'employeeId': employeeId,
+        'operatedByEmployeeId': operatorId,
+      });
+
+  @override
+  Future<void> deleteOrder(int orderId, int operatorId) =>
+      _client.delete('/staff/orders/$orderId',
+          data: {'operatedByEmployeeId': operatorId});
+
+  @override
+  Future<List<OnlineReservation>> todayReservations() async {
+    final d = DateTime.now();
+    final today = '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final data = await _client.get('/reservations/by-date-range',
+        query: {'startDate': today, 'endDate': today}) as List;
+    final list = data
+        .map((e) => OnlineReservation.fromJson(e as Map<String, dynamic>))
+        .where((r) => r.status != OrderStatus.cancelled)
+        .toList();
+    list.sort((a, b) => a.start.compareTo(b.start));
+    return list;
+  }
+
+  @override
+  Future<void> confirmReservation(int id) =>
+      _client.put('/reservations/$id/confirm');
+
+  @override
+  Future<void> collectReservationCash(int id) =>
+      _client.post('/payments/reservations/$id/cash/collect');
+
+  @override
+  Future<void> completeReservation(int id) =>
+      _client.put('/reservations/$id/complete');
 }

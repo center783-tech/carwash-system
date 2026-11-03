@@ -1,0 +1,110 @@
+package com.carwash.service.impl;
+
+import com.carwash.constant.PaymentMethod;
+import com.carwash.constant.WalkInOrderStatus;
+import com.carwash.controller.dto.StaffOrderRequests;
+import com.carwash.entity.ServiceItem;
+import com.carwash.entity.WalkInOrder;
+import com.carwash.exception.BusinessException;
+import com.carwash.repository.EmployeeRepository;
+import com.carwash.repository.ServiceItemRepository;
+import com.carwash.repository.WalkInOrderRepository;
+import com.carwash.service.StaffOrderService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class StaffOrderServiceTest {
+
+    @Mock
+    private WalkInOrderRepository orderRepository;
+    @Mock
+    private ServiceItemRepository serviceItemRepository;
+    @Mock
+    private EmployeeRepository employeeRepository;
+    @InjectMocks
+    private StaffOrderService service;
+
+    private WalkInOrder order;
+
+    @BeforeEach
+    void setUp() {
+        order = WalkInOrder.builder().id(1L).plateNumber("ABC-123")
+                .serviceItem(ServiceItem.builder().id(1L).name("洗車").price(new BigDecimal("300")).build())
+                .originalAmount(new BigDecimal("300")).discountAmount(new BigDecimal("50"))
+                .orderDate(LocalDate.now()).orderTime(LocalTime.NOON).build();
+    }
+
+    private void operatorExists() {
+        when(employeeRepository.existsById(9L)).thenReturn(true);
+    }
+
+    @Test
+    void payRejectsNonCash() {
+        operatorExists();
+        assertThatThrownBy(() -> service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CREDIT_CARD, new BigDecimal("250"), 9L)))
+                .isInstanceOf(BusinessException.class).hasMessage("現場僅收現金");
+    }
+
+    @Test
+    void payRejectsWrongAmount() {
+        operatorExists();
+        when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
+        assertThatThrownBy(() -> service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("300"), 9L)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("不符");
+    }
+
+    @Test
+    void payRecordsPayableAmountAndCannotBePaidTwice() {
+        operatorExists();
+        when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
+        service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("250"), 9L));
+        assertThat(order.getPaidAmount()).isEqualByComparingTo("250");
+        assertThat(order.getPaidAt()).isNotNull();
+        assertThatThrownBy(() -> service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("250"), 9L)))
+                .isInstanceOf(BusinessException.class).hasMessage("訂單已收款");
+    }
+
+    @Test
+    void payableNeverNegative() {
+        order.setDiscountAmount(new BigDecimal("999"));
+        assertThat(order.payable()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void statusMustAdvanceOneStepAndNeedsPaymentToComplete() {
+        operatorExists();
+        when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
+        assertThatThrownBy(() -> service.changeStatus(1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.COMPLETED, 9L)))
+                .isInstanceOf(BusinessException.class);
+        service.changeStatus(1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.IN_PROGRESS, 9L));
+        assertThatThrownBy(() -> service.changeStatus(1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.COMPLETED, 9L)))
+                .hasMessage("訂單尚未收款，不能完成");
+    }
+
+    @Test
+    void completedOrderCannotBeDeleted_andDeleteIsSoft() {
+        operatorExists();
+        when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
+        service.delete(1L, 9L);
+        assertThat(order.isDeleted()).isTrue();
+
+        order.setDeleted(false);
+        order.setStatus(WalkInOrderStatus.COMPLETED);
+        assertThatThrownBy(() -> service.delete(1L, 9L)).hasMessage("已完成的訂單不能修改或刪除");
+    }
+}

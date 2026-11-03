@@ -9,11 +9,15 @@ class QueueTile extends StatelessWidget {
     required this.order,
     required this.busy,
     required this.onAction,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final Order order;
   final bool busy;
   final VoidCallback onAction;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +60,26 @@ class QueueTile extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 12),
+            if (order.editable) ...[
+              IconButton(
+                key: Key('edit-${order.id}'),
+                tooltip: '修改',
+                iconSize: 28,
+                constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+                onPressed: busy ? null : onEdit,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
+                key: Key('delete-${order.id}'),
+                tooltip: '刪除',
+                iconSize: 28,
+                constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+                color: Theme.of(context).colorScheme.error,
+                onPressed: busy ? null : onDelete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+            const SizedBox(width: 8),
             SizedBox(
               width: 128,
               child: done || label == null

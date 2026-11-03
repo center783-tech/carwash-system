@@ -36,6 +36,10 @@ class ApiClient {
       _send('GET', path, query: query);
   Future<dynamic> post(String path, {Object? data, bool noAuth = false}) =>
       _send('POST', path, data: data, noAuth: noAuth);
+  Future<dynamic> delete(String path, {Object? data}) =>
+      _send('DELETE', path, data: data);
+  Future<dynamic> put(String path, {Map<String, dynamic>? query}) =>
+      _send('PUT', path, query: query);
   Future<dynamic> patch(String path, {Object? data}) =>
       _send('PATCH', path, data: data);
 

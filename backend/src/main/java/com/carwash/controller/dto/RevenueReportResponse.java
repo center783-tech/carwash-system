@@ -21,7 +21,8 @@ public record RevenueReportResponse(
         ReservationStats reservations,
         List<TrendPoint> trend,
         List<MethodItem> byMethod,
-        List<ServiceItemRow> byService) {
+        List<ServiceItemRow> byService,
+        List<SourceItem> bySource) {
 
     /**
      * @param growthRate 與上一個同長度區間比較的成長百分比；上一期為 0 時為 null
@@ -47,5 +48,9 @@ public record RevenueReportResponse(
     }
 
     public record ServiceItemRow(String name, BigDecimal revenue, long count) {
+    }
+
+    /** source：RESERVATION（線上預約）或 WALK_IN（現場訂單） */
+    public record SourceItem(String source, BigDecimal revenue, long count) {
     }
 }

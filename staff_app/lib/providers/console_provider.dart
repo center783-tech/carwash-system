@@ -7,6 +7,7 @@ import '../api/staff_api.dart';
 import '../config.dart';
 import '../models/employee.dart';
 import '../models/order.dart';
+import '../models/reservation.dart';
 import '../models/service_item.dart';
 import 'session_store.dart';
 
@@ -30,7 +31,10 @@ class ConsoleProvider extends ChangeNotifier {
   List<Order> orders = const [];
   int? operatorId;
   bool initialLoading = true;
+  List<OnlineReservation> reservations = const [];
   String? queueError;
+  String? reservationError;
+  final Set<int> busyReservationIds = {};
   final Set<int> busyOrderIds = {};
 
   Future<void> init() async {
@@ -65,12 +69,46 @@ class ConsoleProvider extends ChangeNotifier {
     if (_refreshing) return;
     _refreshing = true;
     try {
-      orders = await _api.todayOrders();
-      queueError = null;
-    } on ApiException catch (e) {
-      queueError = e.message;
+      // 現場訂單與線上預約各自載入，一邊失敗不影響另一邊。
+      try {
+        orders = await _api.todayOrders();
+        queueError = null;
+      } on ApiException catch (e) {
+        queueError = e.message;
+      }
+      try {
+        reservations = await _api.todayReservations();
+        reservationError = null;
+      } on ApiException catch (e) {
+        reservationError = e.message;
+      }
     } finally {
       _refreshing = false;
+      _notify();
+    }
+  }
+
+  /// 線上預約的下一步（確認／收現金／完成）；成功回傳 null，失敗回傳錯誤訊息。
+  Future<String?> runReservationAction(OnlineReservation r,
+      {ReservationAction? action}) async {
+    final act = action ?? r.nextAction;
+    if (act == null || !busyReservationIds.add(r.id)) return null;
+    _notify();
+    try {
+      switch (act) {
+        case ReservationAction.confirm:
+          await _api.confirmReservation(r.id);
+        case ReservationAction.collectCash:
+          await _api.collectReservationCash(r.id);
+        case ReservationAction.complete:
+          await _api.completeReservation(r.id);
+      }
+      await refresh();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } finally {
+      busyReservationIds.remove(r.id);
       _notify();
     }
   }
@@ -85,6 +123,38 @@ class ConsoleProvider extends ChangeNotifier {
     _notify();
     try {
       await _api.updateStatus(order.id, next, op);
+      await refresh();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } finally {
+      busyOrderIds.remove(order.id);
+      _notify();
+    }
+  }
+
+  /// 修改訂單；成功回傳 null，失敗回傳錯誤訊息。
+  Future<String?> updateOrder(Order order,
+      {required String plateNumber,
+      required int serviceId,
+      int? employeeId}) =>
+      _mutate(order, (op) => _api.updateOrder(order.id,
+          plateNumber: plateNumber,
+          serviceId: serviceId,
+          employeeId: employeeId,
+          operatorId: op));
+
+  /// 刪除訂單；成功回傳 null，失敗回傳錯誤訊息。
+  Future<String?> deleteOrder(Order order) =>
+      _mutate(order, (op) => _api.deleteOrder(order.id, op));
+
+  Future<String?> _mutate(Order order, Future<void> Function(int op) run) async {
+    final op = operatorId;
+    if (op == null) return '請先選擇操作人';
+    if (!busyOrderIds.add(order.id)) return null;
+    _notify();
+    try {
+      await run(op);
       await refresh();
       return null;
     } on ApiException catch (e) {
