@@ -50,6 +50,17 @@ public class Reservation {
     @JoinColumn(name = "service_id", nullable = false)
     private ServiceItem serviceItem;
 
+    /** 這筆預約選的全部服務（含主要服務）；舊資料由 V028 補齊 */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "reservation_services",
+            joinColumns = @JoinColumn(name = "reservation_id"),
+            inverseJoinColumns = @JoinColumn(name = "service_id"))
+    @OrderBy("id")
+    @Builder.Default
+    private List<ServiceItem> services = new ArrayList<>();
+
     /** 可為 NULL，後台再指派 */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
@@ -90,6 +101,16 @@ public class Reservation {
 
     @Column(length = 255)
     private String remark;
+
+    /** 全部服務；舊資料或測試沒有關聯時退回主要服務 */
+    public List<ServiceItem> allServices() {
+        return services == null || services.isEmpty() ? List.of(serviceItem) : services;
+    }
+
+    /** 服務名稱，以「、」串接 */
+    public String serviceNames() {
+        return allServices().stream().map(ServiceItem::getName).collect(java.util.stream.Collectors.joining("、"));
+    }
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

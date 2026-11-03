@@ -19,5 +19,8 @@ public interface EmployeeService {
 
     List<Employee> findAvailableByService(Long serviceId);
 
+    /** 多項服務：員工必須每一項都會做 */
+    List<Employee> findAvailableByServices(java.util.List<Long> serviceIds);
+
     List<Employee> findAll();
 }

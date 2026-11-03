@@ -28,16 +28,29 @@ public class ParkingZoneController {
     public ApiResponse<List<ZoneAvailabilityResponse>> availability(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam @DateTimeFormat(pattern = "HH:mm") LocalTime start,
-            @RequestParam Long serviceId) {
-        return ApiResponse.success(parkingZoneService.availability(date, start, serviceId));
+            @RequestParam(required = false) Long serviceId,
+            @RequestParam(required = false) List<Long> serviceIds) {
+        return ApiResponse.success(parkingZoneService.availability(date, start, resolveIds(serviceId, serviceIds)));
     }
 
     /** 會員預約：指定日期下各時段的剩餘車位（所有啟用車位區加總），用來讓滿的時段直接不能選 */
     @GetMapping("/api/zones/slots")
     public ApiResponse<List<SlotAvailabilityResponse>> slots(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam Long serviceId) {
-        return ApiResponse.success(parkingZoneService.slotAvailability(date, serviceId));
+            @RequestParam(required = false) Long serviceId,
+            @RequestParam(required = false) List<Long> serviceIds) {
+        return ApiResponse.success(parkingZoneService.slotAvailability(date, resolveIds(serviceId, serviceIds)));
+    }
+
+    /** serviceIds（可多項）優先；舊版只帶 serviceId 也接受 */
+    private static List<Long> resolveIds(Long serviceId, List<Long> serviceIds) {
+        if (serviceIds != null && !serviceIds.isEmpty()) {
+            return serviceIds;
+        }
+        if (serviceId != null) {
+            return List.of(serviceId);
+        }
+        throw new com.carwash.exception.BusinessException("請選擇服務項目");
     }
 
     // 以下僅限後台（SecurityConfig 的 /api/admin/** 規則）

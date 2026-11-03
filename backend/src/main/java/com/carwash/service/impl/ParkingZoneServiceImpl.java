@@ -72,12 +72,19 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
         return parkingZoneRepository.save(zone);
     }
 
+    /** 一筆預約選多項服務時，所需時間是各項服務時長加總 */
+    private int totalDuration(List<Long> serviceIds) {
+        return serviceIds.stream().distinct()
+                .map(id -> serviceItemRepository.findById(id)
+                        .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", id)))
+                .mapToInt(ServiceItem::getDurationMinutes)
+                .sum();
+    }
+
     @Override
     @Transactional(readOnly = true)
-    public List<ZoneAvailabilityResponse> availability(LocalDate date, LocalTime start, Long serviceId) {
-        ServiceItem serviceItem = serviceItemRepository.findById(serviceId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", serviceId));
-        LocalTime end = start.plusMinutes(serviceItem.getDurationMinutes());
+    public List<ZoneAvailabilityResponse> availability(LocalDate date, LocalTime start, List<Long> serviceIds) {
+        LocalTime end = start.plusMinutes(totalDuration(serviceIds));
 
         return parkingZoneRepository.findByStatusOrderByIdAsc(1).stream()
                 .map(zone -> {
@@ -90,9 +97,8 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SlotAvailabilityResponse> slotAvailability(LocalDate date, Long serviceId) {
-        ServiceItem serviceItem = serviceItemRepository.findById(serviceId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", serviceId));
+    public List<SlotAvailabilityResponse> slotAvailability(LocalDate date, List<Long> serviceIds) {
+        int duration = totalDuration(serviceIds);
         List<ParkingZone> zones = parkingZoneRepository.findByStatusOrderByIdAsc(1);
 
         var overrides = sessionOverrideRepository.overridesFor(date);
@@ -101,8 +107,8 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
         List<SlotAvailabilityResponse> slots = new ArrayList<>();
         for (LocalTime start = BusinessHours.firstStart(); start.isBefore(BusinessHours.lastEnd());
              start = start.plusMinutes(BusinessHours.SLOT_STEP_MINUTES)) {
-            if (!BusinessHours.fits(overrides, start, serviceItem.getDurationMinutes())) continue;
-            LocalTime end = start.plusMinutes(serviceItem.getDurationMinutes());
+            if (!BusinessHours.fits(overrides, start, duration)) continue;
+            LocalTime end = start.plusMinutes(duration);
             int available = 0;
             for (ParkingZone zone : zones) {
                 long used = reservationRepository.countOverlapping(zone.getId(), date, start, end);

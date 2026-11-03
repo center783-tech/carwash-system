@@ -69,7 +69,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Reservation result = reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, null, "備註");
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, "備註");
 
         assertThat(result.getTotalAmount()).isEqualByComparingTo("300");
         assertThat(result.getStatus()).isEqualTo(ReservationStatus.PENDING);
@@ -78,12 +78,37 @@ class ReservationServiceImplTest {
     }
 
     @Test
+    void createReservation_multipleServices_sumsPriceAndDuration_firstIsPrimary() {
+        ServiceItem wax = ServiceItem.builder().id(2L).name("打蠟").price(new BigDecimal("500")).durationMinutes(60).build();
+        when(serviceItemRepository.findById(2L)).thenReturn(Optional.of(wax));
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // 使用者從「打蠟」按立即預約，再加選洗車；重複的 id 只算一次
+        Reservation result = reservationService.createReservation(
+                1L, 1L, java.util.List.of(2L, 1L, 2L), null, 1L, date, startTime, null, null);
+
+        assertThat(result.getServiceItem().getId()).isEqualTo(2L);
+        assertThat(result.getServices()).extracting(ServiceItem::getId).containsExactly(2L, 1L);
+        assertThat(result.getTotalAmount()).isEqualByComparingTo("800");
+        assertThat(result.getTimeSlotEnd()).isEqualTo(LocalTime.of(11, 30));
+        assertThat(result.serviceNames()).isEqualTo("打蠟、精緻洗車");
+    }
+
+    @Test
+    void createReservation_noService_throwsBusinessException() {
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(), null, 1L, date, startTime, null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("服務項目");
+    }
+
+    @Test
     void createReservation_zoneFull_throwsBusinessException() {
         when(reservationRepository.countOverlapping(eq(1L), eq(date), eq(startTime), any(LocalTime.class)))
                 .thenReturn(2L); // capacity = 2，已滿
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無空車位");
 
@@ -96,7 +121,7 @@ class ReservationServiceImplTest {
                 .thenReturn(1L);
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("這台車");
 
@@ -108,7 +133,7 @@ class ReservationServiceImplTest {
         when(closedDateRepository.existsByClosedDate(date)).thenReturn(true);
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("休息日");
 
@@ -119,7 +144,7 @@ class ReservationServiceImplTest {
     void createReservation_serviceEndsAfterClosingTime_throwsBusinessException() {
         // 30 分鐘的服務，16:45 開始會做到 17:15，超過下午班下班時間
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, LocalTime.of(16, 45), null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(16, 45), null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無法預約");
 
@@ -130,7 +155,7 @@ class ReservationServiceImplTest {
     void createReservation_crossesLunchBreak_throwsBusinessException() {
         // 30 分鐘的服務，11:45 開始會做到 12:15，跨到午休
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, LocalTime.of(11, 45), null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(11, 45), null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無法預約");
     }
@@ -138,7 +163,7 @@ class ReservationServiceImplTest {
     @Test
     void createReservation_eveningClosedByDefault_throwsBusinessException() {
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, LocalTime.of(19, 0), null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(19, 0), null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無法預約");
     }
@@ -150,7 +175,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Reservation result = reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, LocalTime.of(19, 0), null, null);
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(19, 0), null, null);
 
         assertThat(result.getTimeSlotEnd()).isEqualTo(LocalTime.of(19, 30));
     }
@@ -161,7 +186,7 @@ class ReservationServiceImplTest {
                 java.util.Map.of(com.carwash.constant.ShiftPeriod.MORNING, false));
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, null, null)) // 10:00 落在休息的上午
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null)) // 10:00 落在休息的上午
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無法預約");
 
@@ -173,7 +198,7 @@ class ReservationServiceImplTest {
         zone.setStatus(0);
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("未開放");
 
@@ -187,7 +212,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Reservation result = reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, null, null);
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null);
 
         assertThat(result.getZone()).isEqualTo(zone);
     }
@@ -197,7 +222,7 @@ class ReservationServiceImplTest {
         LocalDateTime tooSoon = LocalDateTime.now().plusHours(1);
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, tooSoon.toLocalDate(), tooSoon.toLocalTime(), null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, tooSoon.toLocalDate(), tooSoon.toLocalTime(), null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("12 小時");
 
@@ -211,7 +236,7 @@ class ReservationServiceImplTest {
                 1L, date, startTime, ReservationStatus.CANCELLED)).thenReturn(true);
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, 1L, 1L, date, startTime, null, null))
+                1L, 1L, java.util.List.of(1L), 1L, 1L, date, startTime, null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已有預約");
 
@@ -230,7 +255,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Reservation result = reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, 10L, null);
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 10L, null);
 
         assertThat(result.getTotalAmount()).isEqualByComparingTo("250"); // 300 - 50
         verify(memberCouponRepository).save(argThat(mc -> mc.getIsUsed() == 1));
@@ -249,7 +274,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Reservation result = reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, 11L, null);
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 11L, null);
 
         assertThat(result.getTotalAmount()).isEqualByComparingTo("270.0"); // 300 * 0.9
     }
@@ -263,7 +288,7 @@ class ReservationServiceImplTest {
         when(memberCouponRepository.findById(12L)).thenReturn(Optional.of(memberCoupon));
 
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, 1L, null, 1L, date, startTime, 12L, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 12L, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已被使用");
     }

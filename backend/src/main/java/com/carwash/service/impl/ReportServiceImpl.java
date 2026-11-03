@@ -91,16 +91,15 @@ public class ReportServiceImpl implements ReportService {
                          Map<String, BigDecimal> serviceShares) {
     }
 
-    /** 現場訂單含多個服務時，依各項目原價比例分攤實收金額，最後一項吸收尾差 */
-    private static Map<String, BigDecimal> shareByService(WalkInOrder o) {
+    /** 一筆訂單含多個服務時，依各項目原價比例分攤實收金額，最後一項吸收尾差 */
+    private static Map<String, BigDecimal> shareByService(List<com.carwash.entity.ServiceItem> items, BigDecimal paid) {
         Map<String, BigDecimal> shares = new LinkedHashMap<>();
-        List<com.carwash.entity.ServiceItem> items = o.getServices();
-        BigDecimal paid = o.getPaidAmount();
-        BigDecimal total = o.getOriginalAmount();
+        BigDecimal total = items.stream().map(com.carwash.entity.ServiceItem::getPrice)
+                .filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal allocated = BigDecimal.ZERO;
         for (int i = 0; i < items.size(); i++) {
             BigDecimal share;
-            if (i == items.size() - 1) {
+            if (items.size() == 1 || i == items.size() - 1) {
                 share = paid.subtract(allocated);
             } else if (total.signum() == 0) {
                 share = BigDecimal.ZERO;
@@ -119,11 +118,11 @@ public class ReportServiceImpl implements ReportService {
         List<Entry> list = new ArrayList<>();
         for (Payment p : paid) {
             list.add(new Entry(Source.RESERVATION, serviceTimeOf(p), p.getAmount(), p.getPaymentMethod(),
-                    Map.of(p.getReservation().getServiceItem().getName(), p.getAmount())));
+                    shareByService(p.getReservation().allServices(), p.getAmount())));
         }
         for (WalkInOrder o : walkIns) {
             list.add(new Entry(Source.WALK_IN, o.getOrderDate().atTime(o.getOrderTime()), o.getPaidAmount(),
-                    o.getPaymentMethod(), shareByService(o)));
+                    o.getPaymentMethod(), shareByService(o.getServices(), o.getPaidAmount())));
         }
         return list;
     }

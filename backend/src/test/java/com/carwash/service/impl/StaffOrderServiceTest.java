@@ -102,6 +102,25 @@ class StaffOrderServiceTest {
     }
 
     @Test
+    void listBetweenResolvesOperatorNames_andValidatesRange() {
+        order.setOperatedByEmployeeId(9L);
+        LocalDate day = LocalDate.now();
+        when(orderRepository.findActiveBetween(day, day)).thenReturn(List.of(order));
+        when(employeeRepository.findAllById(List.of(9L)))
+                .thenReturn(List.of(com.carwash.entity.Employee.builder().id(9L).name("小王").build()));
+
+        var rows = service.listBetween(day, day);
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).operatorName()).isEqualTo("小王");
+        assertThat(rows.get(0).serviceName()).isEqualTo("洗車");
+        assertThat(rows.get(0).payableAmount()).isEqualByComparingTo("250");
+
+        assertThatThrownBy(() -> service.listBetween(day, day.minusDays(1))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.listBetween(day, day.plusYears(1).plusDays(1))).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void payableNeverNegative() {
         order.setDiscountAmount(new BigDecimal("999"));
         assertThat(order.payable()).isEqualByComparingTo("0");

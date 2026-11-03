@@ -62,8 +62,11 @@ public class EmployeeController {
     }
 
     @GetMapping("/available")
-    public ApiResponse<List<EmployeeResponse>> findAvailable(@RequestParam Long serviceId) {
-        return ApiResponse.success(employeeService.findAvailableByService(serviceId).stream()
+    public ApiResponse<List<EmployeeResponse>> findAvailable(@RequestParam(required = false) Long serviceId,
+                                                             @RequestParam(required = false) List<Long> serviceIds) {
+        List<Long> ids = serviceIds != null && !serviceIds.isEmpty() ? serviceIds
+                : serviceId != null ? List.of(serviceId) : List.of();
+        return ApiResponse.success(employeeService.findAvailableByServices(ids).stream()
                 .map(EmployeeResponse::from).collect(Collectors.toList()));
     }
 }

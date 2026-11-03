@@ -67,6 +67,21 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Employee> findAvailableByServices(List<Long> serviceIds) {
+        List<Employee> result = null;
+        for (Long id : serviceIds.stream().distinct().toList()) {
+            List<Employee> capable = findAvailableByService(id);
+            if (result == null) {
+                result = new java.util.ArrayList<>(capable);
+            } else {
+                result.retainAll(capable);
+            }
+        }
+        return result == null ? List.of() : result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Employee> findAvailableByService(Long serviceId) {
         ServiceItem item = serviceItemRepository.findById(serviceId).orElse(null);
         if (item != null && Integer.valueOf(1).equals(item.getBundle()) && item.getBundleItemIds() != null) {

@@ -114,6 +114,12 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true, hideNavBar: true }
   },
   {
+    path: '/admin/walk-in-orders',
+    name: 'AdminWalkInOrders',
+    component: () => import('@/views/admin/WalkInOrderList.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, hideNavBar: true }
+  },
+  {
     path: '/admin/coupons',
     name: 'AdminCouponManage',
     component: () => import('@/views/admin/CouponManage.vue'),

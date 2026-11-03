@@ -1,13 +1,13 @@
 import request from './request'
 
 // 會員預約：指定日期時段下各車位區的剩餘車位 -> [{ id, name, capacity, available }]
-export function getZoneAvailability(date, start, serviceId) {
-  return request.get('/zones/availability', { params: { date, start, serviceId } })
+export function getZoneAvailability(date, start, serviceIds) {
+  return request.get('/zones/availability', { params: { date, start, serviceIds: [].concat(serviceIds).join(',') } })
 }
 
 // 會員預約：指定日期下各時段的剩餘車位（所有車位區加總） -> [{ time: 'HH:mm', available }]
-export function getSlotAvailability(date, serviceId) {
-  return request.get('/zones/slots', { params: { date, serviceId } })
+export function getSlotAvailability(date, serviceIds) {
+  return request.get('/zones/slots', { params: { date, serviceIds: [].concat(serviceIds).join(',') } })
 }
 
 // 後台用

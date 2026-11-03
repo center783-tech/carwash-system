@@ -4,6 +4,7 @@ import com.carwash.constant.PaymentMethod;
 import com.carwash.constant.WalkInOrderStatus;
 import com.carwash.controller.dto.StaffOrderRequests;
 import com.carwash.controller.dto.StaffOrderResponse;
+import com.carwash.controller.dto.WalkInOrderAdminResponse;
 import com.carwash.entity.Employee;
 import com.carwash.entity.ServiceItem;
 import com.carwash.entity.WalkInOrder;
@@ -19,7 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /** 現場操作台：現場訂單的建立、狀態、修改、刪除與收款（現場只收現金）。 */
 @Service
@@ -35,6 +39,25 @@ public class StaffOrderService {
     public List<StaffOrderResponse> listToday() {
         return orderRepository.findActiveByDate(LocalDate.now()).stream()
                 .map(StaffOrderResponse::from).toList();
+    }
+
+    /** 後台列表：日期區間（含兩端）內未刪除的現場訂單，區間最多一年 */
+    @Transactional(readOnly = true)
+    public List<WalkInOrderAdminResponse> listBetween(LocalDate start, LocalDate end) {
+        if (end.isBefore(start)) {
+            throw new BusinessException("結束日期不能早於開始日期");
+        }
+        if (start.plusYears(1).isBefore(end)) {
+            throw new BusinessException("查詢區間最多一年");
+        }
+        List<WalkInOrder> orders = orderRepository.findActiveBetween(start, end);
+        Map<Long, String> operators = new HashMap<>();
+        employeeRepository.findAllById(orders.stream()
+                        .map(WalkInOrder::getOperatedByEmployeeId).filter(Objects::nonNull).distinct().toList())
+                .forEach(e -> operators.put(e.getId(), e.getName()));
+        return orders.stream()
+                .map(o -> WalkInOrderAdminResponse.from(o, operators.get(o.getOperatedByEmployeeId())))
+                .toList();
     }
 
     public StaffOrderResponse create(StaffOrderRequests.Create req) {

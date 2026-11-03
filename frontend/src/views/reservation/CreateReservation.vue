@@ -17,10 +17,12 @@
             :key="s.id"
             type="button"
             class="service-card"
-            :class="{ 'service-card--active': form.serviceId === s.id }"
-            @click="form.serviceId = s.id"
+            :class="{ 'service-card--active': form.serviceIds.includes(s.id) }"
+            :aria-pressed="form.serviceIds.includes(s.id)"
+            @click="toggleService(s.id)"
         >
           <div class="service-card__head">
+            <el-checkbox :model-value="form.serviceIds.includes(s.id)" tabindex="-1" class="service-card__check" @click.prevent />
             <strong>{{ s.name }}</strong>
             <el-tag v-if="s.bundle" type="warning" size="small">組合優惠</el-tag>
           </div>
@@ -31,8 +33,20 @@
           </div>
         </button>
       </div>
+      <div class="service-summary">
+        <template v-if="selectedServices.length">
+          <p v-if="fromQuickBook" class="service-summary__hint">
+            已先幫你勾選「{{ selectedServices[0].name }}」，可以再勾選其他服務一起預約。
+          </p>
+          <p>已選 {{ selectedServices.length }} 項：{{ selectedServices.map((s) => s.name).join('、') }}</p>
+          <p>
+            合計 <span class="price-tag">NT$ {{ totalPrice }}</span>・約 {{ totalMinutes }} 分鐘
+          </p>
+        </template>
+        <p v-else class="service-summary__hint">請勾選要預約的服務（可複選）</p>
+      </div>
       <div class="step-actions">
-        <el-button type="primary" :disabled="!form.serviceId" @click="activeStep = 1">下一步</el-button>
+        <el-button type="primary" :disabled="!selectedServices.length" @click="activeStep = 1">下一步</el-button>
       </div>
     </div>
 
@@ -111,7 +125,7 @@
           </button>
         </div>
         <p v-if="form.reservationDate" class="coupon-empty">
-          營業時間：上午班 08:00–12:00、下午班 13:00–17:00（有加開時另有晚班 19:00–22:00）。服務需在同一個班別內做完，不跨午休，所以耗時的服務不會開放太接近下班的時段{{ selectedService ? `（${selectedService.name}約 ${selectedService.durationMinutes} 分鐘）` : '' }}。
+          營業時間：上午班 08:00–12:00、下午班 13:00–17:00（有加開時另有晚班 19:00–22:00）。服務需在同一個班別內做完，不跨午休，所以耗時的服務不會開放太接近下班的時段{{ selectedServices.length ? `（${selectedServices.map((s) => s.name).join('、')}共約 ${totalMinutes} 分鐘）` : '' }}。
         </p>
         <p v-if="form.reservationDate && !slotsLoading && visibleSlots.length === 0" class="zone-full-hint">
           這天沒有可預約的時段，請改選其他日期
@@ -168,12 +182,12 @@
     <!-- Step 4: 確認送出 -->
     <div v-else-if="activeStep === 3">
       <el-descriptions :column="1" border>
-        <el-descriptions-item label="服務項目">{{ selectedService?.name }}</el-descriptions-item>
+        <el-descriptions-item label="服務項目">{{ selectedServices.map((s) => s.name).join('、') }}</el-descriptions-item>
         <el-descriptions-item label="日期">{{ form.reservationDate }}</el-descriptions-item>
         <el-descriptions-item label="時段">{{ form.timeSlotStart }}</el-descriptions-item>
         <el-descriptions-item label="車位區">{{ selectedZone?.name }}</el-descriptions-item>
         <el-descriptions-item label="原價">
-          <span :class="{ 'price-original--struck': selectedCoupon }">NT$ {{ selectedService?.price }}</span>
+          <span :class="{ 'price-original--struck': selectedCoupon }">NT$ {{ totalPrice }}</span>
         </el-descriptions-item>
         <el-descriptions-item v-if="selectedCoupon" label="折扣後金額">
           <span class="price-tag">NT$ {{ estimatedTotal }}</span>
@@ -265,7 +279,8 @@ const slotsLoading = ref(false)
 const vehicleDialogVisible = ref(false)
 
 const form = reactive({
-  serviceId: route.query.serviceId ? Number(route.query.serviceId) : null,
+  // 依選取順序，第一個是主要服務（從「立即預約」帶進來的那一項）
+  serviceIds: route.query.serviceId ? [Number(route.query.serviceId)] : [],
   reservationDate: null,
   timeSlotStart: null,
   zoneId: null,
@@ -275,7 +290,19 @@ const form = reactive({
 })
 
 const selectedZone = computed(() => zones.value.find((z) => z.id === form.zoneId))
-const selectedService = computed(() => services.value.find((s) => s.id === form.serviceId))
+// 從服務頁按「立即預約」進來：該項目先勾好，再讓會員加選其他服務
+const fromQuickBook = !!route.query.serviceId
+const selectedServices = computed(() =>
+  form.serviceIds.map((id) => services.value.find((s) => s.id === id)).filter(Boolean)
+)
+const totalPrice = computed(() => selectedServices.value.reduce((sum, s) => sum + Number(s.price || 0), 0))
+const totalMinutes = computed(() => selectedServices.value.reduce((sum, s) => sum + Number(s.durationMinutes || 0), 0))
+
+function toggleService(id) {
+  const i = form.serviceIds.indexOf(id)
+  if (i >= 0) form.serviceIds.splice(i, 1)
+  else form.serviceIds.push(id)
+}
 const usableCoupons = computed(() => myCoupons.value.filter((c) => c.isUsed === 0 && c.redeemRemainingSeconds == null))
 const selectedCoupon = computed(() => usableCoupons.value.find((c) => c.id === form.couponId))
 
@@ -283,7 +310,7 @@ const selectedCoupon = computed(() => usableCoupons.value.find((c) => c.id === f
 // FIXED：原價 - 折扣金額（不能小於 0）；PERCENTAGE：原價 x 折扣率（discountValue 以 100 為基準，例如 90 代表 9 折）
 // 這裡只是給使用者送出前的「預估」，實際金額仍以後端算出來、寫進訂單的結果為準
 const estimatedTotal = computed(() => {
-  const price = selectedService.value?.price
+  const price = selectedServices.value.length ? totalPrice.value : null
   const coupon = selectedCoupon.value
   if (price == null || !coupon) return null
 
@@ -294,14 +321,13 @@ const estimatedTotal = computed(() => {
 })
 
 function meetsThreshold(c) {
-  const price = selectedService.value?.price
+  const price = selectedServices.value.length ? totalPrice.value : null
   if (price == null) return true
   return price >= (c.minAmount || 0)
 }
 
 function shortfall(c) {
-  const price = selectedService.value?.price ?? 0
-  return Math.max((c.minAmount || 0) - price, 0)
+  return Math.max((c.minAmount || 0) - totalPrice.value, 0)
 }
 
 function couponLabel(c) {
@@ -409,15 +435,15 @@ const visibleSlots = computed(() => {
 
 // 選好服務與日期後，查當天每個時段的剩餘車位（所有車位區加總）
 watch(
-    () => [form.serviceId, form.reservationDate],
-    async ([serviceId, date]) => {
+    () => [form.serviceIds.join(','), form.reservationDate],
+    async ([serviceKey, date]) => {
       slots.value = []
-      if (!serviceId || !date) return
+      if (!serviceKey || !date) return
       slotsLoading.value = true
       try {
-        const result = await getSlotAvailability(date, serviceId)
+        const result = await getSlotAvailability(date, form.serviceIds)
         // 回來時使用者可能已改選別的日期或服務，過期的結果不要蓋掉
-        if (form.serviceId === serviceId && form.reservationDate === date) {
+        if (form.serviceIds.join(',') === serviceKey && form.reservationDate === date) {
           slots.value = result
           // 換了服務後，原本選的時段可能已經額滿
           if (form.timeSlotStart && !result.some((s) => s.time === form.timeSlotStart && s.available > 0)) {
@@ -434,14 +460,14 @@ watch(
 // 選好服務、日期、時段後，查各車位區此時段的剩餘車位；沒有空位的區不能選。
 // 使用者還沒選過車位區時，自動選第一個有空位的（想換再自己點別區）
 watch(
-    () => [form.serviceId, form.reservationDate, form.timeSlotStart],
-    async ([serviceId, date, start]) => {
+    () => [form.serviceIds.join(','), form.reservationDate, form.timeSlotStart],
+    async ([serviceKey, date, start]) => {
       zones.value = []
-      if (!serviceId || !date || !start) return
+      if (!serviceKey || !date || !start) return
       zonesLoading.value = true
       try {
-        const result = await getZoneAvailability(date, start, serviceId)
-        if (form.serviceId !== serviceId || form.reservationDate !== date || form.timeSlotStart !== start) return
+        const result = await getZoneAvailability(date, start, form.serviceIds)
+        if (form.serviceIds.join(',') !== serviceKey || form.reservationDate !== date || form.timeSlotStart !== start) return
         zones.value = result
         if (!form.zoneId || !result.some((z) => z.id === form.zoneId && z.available > 0)) {
           form.zoneId = result.find((z) => z.available > 0)?.id ?? null
@@ -481,7 +507,7 @@ async function handleSubmit() {
     const reservation = await createReservation({
       memberId: authStore.userId,
       vehicleId: form.vehicleId,
-      serviceId: form.serviceId,
+      serviceIds: [...form.serviceIds],
       employeeId: null, // 不指定員工，後台再指派
       zoneId: form.zoneId,
       reservationDate: form.reservationDate, // 已經是 YYYY-MM-DD 字串，直接送出，不用再轉換
@@ -521,7 +547,7 @@ onMounted(async () => {
   myCoupons.value = await listMyCoupons(authStore.userId)
   closedDates.value = await listClosedDates()
   sessionOverrides.value = await listSessionOverrides()
-  if (form.serviceId) activeStep.value = 1
+  form.serviceIds = form.serviceIds.filter((id) => services.value.some((s) => s.id === id))
 })
 </script>
 
@@ -670,6 +696,23 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.service-card__check {
+  pointer-events: none;
+}
+.service-summary {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--paper);
+  border: 1px solid var(--paper-dim);
+  border-radius: var(--radius-md);
+}
+.service-summary p {
+  margin: 4px 0;
+}
+.service-summary__hint {
+  color: var(--rinse-deep);
+  font-size: 14px;
 }
 .service-card__desc {
   margin: 4px 0 0;

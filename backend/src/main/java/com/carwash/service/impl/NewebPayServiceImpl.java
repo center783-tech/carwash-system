@@ -117,7 +117,9 @@ public class NewebPayServiceImpl implements NewebPayService {
         params.put("Version", MPG_VERSION);
         params.put("MerchantOrderNo", payment.getMerchantOrderNo());
         params.put("Amt", String.valueOf(amount));
-        params.put("ItemDesc", reservation.getServiceItem().getName());
+        // 藍新 ItemDesc 上限 50 字
+        String itemDesc = reservation.serviceNames();
+        params.put("ItemDesc", itemDesc.length() > 50 ? itemDesc.substring(0, 50) : itemDesc);
         params.put("ReturnURL", props.getReturnUrl());
         params.put("NotifyURL", props.getNotifyUrl());
         // 藍新付款結果頁的「返回商店」按鈕

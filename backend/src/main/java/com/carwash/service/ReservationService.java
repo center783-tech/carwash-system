@@ -20,7 +20,7 @@ public interface ReservationService {
      * @param zoneId     車位區 id，必填；該區在預約時段內必須還有空車位
      * @param couponId   欲使用的優惠券 id（member_coupons.id），可為 null
      */
-    Reservation createReservation(Long memberId, Long vehicleId, Long serviceId, Long employeeId, Long zoneId,
+    Reservation createReservation(Long memberId, Long vehicleId, java.util.List<Long> serviceIds, Long employeeId, Long zoneId,
                                    LocalDate reservationDate, java.time.LocalTime timeSlotStart,
                                    Long couponId, String remark);
 

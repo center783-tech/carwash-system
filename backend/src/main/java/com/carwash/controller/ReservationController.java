@@ -44,7 +44,7 @@ public class ReservationController {
             }
         }
         Reservation reservation = reservationService.createReservation(
-                memberId, req.getVehicleId(), req.getServiceId(), req.getEmployeeId(), req.getZoneId(),
+                memberId, req.getVehicleId(), req.resolveServiceIds(), req.getEmployeeId(), req.getZoneId(),
                 req.getReservationDate(), req.getTimeSlotStart(), req.getCouponId(), req.getRemark());
         return ApiResponse.success("預約建立成功", ReservationResponse.from(reservation));
     }

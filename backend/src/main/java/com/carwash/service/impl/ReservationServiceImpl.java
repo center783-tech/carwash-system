@@ -42,7 +42,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final NewebPayService newebPayService;
 
     @Override
-    public Reservation createReservation(Long memberId, Long vehicleId, Long serviceId, Long employeeId, Long zoneId,
+    public Reservation createReservation(Long memberId, Long vehicleId, List<Long> serviceIds, Long employeeId, Long zoneId,
                                           LocalDate reservationDate, LocalTime timeSlotStart,
                                           Long couponId, String remark) {
 
@@ -50,8 +50,16 @@ public class ReservationServiceImpl implements ReservationService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Member", memberId));
         Vehicle vehicle = vehicleRepository.findById(vehicleId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Vehicle", vehicleId));
-        ServiceItem serviceItem = serviceItemRepository.findById(serviceId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", serviceId));
+        if (serviceIds == null || serviceIds.isEmpty()) {
+            throw new BusinessException("請選擇服務項目");
+        }
+        // 依選取順序去重：第一個是主要服務（使用者按「立即預約」的那一項）
+        List<ServiceItem> services = serviceIds.stream().distinct()
+                .map(id -> serviceItemRepository.findById(id)
+                        .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", id)))
+                .toList();
+        ServiceItem serviceItem = services.get(0);
+        int durationMinutes = services.stream().mapToInt(ServiceItem::getDurationMinutes).sum();
 
         // 預約時段必須在「現在的 12 小時後」(或之後)，這條規則本身就涵蓋了「不能預約現在以前的時段」
         LocalDateTime reservationDateTime = LocalDateTime.of(reservationDate, timeSlotStart);
@@ -64,12 +72,12 @@ public class ReservationServiceImpl implements ReservationService {
         }
 
         // 服務必須整段落在當天有營業的班別內（不能跨午休、超過下班，也不能落在休息的班別）
-        if (!BusinessHours.fits(sessionOverrideRepository.overridesFor(reservationDate), timeSlotStart, serviceItem.getDurationMinutes())) {
+        if (!BusinessHours.fits(sessionOverrideRepository.overridesFor(reservationDate), timeSlotStart, durationMinutes)) {
             throw new BusinessException("此時段無法預約（該班別休息，或服務時間超過下班／午休時間），請改選其他時段");
         }
 
         Employee employee = null;
-        LocalTime timeSlotEnd = timeSlotStart.plusMinutes(serviceItem.getDurationMinutes());
+        LocalTime timeSlotEnd = timeSlotStart.plusMinutes(durationMinutes);
 
         // 同一台車不能在重疊的時段重複預約（已取消的不算）
         if (reservationRepository.countVehicleOverlapping(vehicleId, reservationDate, timeSlotStart, timeSlotEnd) > 0) {
@@ -99,7 +107,7 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BusinessException("該區在此時段已無空車位，請改選其他區或時段");
         }
 
-        BigDecimal totalAmount = serviceItem.getPrice();
+        BigDecimal totalAmount = services.stream().map(ServiceItem::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
 
         MemberCoupon memberCoupon = null;
         if (couponId != null) {
@@ -125,6 +133,7 @@ public class ReservationServiceImpl implements ReservationService {
                 .member(member)
                 .vehicle(vehicle)
                 .serviceItem(serviceItem)
+                .services(new java.util.ArrayList<>(services))
                 .employee(employee)
                 .zone(zone)
                 .reservationDate(reservationDate)
@@ -209,8 +218,11 @@ public class ReservationServiceImpl implements ReservationService {
         if (employee.getStatus() == null || employee.getStatus() != 1) {
             return "該員工已停用，無法指派";
         }
-        if (employee.getServiceItems().stream().noneMatch(s -> s.getId().equals(r.getServiceItem().getId()))) {
-            return "該員工無法提供此服務項目";
+        // 預約含多項服務時，員工必須每一項都會做
+        boolean canDoAll = r.allServices().stream()
+                .allMatch(rs -> employee.getServiceItems().stream().anyMatch(s -> s.getId().equals(rs.getId())));
+        if (!canDoAll) {
+            return "該員工無法提供此預約的全部服務項目";
         }
         boolean working = employeeScheduleRepository
                 .findByEmployeeIdAndWorkDate(employee.getId(), r.getReservationDate()).stream()

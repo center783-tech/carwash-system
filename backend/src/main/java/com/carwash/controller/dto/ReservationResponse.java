@@ -23,7 +23,9 @@ public class ReservationResponse {
     private Long vehicleId;
     private String plateNumber;
     private Long serviceId;
+    /** 全部服務名稱，以「、」串接 */
     private String serviceName;
+    private java.util.List<Long> serviceIds;
     private Long employeeId;
     private String employeeName;
     private String zoneName;
@@ -48,7 +50,8 @@ public class ReservationResponse {
                 r.getVehicle().getId(),
                 r.getVehicle().getPlateNumber(),
                 r.getServiceItem().getId(),
-                r.getServiceItem().getName(),
+                r.serviceNames(),
+                r.allServices().stream().map(com.carwash.entity.ServiceItem::getId).toList(),
                 r.getEmployee() != null ? r.getEmployee().getId() : null,
                 r.getEmployee() != null ? r.getEmployee().getName() : null,
                 r.getZone() != null ? r.getZone().getName() : null,
