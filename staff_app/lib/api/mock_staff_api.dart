@@ -47,14 +47,14 @@ class MockStaffApi implements StaffApi {
     await _delay();
     final id = _nextId++;
     final now = DateTime.now();
-    final svc = _services.where((s) => s.id == o.serviceId);
     _orders.add(Order(
       id: id,
       time:
           '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
       plateNumber: o.plateNumber,
       walkIn: true,
-      serviceName: svc.isEmpty ? '服務 #${o.serviceId}' : svc.first.name,
+      serviceIds: o.serviceIds,
+      serviceName: _names(o.serviceIds),
       status: OrderStatus.checkedIn,
     ));
     return id;
@@ -67,20 +67,19 @@ class MockStaffApi implements StaffApi {
   @override
   Future<void> updateOrder(int orderId,
       {required String plateNumber,
-      required int serviceId,
+      required List<int> serviceIds,
       int? employeeId,
       required int operatorId}) async {
     await _delay();
     final i = _orders.indexWhere((o) => o.id == orderId);
     if (i < 0) throw const ApiException('找不到訂單', 404);
-    final svc = _services.where((s) => s.id == serviceId);
     final emp = employeeId == null
         ? const <Employee>[]
         : (await _real.listEmployees()).where((e) => e.id == employeeId);
     _orders[i] = _orders[i].copyWith(
       plateNumber: plateNumber,
-      serviceId: serviceId,
-      serviceName: svc.isEmpty ? null : svc.first.name,
+      serviceIds: serviceIds,
+      serviceName: _names(serviceIds),
       employeeId: employeeId,
       employeeName: emp.isEmpty ? null : emp.first.name,
     );
@@ -103,6 +102,10 @@ class MockStaffApi implements StaffApi {
       _real.collectReservationCash(id);
   @override
   Future<void> completeReservation(int id) => _real.completeReservation(id);
+
+  String _names(List<int> ids) => ids
+      .map((id) => _services.where((s) => s.id == id).map((s) => s.name).firstOrNull ?? '服務 #$id')
+      .join('、');
 
   Future<void> _delay() =>
       Future<void>.delayed(const Duration(milliseconds: 250));

@@ -87,7 +87,30 @@ public class ReportServiceImpl implements ReportService {
     }
 
     /** 營收明細的共同格式，讓預約付款與現場訂單可以一起彙總 */
-    private record Entry(Source source, LocalDateTime serviceAt, BigDecimal amount, PaymentMethod method, String serviceName) {
+    private record Entry(Source source, LocalDateTime serviceAt, BigDecimal amount, PaymentMethod method,
+                         Map<String, BigDecimal> serviceShares) {
+    }
+
+    /** 現場訂單含多個服務時，依各項目原價比例分攤實收金額，最後一項吸收尾差 */
+    private static Map<String, BigDecimal> shareByService(WalkInOrder o) {
+        Map<String, BigDecimal> shares = new LinkedHashMap<>();
+        List<com.carwash.entity.ServiceItem> items = o.getServices();
+        BigDecimal paid = o.getPaidAmount();
+        BigDecimal total = o.getOriginalAmount();
+        BigDecimal allocated = BigDecimal.ZERO;
+        for (int i = 0; i < items.size(); i++) {
+            BigDecimal share;
+            if (i == items.size() - 1) {
+                share = paid.subtract(allocated);
+            } else if (total.signum() == 0) {
+                share = BigDecimal.ZERO;
+            } else {
+                share = paid.multiply(items.get(i).getPrice()).divide(total, 2, java.math.RoundingMode.HALF_UP);
+            }
+            allocated = allocated.add(share);
+            shares.merge(items.get(i).getName(), share, BigDecimal::add);
+        }
+        return shares;
     }
 
     private enum Source { RESERVATION, WALK_IN }
@@ -96,11 +119,11 @@ public class ReportServiceImpl implements ReportService {
         List<Entry> list = new ArrayList<>();
         for (Payment p : paid) {
             list.add(new Entry(Source.RESERVATION, serviceTimeOf(p), p.getAmount(), p.getPaymentMethod(),
-                    p.getReservation().getServiceItem().getName()));
+                    Map.of(p.getReservation().getServiceItem().getName(), p.getAmount())));
         }
         for (WalkInOrder o : walkIns) {
             list.add(new Entry(Source.WALK_IN, o.getOrderDate().atTime(o.getOrderTime()), o.getPaidAmount(),
-                    o.getPaymentMethod(), o.getServiceItem().getName()));
+                    o.getPaymentMethod(), shareByService(o)));
         }
         return list;
     }
@@ -200,8 +223,10 @@ public class ReportServiceImpl implements ReportService {
         Map<String, BigDecimal> revenue = new LinkedHashMap<>();
         Map<String, Long> count = new LinkedHashMap<>();
         for (Entry p : paid) {
-            revenue.merge(p.serviceName(), p.amount(), BigDecimal::add);
-            count.merge(p.serviceName(), 1L, Long::sum);
+            p.serviceShares().forEach((name, share) -> {
+                revenue.merge(name, share, BigDecimal::add);
+                count.merge(name, 1L, Long::sum);
+            });
         }
         return revenue.entrySet().stream()
                 .map(e -> new ServiceItemRow(e.getKey(), e.getValue(), count.get(e.getKey())))

@@ -11,14 +11,14 @@ import java.util.Optional;
 
 public interface WalkInOrderRepository extends JpaRepository<WalkInOrder, Long> {
 
-    @Query("select o from WalkInOrder o join fetch o.serviceItem left join fetch o.employee "
+    @Query("select distinct o from WalkInOrder o left join fetch o.services left join fetch o.employee "
             + "where o.orderDate = :date and o.deleted = false order by o.orderTime")
     List<WalkInOrder> findActiveByDate(@Param("date") LocalDate date);
 
     Optional<WalkInOrder> findByIdAndDeletedFalse(Long id);
 
     /** 已收款、未刪除、日期落在 [from, to) 的現場訂單（報表用） */
-    @Query("select o from WalkInOrder o join fetch o.serviceItem "
+    @Query("select distinct o from WalkInOrder o left join fetch o.services "
             + "where o.deleted = false and o.paidAt is not null and o.orderDate >= :from and o.orderDate < :to")
     List<WalkInOrder> findPaidBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }

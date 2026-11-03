@@ -12,8 +12,11 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _user = TextEditingController();
+  late final _user = TextEditingController(
+      text: context.read<AuthProvider>().rememberedUsername ?? '');
   final _pass = TextEditingController();
+  late bool _remember =
+      context.read<AuthProvider>().rememberedUsername != null;
   bool _busy = false;
   String? _error;
 
@@ -36,7 +39,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     final err = await context
         .read<AuthProvider>()
-        .login(_user.text.trim(), _pass.text);
+        .login(_user.text.trim(), _pass.text, remember: _remember);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -85,6 +88,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       obscureText: true,
                       onSubmitted: (_) => _submit(),
                       decoration: const InputDecoration(labelText: '密碼'),
+                    ),
+                    CheckboxListTile(
+                      key: const Key('login-remember'),
+                      value: _remember,
+                      onChanged: (v) => setState(() => _remember = v ?? false),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('記住帳號'),
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 14),

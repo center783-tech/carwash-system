@@ -140,7 +140,8 @@ class ReportServiceImplTest {
                 .thenReturn(List.of(payment("精緻洗車", "300", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID, day.atTime(10, 0))));
         when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any())).thenReturn(List.of());
         com.carwash.entity.WalkInOrder walkIn = com.carwash.entity.WalkInOrder.builder()
-                .serviceItem(ServiceItem.builder().name("精緻洗車").build())
+                .services(List.of(ServiceItem.builder().name("精緻洗車").price(new BigDecimal("200")).build(),
+                        ServiceItem.builder().name("打蠟").price(new BigDecimal("100")).build()))
                 .orderDate(day).orderTime(java.time.LocalTime.of(11, 30))
                 .originalAmount(new BigDecimal("300")).discountAmount(new BigDecimal("50"))
                 .paidAmount(new BigDecimal("250")).paymentMethod(PaymentMethod.CASH)
@@ -157,7 +158,11 @@ class ReportServiceImplTest {
         assertThat(report.bySource().get(0).revenue()).isEqualByComparingTo("300");
         assertThat(report.bySource().get(1).revenue()).isEqualByComparingTo("250");
         assertThat(report.bySource().get(1).count()).isEqualTo(1);
-        assertThat(report.byService().get(0).revenue()).isEqualByComparingTo("550");
+        // 現場訂單 250 依原價 200:100 分攤給兩個服務，加總仍等於實收
+        assertThat(report.byService()).extracting(RevenueReportResponse.ServiceItemRow::name)
+                .containsExactly("精緻洗車", "打蠟");
+        assertThat(report.byService().get(0).revenue()).isEqualByComparingTo("466.67");
+        assertThat(report.byService().get(1).revenue()).isEqualByComparingTo("83.33");
         assertThat(report.trend().get(11).revenue()).isEqualByComparingTo("250");
     }
 

@@ -6,6 +6,7 @@ import '../models/order.dart';
 import '../models/pricing.dart';
 import '../models/service_item.dart';
 import '../theme.dart';
+import 'service_picker.dart';
 
 /// 回傳 null 代表成功，否則為要顯示的錯誤訊息。
 typedef SubmitOrder = Future<String?> Function(NewOrder order);
@@ -30,7 +31,7 @@ class _OrderFormState extends State<OrderForm> {
   final _plate = TextEditingController();
   final _phone = TextEditingController();
   final _discount = TextEditingController();
-  int? _serviceId;
+  Set<int> _serviceIds = {};
   int? _employeeId;
   bool _submitting = false;
   String? _error;
@@ -51,23 +52,21 @@ class _OrderFormState extends State<OrderForm> {
     super.dispose();
   }
 
-  ServiceItem? get _service {
-    for (final s in widget.services) {
-      if (s.id == _serviceId) return s;
-    }
-    return null;
-  }
+  /// 依服務清單順序排列的已選項目。
+  List<ServiceItem> get _selected =>
+      widget.services.where((s) => _serviceIds.contains(s.id)).toList();
 
   num get _discountValue => num.tryParse(_discount.text.trim()) ?? 0;
 
-  num get _amount => calcAmount(_service?.price ?? 0, _discountValue);
+  num get _amount =>
+      calcAmount(_selected.fold<num>(0, (sum, s) => sum + s.price), _discountValue);
 
   Future<void> _submit() async {
     if (_submitting) return;
     final plate = _plate.text.trim().toUpperCase();
     setState(() {
       _plateError = plate.isEmpty ? '請輸入車牌' : null;
-      _serviceError = _service == null ? '請選擇服務項目' : null;
+      _serviceError = _selected.isEmpty ? '請至少選擇一項服務' : null;
       _error = null;
     });
     if (_plateError != null || _serviceError != null) return;
@@ -77,7 +76,7 @@ class _OrderFormState extends State<OrderForm> {
     final err = await widget.onSubmit(NewOrder(
       plateNumber: plate,
       phone: phone.isEmpty ? null : phone,
-      serviceId: _service!.id,
+      serviceIds: [for (final s in _selected) s.id],
       employeeId: _employeeId,
       discount: _discountValue,
       method: PayMethod.cash,
@@ -91,7 +90,7 @@ class _OrderFormState extends State<OrderForm> {
         _plate.clear();
         _phone.clear();
         _discount.clear();
-        _serviceId = null;
+        _serviceIds = {};
         _employeeId = null;
       }
     });
@@ -122,26 +121,15 @@ class _OrderFormState extends State<OrderForm> {
           decoration: const InputDecoration(labelText: '電話（選填）'),
         ),
         const SizedBox(height: 16),
-        Text('服務項目', style: text.titleMedium),
-        RadioGroup<int>(
-          groupValue: _serviceId,
+        Text('服務項目（可複選）', style: text.titleMedium),
+        const SizedBox(height: 8),
+        ServicePicker(
+          services: widget.services,
+          selected: _serviceIds,
           onChanged: (v) => setState(() {
-            _serviceId = v;
+            _serviceIds = v;
             _serviceError = null;
           }),
-          child: Column(
-            children: [
-              for (final s in widget.services)
-                RadioListTile<int>(
-                  value: s.id,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(s.name),
-                  secondary: Text(formatMoney(s.price),
-                      style: text.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600)),
-                ),
-            ],
-          ),
         ),
         if (_serviceError != null)
           Text(_serviceError!,

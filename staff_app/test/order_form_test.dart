@@ -66,8 +66,34 @@ void main() {
     await tester.tap(find.byKey(const Key('order-submit')));
     await tester.pump();
     expect(find.text('請輸入車牌'), findsOneWidget);
-    expect(find.text('請選擇服務項目'), findsOneWidget);
+    expect(find.text('請至少選擇一項服務'), findsOneWidget);
     expect(calls, 0);
+  });
+
+  testWidgets('服務可複選，金額加總，再點一次取消', (tester) async {
+    _tall(tester);
+    NewOrder? sent;
+    await tester.pumpWidget(_host((o) async {
+      sent = o;
+      return null;
+    }));
+    await tester.enterText(find.byKey(const Key('plate-field')), 'abc-123');
+    await tester.tap(find.byKey(const Key('service-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('service-2')));
+    await tester.pump();
+    expect(_amountText(tester), 'NT\$ 1,800');
+
+    await tester.tap(find.byKey(const Key('service-1')));
+    await tester.pump();
+    expect(_amountText(tester), 'NT\$ 1,500');
+
+    await tester.tap(find.byKey(const Key('service-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('order-submit')));
+    await tester.pumpAndSettle();
+    expect(sent!.serviceIds, [1, 2]);
+    expect(sent!.amount, 1800);
   });
 
   testWidgets('送出中按鈕停用，不會重複送單', (tester) async {

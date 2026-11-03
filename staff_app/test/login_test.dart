@@ -71,6 +71,66 @@ void main() {
     expect(find.text('請輸入帳號與密碼'), findsOneWidget);
   });
 
+  group('記住帳號', () {
+    const ok = {
+      'code': 200,
+      'message': 'success',
+      'data': {'token': 'x', 'username': 'staff1', 'role': 'STAFF'},
+    };
+
+    (AuthProvider, MemorySessionStore) make() {
+      final store = MemorySessionStore();
+      final dio = Dio()..httpClientAdapter = _FakeAdapter(200, ok);
+      return (AuthProvider(ApiClient(dio: dio, baseUrl: 'http://test'), store), store);
+    }
+
+    testWidgets('勾選後登入會存帳號（不存密碼），下次自動帶入', (tester) async {
+      final (auth, store) = make();
+      await tester.pumpWidget(_host(auth));
+      await tester.enterText(find.byKey(const Key('login-username')), 'staff1');
+      await tester.enterText(find.byKey(const Key('login-password')), 'pw');
+      await tester.tap(find.byKey(const Key('login-remember')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+
+      expect(await store.read(AuthProvider.rememberedKey), 'staff1');
+      expect(auth.status, AuthStatus.loggedIn);
+
+      await auth.logout();
+      expect(await store.read(AuthProvider.rememberedKey), 'staff1');
+
+      // 重新啟動：帳號帶入並預設勾選，密碼是空的。
+      final again = AuthProvider(
+          ApiClient(dio: Dio(), baseUrl: 'http://test'), store);
+      await again.restore();
+      await tester.pumpWidget(const SizedBox()); // 丟掉舊畫面，模擬重新開啟 App
+      await tester.pumpWidget(_host(again));
+      await tester.pumpAndSettle();
+      expect(
+          tester.widget<TextField>(find.byKey(const Key('login-username'))).controller!.text,
+          'staff1');
+      expect(
+          tester.widget<TextField>(find.byKey(const Key('login-password'))).controller!.text,
+          isEmpty);
+      expect(tester.widget<CheckboxListTile>(find.byKey(const Key('login-remember'))).value,
+          isTrue);
+    });
+
+    testWidgets('不勾選登入會清除已記住的帳號', (tester) async {
+      final (auth, store) = make();
+      await store.write(AuthProvider.rememberedKey, 'old');
+      await auth.restore();
+      await tester.pumpWidget(_host(auth));
+      await tester.tap(find.byKey(const Key('login-remember'))); // 取消勾選
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('login-password')), 'pw');
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+      expect(await store.read(AuthProvider.rememberedKey), isNull);
+    });
+  });
+
   test('JWT 過期判斷', () {
     String jwt(int exp) {
       String enc(Map m) => base64Url.encode(utf8.encode(jsonEncode(m))).replaceAll('=', '');

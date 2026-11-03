@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +45,8 @@ class StaffOrderServiceTest {
     @BeforeEach
     void setUp() {
         order = WalkInOrder.builder().id(1L).plateNumber("ABC-123")
-                .serviceItem(ServiceItem.builder().id(1L).name("洗車").price(new BigDecimal("300")).build())
+                .services(new java.util.ArrayList<>(List.of(
+                        ServiceItem.builder().id(1L).name("洗車").price(new BigDecimal("300")).build())))
                 .originalAmount(new BigDecimal("300")).discountAmount(new BigDecimal("50"))
                 .orderDate(LocalDate.now()).orderTime(LocalTime.NOON).build();
     }
@@ -77,6 +79,26 @@ class StaffOrderServiceTest {
         assertThat(order.getPaidAt()).isNotNull();
         assertThatThrownBy(() -> service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("250"), 9L)))
                 .isInstanceOf(BusinessException.class).hasMessage("訂單已收款");
+    }
+
+    @Test
+    void createWithMultipleServicesSumsPrices_dedupesAndRejectsUnknown() {
+        operatorExists();
+        ServiceItem wash = ServiceItem.builder().id(1L).name("洗車").price(new BigDecimal("300")).build();
+        ServiceItem wax = ServiceItem.builder().id(2L).name("打蠟").price(new BigDecimal("500")).build();
+        when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash));
+        when(serviceItemRepository.findById(2L)).thenReturn(Optional.of(wax));
+        when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
+
+        var res = service.create(new StaffOrderRequests.Create("abc-1", null, List.of(2L, 1L, 2L), null, null, 9L));
+
+        assertThat(res.serviceIds()).containsExactly(1L, 2L);
+        assertThat(res.serviceName()).isEqualTo("洗車、打蠟");
+        assertThat(res.amount()).isEqualByComparingTo("800");
+
+        when(serviceItemRepository.findById(99L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.create(new StaffOrderRequests.Create("abc-1", null, List.of(1L, 99L), null, null, 9L)))
+                .isInstanceOf(com.carwash.exception.ResourceNotFoundException.class);
     }
 
     @Test

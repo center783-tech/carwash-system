@@ -39,17 +39,17 @@ public class StaffOrderService {
 
     public StaffOrderResponse create(StaffOrderRequests.Create req) {
         requireOperator(req.operatedByEmployeeId());
-        ServiceItem service = findService(req.serviceId());
+        List<ServiceItem> services = findServices(req.serviceIds());
         BigDecimal discount = req.discountAmount() != null ? req.discountAmount() : BigDecimal.ZERO;
 
         LocalDateTime now = LocalDateTime.now();
         WalkInOrder order = WalkInOrder.builder()
                 .plateNumber(normalizePlate(req.plateNumber()))
                 .phone(blankToNull(req.phone()))
-                .serviceItem(service)
+                .services(services)
                 .employee(findEmployee(req.employeeId()))
                 .operatedByEmployeeId(req.operatedByEmployeeId())
-                .originalAmount(service.getPrice())
+                .originalAmount(totalOf(services))
                 .discountAmount(discount)
                 .orderDate(now.toLocalDate())
                 .orderTime(now.toLocalTime().withNano(0))
@@ -61,13 +61,14 @@ public class StaffOrderService {
         requireOperator(req.operatedByEmployeeId());
         WalkInOrder order = find(id);
         requireEditable(order);
-        ServiceItem service = findService(req.serviceId());
-        if (order.getPaidAt() != null && service.getPrice().compareTo(order.getOriginalAmount()) != 0) {
+        List<ServiceItem> services = findServices(req.serviceIds());
+        BigDecimal total = totalOf(services);
+        if (order.getPaidAt() != null && total.compareTo(order.getOriginalAmount()) != 0) {
             throw new BusinessException("訂單已收款，不能改成不同價格的服務項目");
         }
         order.setPlateNumber(normalizePlate(req.plateNumber()));
-        order.setServiceItem(service);
-        order.setOriginalAmount(service.getPrice());
+        order.setServices(services);
+        order.setOriginalAmount(total);
         order.setEmployee(findEmployee(req.employeeId()));
         order.setOperatedByEmployeeId(req.operatedByEmployeeId());
         return StaffOrderResponse.from(order);
@@ -129,9 +130,16 @@ public class StaffOrderService {
         }
     }
 
-    private ServiceItem findService(Long id) {
-        return serviceItemRepository.findById(id)
-                .orElseThrow(() -> ResourceNotFoundException.of("服務項目", id));
+    /** 去除重複後依 id 排序，任何一項不存在就整筆拒絕 */
+    private List<ServiceItem> findServices(List<Long> ids) {
+        return ids.stream().distinct().sorted()
+                .map(id -> serviceItemRepository.findById(id)
+                        .orElseThrow(() -> ResourceNotFoundException.of("服務項目", id)))
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+    }
+
+    private static BigDecimal totalOf(List<ServiceItem> services) {
+        return services.stream().map(ServiceItem::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private Employee findEmployee(Long id) {

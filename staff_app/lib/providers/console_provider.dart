@@ -136,11 +136,11 @@ class ConsoleProvider extends ChangeNotifier {
   /// 修改訂單；成功回傳 null，失敗回傳錯誤訊息。
   Future<String?> updateOrder(Order order,
       {required String plateNumber,
-      required int serviceId,
+      required List<int> serviceIds,
       int? employeeId}) =>
       _mutate(order, (op) => _api.updateOrder(order.id,
           plateNumber: plateNumber,
-          serviceId: serviceId,
+          serviceIds: serviceIds,
           employeeId: employeeId,
           operatorId: op));
 
@@ -172,7 +172,7 @@ class ConsoleProvider extends ChangeNotifier {
     // 上次建單成功但收款失敗時，同一張單只重試收款，避免重複建單。
     int? id = _unpaid != null &&
             _unpaid!.plate == o.plateNumber &&
-            _unpaid!.serviceId == o.serviceId
+            listEquals(_unpaid!.serviceIds, o.serviceIds)
         ? _unpaid!.orderId
         : null;
     try {
@@ -183,7 +183,7 @@ class ConsoleProvider extends ChangeNotifier {
       return null;
     } on ApiException catch (e) {
       if (id != null) {
-        _unpaid = (orderId: id, plate: o.plateNumber, serviceId: o.serviceId);
+        _unpaid = (orderId: id, plate: o.plateNumber, serviceIds: o.serviceIds);
         await refresh();
         return '訂單 #$id 已建立，但收款失敗：${e.message}（再按一次會重試收款）';
       }
@@ -191,7 +191,7 @@ class ConsoleProvider extends ChangeNotifier {
     }
   }
 
-  ({int orderId, String plate, int serviceId})? _unpaid;
+  ({int orderId, String plate, List<int> serviceIds})? _unpaid;
 
   void _notify() {
     if (!_disposed) notifyListeners();

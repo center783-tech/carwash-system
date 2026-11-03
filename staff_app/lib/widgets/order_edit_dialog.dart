@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../models/employee.dart';
 import '../models/order.dart';
 import '../models/service_item.dart';
+import 'service_picker.dart';
 
 class OrderEditResult {
   final String plateNumber;
-  final int serviceId;
+  final List<int> serviceIds;
   final int? employeeId;
-  const OrderEditResult(this.plateNumber, this.serviceId, this.employeeId);
+  const OrderEditResult(this.plateNumber, this.serviceIds, this.employeeId);
 }
 
 /// 修改車牌、服務項目、負責員工；取消回傳 null。
@@ -39,18 +40,22 @@ class _EditDialog extends StatefulWidget {
 class _EditDialogState extends State<_EditDialog> {
   late final TextEditingController _plate =
       TextEditingController(text: widget.order.plateNumber);
-  late int? _serviceId = _initialService();
+  late Set<int> _serviceIds = _initialServices();
   late int? _employeeId = widget.employees.any((e) => e.id == widget.order.employeeId)
       ? widget.order.employeeId
       : null;
   String? _error;
 
-  int? _initialService() {
-    final byId = widget.services.where((s) => s.id == widget.order.serviceId);
-    if (byId.isNotEmpty) return byId.first.id;
-    final byName =
-        widget.services.where((s) => s.name == widget.order.serviceName);
-    return byName.isEmpty ? null : byName.first.id;
+  Set<int> _initialServices() {
+    final known = {for (final s in widget.services) s.id};
+    final byId = widget.order.serviceIds.where(known.contains).toSet();
+    if (byId.isNotEmpty) return byId;
+    // 沒有 id 時用名稱比對（名稱以「、」串接）。
+    final names = widget.order.serviceName.split('、');
+    return {
+      for (final s in widget.services)
+        if (names.contains(s.name)) s.id
+    };
   }
 
   @override
@@ -65,11 +70,15 @@ class _EditDialogState extends State<_EditDialog> {
       setState(() => _error = '請輸入車牌');
       return;
     }
-    if (_serviceId == null) {
-      setState(() => _error = '請選擇服務項目');
+    if (_serviceIds.isEmpty) {
+      setState(() => _error = '請至少選擇一項服務');
       return;
     }
-    Navigator.pop(context, OrderEditResult(plate, _serviceId!, _employeeId));
+    final ids = [
+      for (final s in widget.services)
+        if (_serviceIds.contains(s.id)) s.id
+    ];
+    Navigator.pop(context, OrderEditResult(plate, ids, _employeeId));
   }
 
   @override
@@ -89,15 +98,19 @@ class _EditDialogState extends State<_EditDialog> {
                 decoration: const InputDecoration(labelText: '車牌'),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                key: const Key('edit-service'),
-                initialValue: _serviceId,
-                decoration: const InputDecoration(labelText: '服務項目'),
-                items: [
-                  for (final s in widget.services)
-                    DropdownMenuItem(value: s.id, child: Text(s.name)),
-                ],
-                onChanged: (v) => setState(() => _serviceId = v),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('服務項目（可複選）',
+                    style: Theme.of(context).textTheme.titleMedium),
+              ),
+              const SizedBox(height: 8),
+              ServicePicker(
+                services: widget.services,
+                selected: _serviceIds,
+                onChanged: (v) => setState(() {
+                  _serviceIds = v;
+                  _error = null;
+                }),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int?>(

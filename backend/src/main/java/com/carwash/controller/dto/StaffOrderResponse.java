@@ -1,9 +1,11 @@
 package com.carwash.controller.dto;
 
+import com.carwash.entity.ServiceItem;
 import com.carwash.entity.WalkInOrder;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
+import java.util.List;
 
 /** 現場操作台的訂單；source 目前固定為 WALK_IN */
 public record StaffOrderResponse(
@@ -11,7 +13,7 @@ public record StaffOrderResponse(
         LocalTime time,
         String plateNumber,
         String source,
-        Long serviceId,
+        List<Long> serviceIds,
         String serviceName,
         Long employeeId,
         String employeeName,
@@ -25,8 +27,8 @@ public record StaffOrderResponse(
                 o.getOrderTime(),
                 o.getPlateNumber(),
                 "WALK_IN",
-                o.getServiceItem().getId(),
-                o.getServiceItem().getName(),
+                o.getServices().stream().map(ServiceItem::getId).toList(),
+                o.serviceNames(),
                 o.getEmployee() != null ? o.getEmployee().getId() : null,
                 o.getEmployee() != null ? o.getEmployee().getName() : null,
                 o.getStatus().name(),

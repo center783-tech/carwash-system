@@ -36,7 +36,7 @@ class Order {
   final String time;
   final String plateNumber;
   final bool walkIn;
-  final int? serviceId;
+  final List<int> serviceIds;
   final String serviceName;
   final int? employeeId;
   final String? employeeName;
@@ -49,7 +49,7 @@ class Order {
     required this.walkIn,
     required this.serviceName,
     required this.status,
-    this.serviceId,
+    this.serviceIds = const [],
     this.employeeId,
     this.employeeName,
   });
@@ -61,7 +61,7 @@ class Order {
   Order copyWith({
     OrderStatus? status,
     String? plateNumber,
-    int? serviceId,
+    List<int>? serviceIds,
     String? serviceName,
     int? employeeId,
     String? employeeName,
@@ -71,7 +71,7 @@ class Order {
         time: time,
         plateNumber: plateNumber ?? this.plateNumber,
         walkIn: walkIn,
-        serviceId: serviceId ?? this.serviceId,
+        serviceIds: serviceIds ?? this.serviceIds,
         serviceName: serviceName ?? this.serviceName,
         employeeId: employeeId ?? this.employeeId,
         employeeName: employeeName ?? this.employeeName,
@@ -87,7 +87,10 @@ class Order {
       time: t.length >= 5 ? t.substring(0, 5) : t,
       plateNumber: j['plateNumber'] as String? ?? '',
       walkIn: j['source'] == 'WALK_IN',
-      serviceId: (j['serviceId'] as num?)?.toInt(),
+      serviceIds: [
+        for (final v in (j['serviceIds'] as List?) ?? const [])
+          (v as num).toInt(),
+      ],
       serviceName: j['serviceName'] as String? ?? '',
       employeeId: (j['employeeId'] as num?)?.toInt(),
       employeeName: j['employeeName'] as String?,
@@ -108,7 +111,7 @@ enum PayMethod {
 class NewOrder {
   final String plateNumber;
   final String? phone;
-  final int serviceId;
+  final List<int> serviceIds;
   final int? employeeId;
   final num discount;
   final PayMethod method;
@@ -116,7 +119,7 @@ class NewOrder {
 
   const NewOrder({
     required this.plateNumber,
-    required this.serviceId,
+    required this.serviceIds,
     required this.method,
     required this.amount,
     this.phone,

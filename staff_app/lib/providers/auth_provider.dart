@@ -19,11 +19,16 @@ class AuthProvider extends ChangeNotifier {
   final ApiClient _api;
   final SessionStore _store;
 
+  /// 「記住帳號」只存帳號，不存密碼；登出後仍保留。
+  static const rememberedKey = 'remembered_username';
+
   AuthStatus status = AuthStatus.unknown;
   String? username;
+  String? rememberedUsername;
 
   /// 啟動時還原未過期的 token。
   Future<void> restore() async {
+    rememberedUsername = await _store.read(rememberedKey);
     final token = await _store.read(tokenKey);
     if (token != null && !isExpired(token)) {
       _api.token = token;
@@ -37,7 +42,8 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// 成功回傳 null，失敗回傳要顯示的錯誤訊息。
-  Future<String?> login(String user, String password) async {
+  Future<String?> login(String user, String password,
+      {bool remember = false}) async {
     try {
       final data = await _api.post('/admin/login',
           data: {'username': user, 'password': password}, noAuth: true)
@@ -49,6 +55,14 @@ class AuthProvider extends ChangeNotifier {
       final token = data['token'] as String;
       await _store.write(tokenKey, token);
       await _store.write(usernameKey, data['username'] as String? ?? user);
+      // 只有登入成功才更新記住的帳號。
+      if (remember) {
+        await _store.write(rememberedKey, user);
+        rememberedUsername = user;
+      } else {
+        await _store.delete(rememberedKey);
+        rememberedUsername = null;
+      }
       _api.token = token;
       username = data['username'] as String? ?? user;
       status = AuthStatus.loggedIn;

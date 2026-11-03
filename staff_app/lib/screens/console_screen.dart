@@ -86,9 +86,18 @@ class _TopBar extends StatelessWidget {
           const Spacer(),
           const _Clock(),
           const SizedBox(width: 16),
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
-            onPressed: () => context.read<AuthProvider>().logout(),
+          const Icon(Icons.account_circle, color: Colors.white),
+          const SizedBox(width: 6),
+          Text(context.watch<AuthProvider>().username ?? '',
+              key: const Key('current-user'),
+              style: const TextStyle(color: Colors.white, fontSize: 18)),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            key: const Key('logout-button'),
+            style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white70)),
+            onPressed: () => _confirmLogout(context),
             icon: const Icon(Icons.logout),
             label: const Text('登出'),
           ),
@@ -96,6 +105,27 @@ class _TopBar extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _confirmLogout(BuildContext context) async {
+  final auth = context.read<AuthProvider>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('登出'),
+      content: const Text('確定要登出嗎？'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消')),
+        FilledButton(
+            key: const Key('confirm-logout'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('登出')),
+      ],
+    ),
+  );
+  if (ok == true) await auth.logout();
 }
 
 class _Clock extends StatefulWidget {
@@ -126,7 +156,10 @@ class _ClockState extends State<_Clock> {
 
   @override
   Widget build(BuildContext context) {
-    return Text(DateFormat('yyyy/MM/dd HH:mm:ss').format(_now),
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final date = DateFormat('yyyy/MM/dd').format(_now);
+    final time = DateFormat('HH:mm:ss').format(_now);
+    return Text('$date（週${weekdays[_now.weekday - 1]}） $time',
         style: const TextStyle(color: Colors.white, fontSize: 18));
   }
 }
@@ -296,7 +329,7 @@ class _WalkInList extends StatelessWidget {
                           toast(
                               await c.updateOrder(o,
                                   plateNumber: r.plateNumber,
-                                  serviceId: r.serviceId,
+                                  serviceIds: r.serviceIds,
                                   employeeId: r.employeeId),
                               '訂單已更新');
                         },

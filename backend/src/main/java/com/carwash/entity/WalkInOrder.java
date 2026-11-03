@@ -15,6 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /** 現場操作台建立的訂單（不經預約流程）。 */
 @Entity
@@ -35,11 +37,16 @@ public class WalkInOrder {
     @Column(length = 20)
     private String phone;
 
+    /** 可複選的服務項目；原價為各項目價格加總 */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "service_id", nullable = false)
-    private ServiceItem serviceItem;
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "walk_in_order_services",
+            joinColumns = @JoinColumn(name = "order_id"),
+            inverseJoinColumns = @JoinColumn(name = "service_id"))
+    @OrderBy("id")
+    @Builder.Default
+    private List<ServiceItem> services = new ArrayList<>();
 
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
@@ -87,6 +94,11 @@ public class WalkInOrder {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    /** 服務項目名稱，以「、」串接 */
+    public String serviceNames() {
+        return services.stream().map(ServiceItem::getName).collect(java.util.stream.Collectors.joining("、"));
+    }
 
     /** 應收金額 = 原價 − 折扣，不小於 0 */
     public BigDecimal payable() {

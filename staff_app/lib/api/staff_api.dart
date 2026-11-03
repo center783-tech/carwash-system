@@ -17,7 +17,7 @@ abstract class StaffApi {
   /// 修改車牌、服務項目、負責員工。
   Future<void> updateOrder(int orderId,
       {required String plateNumber,
-      required int serviceId,
+      required List<int> serviceIds,
       int? employeeId,
       required int operatorId});
   Future<void> deleteOrder(int orderId, int operatorId);
@@ -72,7 +72,7 @@ class HttpStaffApi implements StaffApi {
     final data = await _client.post('/staff/orders', data: {
       'plateNumber': o.plateNumber,
       if (o.phone != null) 'phone': o.phone,
-      'serviceId': o.serviceId,
+      'serviceIds': o.serviceIds,
       if (o.employeeId != null) 'employeeId': o.employeeId,
       'discountAmount': o.discount,
       'operatedByEmployeeId': operatorId,
@@ -91,12 +91,12 @@ class HttpStaffApi implements StaffApi {
   @override
   Future<void> updateOrder(int orderId,
           {required String plateNumber,
-          required int serviceId,
+          required List<int> serviceIds,
           int? employeeId,
           required int operatorId}) =>
       _client.patch('/staff/orders/$orderId', data: {
         'plateNumber': plateNumber,
-        'serviceId': serviceId,
+        'serviceIds': serviceIds,
         'employeeId': employeeId,
         'operatedByEmployeeId': operatorId,
       });
