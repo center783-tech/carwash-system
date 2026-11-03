@@ -4,6 +4,8 @@
 
     <div class="admin-nav__spacer" />
 
+    <span v-if="authStore.username" class="admin-nav__user">{{ authStore.username }}</span>
+    <button type="button" class="admin-nav__logout" @click="handleLogout">登出</button>
     <button type="button" class="admin-nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
       <span class="admin-nav__menu-icon" />
       選單
@@ -80,6 +82,27 @@ function handleLogout() {
 
 .admin-nav__spacer {
   flex: 1;
+}
+
+.admin-nav__user {
+  color: var(--paper);
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-nav__logout {
+  min-height: 44px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--paper);
+  background: transparent;
+  border: 1px solid #b7c4c9;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .admin-nav__menu-btn {

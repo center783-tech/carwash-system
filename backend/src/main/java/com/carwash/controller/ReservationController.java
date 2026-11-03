@@ -97,7 +97,11 @@ public class ReservationController {
                                                                 @AuthenticationPrincipal UserPrincipal principal) {
         AccessGuard.requireSelfOrStaff(memberId, principal);
         Page<ReservationResponse> result = reservationService
-                .listByMember(memberId, statuses, PageRequest.of(page, size))
+                .listByMember(memberId, statuses, PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by(
+                                org.springframework.data.domain.Sort.Order.desc("reservationDate"),
+                                org.springframework.data.domain.Sort.Order.desc("timeSlotStart"),
+                                org.springframework.data.domain.Sort.Order.desc("id"))))
                 .map(ReservationResponse::from);
         return ApiResponse.success(result);
     }
