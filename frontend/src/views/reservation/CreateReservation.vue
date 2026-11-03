@@ -184,7 +184,7 @@
       <el-descriptions :column="1" border>
         <el-descriptions-item label="服務項目">{{ selectedServices.map((s) => s.name).join('、') }}</el-descriptions-item>
         <el-descriptions-item label="日期">{{ form.reservationDate }}</el-descriptions-item>
-        <el-descriptions-item label="時段">{{ form.timeSlotStart }}</el-descriptions-item>
+        <el-descriptions-item label="時段">{{ timeRangeText }}</el-descriptions-item>
         <el-descriptions-item label="車位區">{{ selectedZone?.name }}</el-descriptions-item>
         <el-descriptions-item label="原價">
           <span :class="{ 'price-original--struck': selectedCoupon }">NT$ {{ totalPrice }}</span>
@@ -297,6 +297,16 @@ const selectedServices = computed(() =>
 )
 const totalPrice = computed(() => selectedServices.value.reduce((sum, s) => sum + Number(s.price || 0), 0))
 const totalMinutes = computed(() => selectedServices.value.reduce((sum, s) => sum + Number(s.durationMinutes || 0), 0))
+
+// 確認頁的時段：開始 ～ 結束（結束 = 開始 + 所有服務時間加總，跟後端算法一致）
+const timeRangeText = computed(() => {
+  const start = form.timeSlotStart
+  if (!start) return ''
+  const [h, m] = start.split(':').map(Number)
+  const endMin = h * 60 + m + totalMinutes.value
+  const end = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`
+  return `${start.slice(0, 5)} ～ ${end}（約 ${totalMinutes.value} 分鐘）`
+})
 
 function toggleService(id) {
   const i = form.serviceIds.indexOf(id)
@@ -673,12 +683,20 @@ onMounted(async () => {
   margin-right: 12px;
   white-space: nowrap;
 }
+/* 手機一排兩個、電腦一排三個 */
 .service-list {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 900px) {
+  .service-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
 }
 .service-card {
-  padding: 12px 16px;
+  padding: 8px 10px;
   text-align: left;
   font: inherit;
   cursor: pointer;
@@ -695,7 +713,9 @@ onMounted(async () => {
 .service-card__head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 14px;
 }
 .service-card__check {
   pointer-events: none;
@@ -715,16 +735,22 @@ onMounted(async () => {
   font-size: 14px;
 }
 .service-card__desc {
-  margin: 4px 0 0;
-  font-size: 13px;
+  margin: 2px 0 0;
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   color: var(--ink-text-secondary);
 }
 .service-card__meta {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  margin-top: 8px;
-  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 4px;
+  font-size: 12px;
   color: var(--ink-text-secondary);
 }
 .slot-grid {

@@ -26,7 +26,7 @@
       <!-- 日期、時段放最前面（手機卡片的第一、二行），並用 highlight-cell 加大加深 -->
       <el-table-column prop="reservationDate" label="日期" class-name="highlight-cell" />
       <el-table-column label="時段" class-name="highlight-cell">
-        <template #default="{ row }">{{ row.timeSlotStart?.slice(0, 5) }}</template>
+        <template #default="{ row }">{{ timeRange(row) }}</template>
       </el-table-column>
       <el-table-column prop="serviceName" label="服務項目" />
       <el-table-column prop="plateNumber" label="車牌" />
@@ -112,6 +112,13 @@ const statusText = (s) => statusMap[s]?.text || s
 const statusTagType = (s) => statusMap[s]?.type || 'info'
 const rowStatusText = (row) => statusText(row.status)
 const rowStatusTagType = (row) => statusTagType(row.status)
+
+// 時段顯示成「開始～結束」，例如 10:00～11:30
+function timeRange(row) {
+  const start = row.timeSlotStart?.slice(0, 5) || ''
+  const end = row.timeSlotEnd?.slice(0, 5)
+  return end ? `${start}～${end}` : start
+}
 
 const paymentMethodText = { CREDIT_CARD: '信用卡', ATM: 'ATM 轉帳', CASH: '現金', NEWEBPAY: '藍新' }
 const paymentTagMap = { PAID: 'success', REFUNDED: 'warning', UNPAID: 'info' }

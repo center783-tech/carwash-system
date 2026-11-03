@@ -55,7 +55,9 @@
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column prop="timeSlotStart" label="時段" sortable />
+      <el-table-column label="時段" min-width="120" sortable sort-by="timeSlotStart">
+        <template #default="{ row }">{{ timeRange(row) }}</template>
+      </el-table-column>
       <el-table-column prop="totalAmount" label="金額" sortable :sort-method="(a, b) => a.totalAmount - b.totalAmount" />
       <el-table-column label="狀態" sortable :sort-method="(a, b) => cmp(rowStatusText(a), rowStatusText(b))">
         <template #default="{ row }">
@@ -97,7 +99,7 @@
       <div v-for="row in mobileSorted" :key="row.id" class="rcard">
         <div class="rcard-head">
           <span class="order-no">{{ orderNo(row) }}</span>
-          <span class="rcard-time">{{ row.reservationDate.slice(5) }} {{ row.timeSlotStart }}</span>
+          <span class="rcard-time">{{ row.reservationDate.slice(5) }} {{ timeRange(row) }}</span>
           <el-tag size="small" :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
         </div>
         <div class="rcard-main">{{ row.plateNumber }}・{{ row.serviceName }}</div>
@@ -138,7 +140,7 @@
         <div v-for="row in searchShown" :key="row.id" class="search-item" @click="gotoReservation(row)">
           <div class="search-item__head">
             <span class="order-no"><MarkText :text="orderNoAll(row)" :words="words" /></span>
-            <span><MarkText :text="`${row.reservationDate} ${row.timeSlotStart?.slice(0, 5)}`" :words="words" /></span>
+            <span><MarkText :text="`${row.reservationDate} ${timeRange(row)}`" :words="words" /></span>
             <el-tag size="small" :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
           </div>
           <div class="search-item__line">
@@ -161,7 +163,7 @@
     <!-- 指派員工：只列出此時段可指派的人（在職、會此服務、當天有班、時段不衝突） -->
     <el-dialog v-model="assignVisible" title="指派員工" width="420px">
       <p v-if="assignTarget" class="assign-info">
-        {{ assignTarget.reservationDate }} {{ assignTarget.timeSlotStart }}・{{ assignTarget.serviceName }}
+        {{ assignTarget.reservationDate }} {{ timeRange(assignTarget) }}・{{ assignTarget.serviceName }}
       </p>
       <el-select v-model="assignEmployeeId" placeholder="請選擇員工" clearable style="width: 100%"
                  :loading="assignLoading" no-data-text="這個時段沒有可指派的員工">
@@ -229,6 +231,13 @@ const inCategory = (row, key) => {
 }
 const categoryCount = (key) => reservations.value.filter((r) => inCategory(r, key)).length
 const filteredReservations = computed(() => reservations.value.filter((r) => inCategory(r, category.value)))
+
+// 時段顯示成「開始～結束」，例如 10:00～11:30
+function timeRange(row) {
+  const start = row.timeSlotStart?.slice(0, 5) || ''
+  const end = row.timeSlotEnd?.slice(0, 5)
+  return end ? `${start}～${end}` : start
+}
 
 const cmp = (a, b) => String(a).localeCompare(String(b), 'zh-Hant')
 
