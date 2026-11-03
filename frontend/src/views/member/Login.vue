@@ -141,5 +141,11 @@ async function handleLogin() {
   .auth-page { justify-content: center; padding: 0 16px; }
   /* 手機卡片置中，整體壓暗讓卡片四周對比一致 */
   .auth-shade { background: rgba(20, 32, 43, 0.45); }
+  /* 手機的登入框縮小：變窄、內距與標題縮小 */
+  .auth-card { width: min(300px, 100%); }
+  .auth-card :deep(.el-card__body) { padding: 16px 18px; }
+  .auth-card h2 { margin: 0 0 12px; font-size: 18px; }
+  .auth-card :deep(.el-form-item) { margin-bottom: 14px; }
+  .auth-card :deep(.el-form-item__label) { padding-bottom: 2px; }
 }
 </style>
