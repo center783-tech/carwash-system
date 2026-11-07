@@ -6,6 +6,7 @@
 
     <span v-if="authStore.isLoggedIn" class="nav__user">{{ authStore.username }}</span>
     <button v-if="authStore.isLoggedIn" type="button" class="nav__logout" @click="handleLogout">登出</button>
+    <button v-else type="button" class="nav__login" @click="go('/login')">立即登入</button>
     <button type="button" class="nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
       <span class="nav__menu-icon" />
       選單
@@ -116,6 +117,24 @@ function handleLogout() {
   white-space: nowrap;
 }
 
+/* 未登入時的主要動作，用品牌色實心按鈕跟「選單」區隔 */
+.nav__login {
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--rinse-deep);
+  border: 1px solid var(--rinse-deep);
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nav__login:hover {
+  filter: brightness(1.08);
+}
+
 .nav__menu-btn {
   display: inline-flex;
   align-items: center;
@@ -218,7 +237,11 @@ function handleLogout() {
 
 @media (max-width: 760px) {
   .nav {
+    gap: 10px;
     padding: 12px var(--nav-right, 16px) 12px var(--nav-left, 16px);
+  }
+  .nav__login {
+    padding: 0 14px;
   }
 }
 </style>
