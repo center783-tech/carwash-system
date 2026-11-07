@@ -114,3 +114,22 @@ newebpay:
   close-url: ${NEWEBPAY_CLOSE_URL:https://ccore.newebpay.com/API/CreditCard/Close}
   return-url: ${NEWEBPAY_RETURN_URL:http://localhost:8081/api/payments/newebpay/return}
   notify-url: ${NEWEBPAY_NOTIFY_URL:http://localhost:8081/api/payments/newebpay/notify}
+
+# LINE：登入（LINE Login channel）與機器人（Messaging API channel）是兩個不同的 channel
+line:
+  login:
+    channel-id: ${LINE_LOGIN_CHANNEL_ID:}
+    channel-secret: ${LINE_LOGIN_CHANNEL_SECRET:}
+    # 必須和 LINE Developers 後台 LINE Login → Callback URL 完全一致
+    redirect-uri: ${LINE_LOGIN_REDIRECT_URI:${APP_BASE_URL:http://localhost:5300/carwash}/line-callback}
+    # LIFF App（建在上面的 LINE Login channel 底下），Endpoint URL 設為前端網址，例如 https://gta-ch.edwardforce.tw/carwash/
+    liff-id: ${LIFF_ID:}
+  bot:
+    channel-secret: ${LINE_CHANNEL_SECRET:}
+    channel-access-token: ${LINE_CHANNEL_ACCESS_TOKEN:}
+
+# Gemini：LINE 機器人自動回覆用
+gemini:
+  api-key: ${GEMINI_API_KEY:}
+  model: ${GEMINI_MODEL:gemini-2.5-flash}
+  max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:2048}

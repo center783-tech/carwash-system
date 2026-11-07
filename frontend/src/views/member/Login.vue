@@ -20,6 +20,10 @@
           登入
         </el-button>
       </el-form>
+      <div class="auth-divider"><span>或</span></div>
+      <el-button class="line-btn" :loading="lineLoading" round @click="handleLineLogin">
+        使用 LINE 登入
+      </el-button>
       <div class="auth-links">
         <router-link to="/forgot-username">忘記帳號？</router-link>
         <span class="sep">|</span>
@@ -36,7 +40,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { login } from '@/api/member'
+import { login, getLineAuthorizeUrl } from '@/api/member'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 import { useAuthStore } from '@/store/auth'
 
@@ -77,6 +81,25 @@ async function handleLogin() {
     router.push(route.query.redirect || '/services')
   } finally {
     loading.value = false
+  }
+}
+
+// LINE 登入：導到 LINE 授權頁，授權完成會回到 /line-callback；登入後要去的頁面先存起來
+const LINE_REDIRECT_KEY = 'line_login_redirect'
+const lineLoading = ref(false)
+
+async function handleLineLogin() {
+  lineLoading.value = true
+  try {
+    const url = await getLineAuthorizeUrl()
+    try {
+      sessionStorage.setItem(LINE_REDIRECT_KEY, route.query.redirect || '/services')
+    } catch {
+      // 無法儲存時登入後回到預設頁
+    }
+    window.location.href = url
+  } catch {
+    lineLoading.value = false
   }
 }
 </script>
@@ -136,6 +159,32 @@ async function handleLogin() {
 .sep {
   margin: 0 8px;
   color: #ccc;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  font-size: 13px;
+  color: #888;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+}
+/* LINE 品牌綠 */
+.line-btn {
+  width: 100%;
+  --el-button-bg-color: #06c755;
+  --el-button-border-color: #06c755;
+  --el-button-text-color: #fff;
+  --el-button-hover-bg-color: #05b34c;
+  --el-button-hover-border-color: #05b34c;
+  --el-button-hover-text-color: #fff;
+  --el-button-active-bg-color: #049f43;
+  --el-button-active-border-color: #049f43;
 }
 @media (max-width: 900px) {
   .auth-page { justify-content: center; padding: 0 16px; }

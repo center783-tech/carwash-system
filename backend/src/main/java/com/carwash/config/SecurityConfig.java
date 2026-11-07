@@ -43,6 +43,12 @@ public class SecurityConfig {
             "/api/members/recover-username",
             "/api/members/forgot-password",
             "/api/members/reset-password",
+            "/api/members/line/authorize-url",
+            "/api/members/line/login",
+            "/api/members/line/bind",
+            "/api/members/line/liff-config",
+            "/api/members/line/liff-login",
+            "/api/line/webhook",               // LINE 機器人 Webhook，無 JWT，靠 X-Line-Signature 驗證
             "/api/admin/login",
             "/api/payments/newebpay/notify",   // 藍新 NotifyURL，無 JWT，靠 TradeSha 驗證
             "/api/payments/newebpay/return",   // 藍新 ReturnURL，使用者瀏覽器導回

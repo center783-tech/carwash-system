@@ -3,6 +3,8 @@
     <el-card class="auth-card">
       <router-link to="/" class="auth-brand">洗享快</router-link>
       <h2>會員註冊</h2>
+      <el-alert v-if="lineTicket" type="success" :closable="false" show-icon style="margin-bottom: 12px"
+                title="註冊完成後會自動綁定您的 LINE 帳號" />
       <el-form :model="form" label-position="top" @submit.prevent="handleRegister">
         <el-form-item label="帳號">
           <el-input v-model="form.username" placeholder="4~50 字元" />
@@ -32,19 +34,22 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { register } from '@/api/member'
 
 const router = useRouter()
-const form = reactive({ username: '', password: '', email: '', phone: '', realName: '' })
+const route = useRoute()
+// 從 LINE 登入「註冊並綁定」轉來時會帶綁定票券與 LINE 名稱
+const lineTicket = route.query.lineTicket || ''
+const form = reactive({ username: '', password: '', email: '', phone: '', realName: route.query.realName || '' })
 const loading = ref(false)
 
 async function handleRegister() {
   loading.value = true
   try {
-    await register(form)
-    ElMessage.success('註冊成功，請登入')
+    await register(lineTicket ? { ...form, lineTicket } : form)
+    ElMessage.success(lineTicket ? '註冊成功並已綁定 LINE，之後可直接用 LINE 登入' : '註冊成功，請登入')
     router.push('/login')
   } finally {
     loading.value = false

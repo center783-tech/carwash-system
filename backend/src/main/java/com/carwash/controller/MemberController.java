@@ -8,11 +8,13 @@ import com.carwash.security.JwtTokenProvider;
 import com.carwash.security.UserPrincipal;
 import com.carwash.exception.BusinessException;
 import com.carwash.service.AccountRecoveryService;
+import com.carwash.service.LineLoginService;
 import com.carwash.service.MemberService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "會員", description = "會員註冊、登入、個資維護")
@@ -23,6 +25,7 @@ public class MemberController {
 
     private final MemberService memberService;
     private final AccountRecoveryService accountRecoveryService;
+    private final LineLoginService lineLoginService;
     private final JwtTokenProvider jwtTokenProvider;
 
     @PostMapping("/register")
@@ -34,14 +37,57 @@ public class MemberController {
                 .phone(req.getPhone())
                 .realName(req.getRealName())
                 .build();
-        return ApiResponse.success("註冊成功", MemberResponse.from(memberService.register(member)));
+        // 從 LINE 登入轉來註冊的，註冊同時綁定 LINE
+        Member saved = StringUtils.hasText(req.getLineTicket())
+                ? lineLoginService.registerAndBind(member, req.getLineTicket())
+                : memberService.register(member);
+        return ApiResponse.success("註冊成功", MemberResponse.from(saved));
     }
 
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
         Member member = memberService.login(req.getUsername(), req.getPassword());
+        return ApiResponse.success(issueLogin(member));
+    }
+
+    // ------- LINE 登入（公開端點）-------
+    @GetMapping("/line/authorize-url")
+    public ApiResponse<String> lineAuthorizeUrl() {
+        return ApiResponse.success(lineLoginService.buildAuthorizeUrl());
+    }
+
+    @PostMapping("/line/login")
+    public ApiResponse<LineLoginResponse> lineLogin(@Valid @RequestBody LineLoginRequest req) {
+        return ApiResponse.success(toLineLoginResponse(lineLoginService.login(req.getCode(), req.getState())));
+    }
+
+    /** 前端啟動時查詢 LIFF ID；未設定回傳 null，前端就不啟用 LIFF */
+    @GetMapping("/line/liff-config")
+    public ApiResponse<String> liffConfig() {
+        return ApiResponse.success(lineLoginService.getLiffId());
+    }
+
+    @PostMapping("/line/liff-login")
+    public ApiResponse<LineLoginResponse> liffLogin(@Valid @RequestBody LiffLoginRequest req) {
+        return ApiResponse.success(toLineLoginResponse(lineLoginService.loginWithLiff(req.getIdToken())));
+    }
+
+    private LineLoginResponse toLineLoginResponse(LineLoginService.LineLoginResult result) {
+        if (result.member() != null) {
+            return LineLoginResponse.linked(issueLogin(result.member()));
+        }
+        return LineLoginResponse.unlinked(result.bindTicket(), result.displayName(), result.pictureUrl());
+    }
+
+    @PostMapping("/line/bind")
+    public ApiResponse<LoginResponse> lineBind(@Valid @RequestBody LineBindRequest req) {
+        Member member = lineLoginService.bindExisting(req.getTicket(), req.getUsername(), req.getPassword());
+        return ApiResponse.success("LINE 綁定成功", issueLogin(member));
+    }
+
+    private LoginResponse issueLogin(Member member) {
         String token = jwtTokenProvider.generateToken(UserPrincipal.fromMember(member));
-        return ApiResponse.success(LoginResponse.of(token, member.getId(), member.getUsername(), "MEMBER"));
+        return LoginResponse.of(token, member.getId(), member.getUsername(), "MEMBER");
     }
 
     // 以下四支為公開端點（SecurityConfig.PUBLIC_ENDPOINTS）。「寄信」一律回同樣訊息，不透露 Email 是否已註冊

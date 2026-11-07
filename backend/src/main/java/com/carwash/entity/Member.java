@@ -46,6 +46,10 @@ public class Member {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    /** 綁定的 LINE userId（LINE 登入用），未綁定為 null */
+    @Column(name = "line_user_id", unique = true, length = 64)
+    private String lineUserId;
+
     @Column(nullable = false)
     @Builder.Default
     private Integer status = 1;

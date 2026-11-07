@@ -1,13 +1,34 @@
 import request from './request'
 
 export function register(data) {
-  // data: { username, password, email, phone, realName }
+  // data: { username, password, email, phone, realName, lineTicket? }（lineTicket：從 LINE 登入轉來，註冊後一併綁定）
   return request.post('/members/register', data)
 }
 
 export function login(data) {
   // data: { username, password } -> 回傳 { token, userId, username, role }
   return request.post('/members/login', data)
+}
+
+// LINE 登入（公開端點）
+export function getLineAuthorizeUrl() {
+  // 回傳 LINE 授權頁網址（字串），前端直接導過去
+  return request.get('/members/line/authorize-url')
+}
+
+export function lineLogin(code, state) {
+  // 回傳 { linked, login: { token, userId, username, role }, bindTicket, displayName, pictureUrl }
+  return request.post('/members/line/login', { code, state })
+}
+
+export function liffLogin(idToken) {
+  // LIFF 自動登入：回傳格式同 lineLogin
+  return request.post('/members/line/liff-login', { idToken })
+}
+
+export function lineBind(data) {
+  // data: { ticket, username, password } -> 綁定成功回傳 { token, userId, username, role }
+  return request.post('/members/line/bind', data)
 }
 
 // 忘記帳號 / 忘記密碼（公開端點）：寄信一律回成功，不透露 Email 是否已註冊

@@ -17,6 +17,13 @@ const routes = [
     meta: { hideNavBar: true }
   },
   {
+    // LINE 授權完成後導回這裡（網址要和 LINE Developers 後台的 Callback URL 一致）
+    path: '/line-callback',
+    name: 'LineCallback',
+    component: () => import('@/views/member/LineCallback.vue'),
+    meta: { hideNavBar: true }
+  },
+  {
     path: '/forgot-username',
     name: 'ForgotUsername',
     component: () => import('@/views/member/ForgotAccount.vue'),
