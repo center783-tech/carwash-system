@@ -54,7 +54,7 @@ public class LineBotServiceImpl implements LineBotService {
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
 
-    @Value("${app.base-url}")
+    @Value("${app.base-url:http://localhost:5300/carwash}")
     private String appBaseUrl;
 
     private final RestClient restClient = RestClient.create();
