@@ -62,6 +62,10 @@ class OnlineReservation {
     }
   }
 
+  /// 已結束（已完成或已取消），列表裡排到最後並淡化。
+  bool get finished =>
+      status == OrderStatus.completed || status == OrderStatus.cancelled;
+
   /// 未付款且還在進行中的預約都可以直接現場收現金（後端收款時會一併確認待確認的預約）。
   bool get canCollectCash =>
       !paid && status != OrderStatus.completed && status != OrderStatus.cancelled;

@@ -42,6 +42,10 @@ class Order {
   final String? employeeName;
   final OrderStatus status;
 
+  /// 應收金額（折扣後）與是否已收款。
+  final num amount;
+  final bool paid;
+
   const Order({
     required this.id,
     required this.time,
@@ -52,11 +56,17 @@ class Order {
     this.serviceIds = const [],
     this.employeeId,
     this.employeeName,
+    this.amount = 0,
+    this.paid = false,
   });
 
   /// 已完成（已收款）的訂單不能再修改或刪除。
   bool get editable =>
       status != OrderStatus.completed && status != OrderStatus.cancelled;
+
+  /// 已結束（已完成或已取消），佇列裡排到最後並淡化。
+  bool get finished =>
+      status == OrderStatus.completed || status == OrderStatus.cancelled;
 
   Order copyWith({
     OrderStatus? status,
@@ -76,10 +86,12 @@ class Order {
         employeeId: employeeId ?? this.employeeId,
         employeeName: employeeName ?? this.employeeName,
         status: status ?? this.status,
+        amount: amount,
+        paid: paid,
       );
 
-  /// 建議契約（後端尚未提供）：
-  /// { id, time:"HH:mm[:ss]", plateNumber, source:"ONLINE|WALK_IN", serviceName, employeeName, status }
+  /// StaffOrderResponse：
+  /// { id, time:"HH:mm[:ss]", plateNumber, source, serviceIds, serviceName, employeeId, employeeName, status, amount, paid }
   factory Order.fromJson(Map<String, dynamic> j) {
     final t = (j['time'] as String? ?? '');
     return Order(
@@ -95,6 +107,8 @@ class Order {
       employeeId: (j['employeeId'] as num?)?.toInt(),
       employeeName: j['employeeName'] as String?,
       status: OrderStatus.parse(j['status'] as String?),
+      amount: j['amount'] as num? ?? 0,
+      paid: j['paid'] as bool? ?? false,
     );
   }
 }

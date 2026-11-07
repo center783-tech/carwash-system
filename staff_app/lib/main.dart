@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -53,6 +55,10 @@ class CarwashStaffApp extends StatelessWidget {
       title: '現場操作台',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      // 日期選擇器等內建元件使用繁體中文
+      locale: const Locale('zh', 'TW'),
+      supportedLocales: const [Locale('zh', 'TW')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: Consumer<AuthProvider>(
         builder: (context, auth, _) => switch (auth.status) {
           AuthStatus.unknown => const Scaffold(
@@ -63,6 +69,7 @@ class CarwashStaffApp extends StatelessWidget {
               create: (_) => ConsoleProvider(
                 context.read<StaffApi>(),
                 context.read<SessionStore>(),
+                onNewReservations: (_) => _playNewReservationSound(),
               )..init(),
               child: const ConsoleScreen(),
             ),
@@ -70,4 +77,13 @@ class CarwashStaffApp extends StatelessWidget {
       ),
     );
   }
+}
+
+final _alertPlayer = AudioPlayer();
+
+/// 新的線上預約進來時播提示音；播放失敗（裝置不支援等）不影響操作。
+Future<void> _playNewReservationSound() async {
+  try {
+    await _alertPlayer.play(AssetSource('sounds/new_reservation.wav'));
+  } catch (_) {}
 }

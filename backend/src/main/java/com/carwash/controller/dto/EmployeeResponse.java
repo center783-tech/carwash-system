@@ -20,6 +20,8 @@ public class EmployeeResponse {
     private Integer status;
     private List<String> serviceItemNames;
     private List<Long> serviceItemIds;
+    /** 是否已設定現場操作台 PIN 碼（不回傳 PIN 本身） */
+    private boolean hasPin;
 
     public static EmployeeResponse from(Employee employee) {
         // 只對 Hibernate 懶載入集合觸發一次初始化（轉成一般 ArrayList），
@@ -38,7 +40,8 @@ public class EmployeeResponse {
                 employee.getTitle(),
                 employee.getStatus(),
                 names,
-                ids
+                ids,
+                employee.getPinHash() != null
         );
     }
 }

@@ -89,6 +89,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/accounts/**").hasRole("ADMIN")
                         // EMPLOYEE（一般員工）只開放查看總班表，其他後台端點一律不行
                         .requestMatchers(HttpMethod.GET, "/api/admin/schedules", "/api/closed-dates").hasAnyRole("ADMIN", "STAFF", "EMPLOYEE", "MEMBER")
+                        // 操作台 PIN 碼只有 ADMIN 能設定，否則平板登入的 STAFF 帳號可以改掉別人的 PIN（必須放在 /api/employees/** 之前）
+                        .requestMatchers(HttpMethod.PUT, "/api/employees/*/pin").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**", "/api/employees/**").hasAnyRole("ADMIN", "STAFF")
                         // 現場操作台（現場訂單與收款）僅限後台；否則會被下面的 anyRequest() 放行給 MEMBER
                         .requestMatchers("/api/staff/**").hasAnyRole("ADMIN", "STAFF")

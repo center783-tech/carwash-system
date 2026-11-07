@@ -2,12 +2,15 @@ package com.carwash.service.impl;
 
 import com.carwash.entity.Employee;
 import com.carwash.entity.ServiceItem;
+import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.EmployeeRepository;
 import com.carwash.repository.EmployeeScheduleRepository;
 import com.carwash.repository.ServiceItemRepository;
 import com.carwash.service.EmployeeService;
+import com.carwash.service.LoginAttemptService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +26,11 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeRepository employeeRepository;
     private final ServiceItemRepository serviceItemRepository;
     private final EmployeeScheduleRepository scheduleRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final LoginAttemptService loginAttemptService;
+
+    /** PIN 碼錯誤次數與登入共用鎖定規則，以員工 id 計算 */
+    private static final String PIN_SCOPE = "employee-pin";
 
     @Override
     public Employee create(Employee employee) {
@@ -37,6 +45,30 @@ public class EmployeeServiceImpl implements EmployeeService {
         employee.setPhone(phone == null || phone.isBlank() ? null : phone.trim());
         employee.setTitle(title == null || title.isBlank() ? null : title.trim());
         return employeeRepository.save(employee);
+    }
+
+    @Override
+    public Employee updatePin(Long id, String pin) {
+        Employee employee = getById(id);
+        employee.setPinHash(pin == null || pin.isBlank() ? null : passwordEncoder.encode(pin));
+        loginAttemptService.reset(PIN_SCOPE, String.valueOf(id));
+        return employeeRepository.save(employee);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void verifyPin(Long id, String pin) {
+        Employee employee = getById(id);
+        if (employee.getPinHash() == null) {
+            return;
+        }
+        String key = String.valueOf(id);
+        loginAttemptService.checkNotLocked(PIN_SCOPE, key);
+        if (pin == null || !passwordEncoder.matches(pin, employee.getPinHash())) {
+            loginAttemptService.recordFailure(PIN_SCOPE, key);
+            throw new BusinessException("PIN 碼錯誤");
+        }
+        loginAttemptService.reset(PIN_SCOPE, key);
     }
 
     @Override

@@ -35,6 +35,15 @@ void main() {
     expect(deleted, 1);
   });
 
+  testWidgets('唯讀（歷史訂單）只顯示狀態，沒有任何按鈕', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: QueueTile(order: _order(OrderStatus.checkedIn)))));
+    expect(find.byKey(const Key('edit-7')), findsNothing);
+    expect(find.byKey(const Key('delete-7')), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.text(OrderStatus.checkedIn.label), findsOneWidget);
+  });
+
   testWidgets('已完成訂單不能修改或刪除', (tester) async {
     await tester.pumpWidget(_host(_order(OrderStatus.completed)));
     expect(find.byKey(const Key('edit-7')), findsNothing);

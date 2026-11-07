@@ -1,6 +1,7 @@
 package com.carwash.controller;
 
 import com.carwash.controller.dto.AssignServicesRequest;
+import com.carwash.controller.dto.EmployeePinRequest;
 import com.carwash.controller.dto.EmployeeRequest;
 import com.carwash.controller.dto.EmployeeResponse;
 import com.carwash.controller.dto.EmployeeStatusRequest;
@@ -47,6 +48,14 @@ public class EmployeeController {
                                                         @Valid @RequestBody EmployeeStatusRequest req) {
         return ApiResponse.success(req.getStatus() == 1 ? "員工已啟用" : "員工已停用",
                 EmployeeResponse.from(employeeService.updateStatus(id, req.getStatus())));
+    }
+
+    /** 設定或清除現場操作台 PIN 碼（僅 ADMIN，見 SecurityConfig） */
+    @PutMapping("/{id}/pin")
+    public ApiResponse<EmployeeResponse> updatePin(@PathVariable Long id, @Valid @RequestBody EmployeePinRequest req) {
+        boolean clear = req.getPin() == null || req.getPin().isBlank();
+        return ApiResponse.success(clear ? "已清除 PIN 碼" : "PIN 碼已設定",
+                EmployeeResponse.from(employeeService.updatePin(id, req.getPin())));
     }
 
     @GetMapping("/{id}")

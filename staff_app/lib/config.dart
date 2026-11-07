@@ -6,11 +6,11 @@ class AppConfig {
     defaultValue: 'https://gta-ch.edwardforce.tw/api',
   );
 
-  /// 後端目前沒有 /api/staff/**，預設用記憶體模擬資料。
-  /// 後端上線後以 --dart-define=MOCK_STAFF=false 切到真實端點。
+  /// 預設使用後端 /api/staff/** 真實資料；
+  /// 只有離線開發時才用 --dart-define=MOCK_STAFF=true 切到記憶體模擬資料。
   static const bool useMockStaff = bool.fromEnvironment(
     'MOCK_STAFF',
-    defaultValue: true,
+    defaultValue: false,
   );
 
   static const Duration refreshInterval = Duration(seconds: 20);

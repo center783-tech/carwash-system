@@ -37,7 +37,13 @@ public class StaffOrderService {
 
     @Transactional(readOnly = true)
     public List<StaffOrderResponse> listToday() {
-        return orderRepository.findActiveByDate(LocalDate.now()).stream()
+        return listByDate(LocalDate.now());
+    }
+
+    /** 指定日期未刪除的現場訂單（操作台查歷史訂單用） */
+    @Transactional(readOnly = true)
+    public List<StaffOrderResponse> listByDate(LocalDate date) {
+        return orderRepository.findActiveByDate(date).stream()
                 .map(StaffOrderResponse::from).toList();
     }
 

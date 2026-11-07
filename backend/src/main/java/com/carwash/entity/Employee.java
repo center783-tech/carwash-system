@@ -41,6 +41,11 @@ public class Employee {
     @Builder.Default
     private Integer status = 1;
 
+    /** 現場操作台 PIN 碼的 BCrypt 雜湊；NULL 代表未設定 */
+    @ToString.Exclude
+    @Column(name = "pin_hash", length = 100)
+    private String pinHash;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

@@ -43,6 +43,11 @@ export function updateEmployee(id, data) {
   return request.put(`/employees/${id}`, data)
 }
 
+// 現場操作台 PIN 碼（4～6 位數字），空字串代表清除；僅 ADMIN
+export function updateEmployeePin(id, pin) {
+  return request.put(`/employees/${id}/pin`, { pin })
+}
+
 // status: 1 啟用、0 停用
 export function updateEmployeeStatus(id, status) {
   return request.put(`/employees/${id}/status`, { status })

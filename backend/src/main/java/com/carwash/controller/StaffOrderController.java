@@ -7,8 +7,10 @@ import com.carwash.service.StaffOrderService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Tag(name = "現場操作台", description = "現場訂單（僅限 ADMIN / STAFF，見 SecurityConfig）；現場只收現金")
@@ -22,6 +24,13 @@ public class StaffOrderController {
     @GetMapping("/today")
     public ApiResponse<List<StaffOrderResponse>> today() {
         return ApiResponse.success(staffOrderService.listToday());
+    }
+
+    /** 歷史訂單：查指定日期 */
+    @GetMapping
+    public ApiResponse<List<StaffOrderResponse>> byDate(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ApiResponse.success(staffOrderService.listByDate(date));
     }
 
     @PostMapping

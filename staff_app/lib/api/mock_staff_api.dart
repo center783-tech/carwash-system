@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart' show DateUtils;
+
 import '../models/employee.dart';
 import '../models/order.dart';
 import '../models/reservation.dart';
@@ -24,6 +26,10 @@ class MockStaffApi implements StaffApi {
   Future<List<Employee>> listEmployees() => _real.listEmployees();
 
   @override
+  Future<void> verifyPin(int employeeId, String pin) =>
+      _real.verifyPin(employeeId, pin);
+
+  @override
   Future<List<ServiceItem>> listServices() async =>
       _services = await _real.listServices();
 
@@ -32,6 +38,13 @@ class MockStaffApi implements StaffApi {
     await _delay();
     return [..._orders]..sort((a, b) => a.time.compareTo(b.time));
   }
+
+  /// 模擬資料只有今天的訂單。
+  @override
+  Future<List<Order>> ordersOn(DateTime date) =>
+      DateUtils.isSameDay(date, DateTime.now())
+          ? todayOrders()
+          : Future.value(const <Order>[]);
 
   @override
   Future<void> updateStatus(
@@ -95,6 +108,9 @@ class MockStaffApi implements StaffApi {
   @override
   Future<List<OnlineReservation>> todayReservations() =>
       _real.todayReservations();
+  @override
+  Future<List<OnlineReservation>> reservationsOn(DateTime date) =>
+      _real.reservationsOn(date);
   @override
   Future<void> confirmReservation(int id) => _real.confirmReservation(id);
   @override

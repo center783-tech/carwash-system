@@ -1,18 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show DateUtils;
 
 import '../api/api_exception.dart';
 import '../api/staff_api.dart';
 import '../config.dart';
+import '../models/daily_summary.dart';
 import '../models/employee.dart';
 import '../models/order.dart';
+import '../models/plate.dart';
 import '../models/reservation.dart';
 import '../models/service_item.dart';
 import 'session_store.dart';
 
 class ConsoleProvider extends ChangeNotifier {
-  ConsoleProvider(this._api, this._store, {bool autoRefresh = true}) {
+  ConsoleProvider(this._api, this._store,
+      {bool autoRefresh = true, this.onNewReservations}) {
     if (autoRefresh) {
       _timer = Timer.periodic(AppConfig.refreshInterval, (_) => refresh());
     }
@@ -36,6 +40,22 @@ class ConsoleProvider extends ChangeNotifier {
   String? reservationError;
   final Set<int> busyReservationIds = {};
   final Set<int> busyOrderIds = {};
+
+  /// 有新的線上預約進來時呼叫（播提示音），參數是新增幾筆。
+  final void Function(int count)? onNewReservations;
+
+  /// 最後一次兩邊都載入成功的時間；有錯誤時畫面顯示連線異常。
+  DateTime? lastUpdated;
+  bool get hasError => queueError != null || reservationError != null;
+
+  bool hideFinished = false;
+  String plateQuery = '';
+
+  /// 還沒看過的新線上預約筆數（分頁上的紅點）。
+  int unseenReservations = 0;
+  bool _reservationTabActive = false;
+  Set<int>? _knownReservationIds;
+  DateTime? _knownDay;
 
   Future<void> init() async {
     final saved = await _store.read(operatorKey);
@@ -79,12 +99,89 @@ class ConsoleProvider extends ChangeNotifier {
       try {
         reservations = await _api.todayReservations();
         reservationError = null;
+        _detectNewReservations();
       } on ApiException catch (e) {
         reservationError = e.message;
       }
+      if (!hasError) lastUpdated = DateTime.now();
     } finally {
       _refreshing = false;
       _notify();
+    }
+  }
+
+  /// 第一次載入與跨日時只記錄現有預約，之後多出來的才算新預約。
+  void _detectNewReservations() {
+    final ids = {for (final r in reservations) r.id};
+    final today = DateUtils.dateOnly(DateTime.now());
+    final known = _knownReservationIds;
+    if (known != null && _knownDay == today) {
+      final added = ids.difference(known).length;
+      if (added > 0) {
+        if (!_reservationTabActive) unseenReservations += added;
+        onNewReservations?.call(added);
+      }
+    }
+    _knownReservationIds = ids;
+    _knownDay = today;
+  }
+
+  /// 目前看的分頁有沒有包含線上預約；看到了就清掉紅點。
+  void setReservationTabActive(bool active) {
+    _reservationTabActive = active;
+    if (active && unseenReservations > 0) {
+      unseenReservations = 0;
+      _notify();
+    }
+  }
+
+  void setHideFinished(bool value) {
+    hideFinished = value;
+    _notify();
+  }
+
+  void setPlateQuery(String value) {
+    plateQuery = value;
+    _notify();
+  }
+
+  /// 依車牌搜尋過濾；已結束的排到最後，勾選「隱藏已完成」時不顯示。
+  List<Order> get visibleOrders =>
+      _visible(orders, (o) => o.finished, (o) => o.plateNumber);
+
+  List<OnlineReservation> get visibleReservations =>
+      _visible(reservations, (r) => r.finished, (r) => r.plateNumber);
+
+  /// 「全部」分頁：現場訂單與線上預約依時間排在一起，已結束的排最後。
+  List<Object> get timeline {
+    String time(Object x) => x is Order ? x.time : (x as OnlineReservation).start;
+    int done(Object x) =>
+        (x is Order ? x.finished : (x as OnlineReservation).finished) ? 1 : 0;
+    return <Object>[...visibleOrders, ...visibleReservations]..sort((a, b) {
+        final d = done(a) - done(b);
+        return d != 0 ? d : time(a).compareTo(time(b));
+      });
+  }
+
+  DailySummary get summary => DailySummary.of(orders, reservations);
+
+  List<T> _visible<T>(
+      List<T> list, bool Function(T) finished, String Function(T) plate) {
+    final active = <T>[], done = <T>[];
+    for (final x in list) {
+      if (!plateMatches(plate(x), plateQuery)) continue;
+      (finished(x) ? done : active).add(x);
+    }
+    return hideFinished ? active : [...active, ...done];
+  }
+
+  /// 驗證操作人 PIN 碼；成功回傳 null，失敗回傳錯誤訊息。
+  Future<String?> verifyPin(int employeeId, String pin) async {
+    try {
+      await _api.verifyPin(employeeId, pin);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
     }
   }
 

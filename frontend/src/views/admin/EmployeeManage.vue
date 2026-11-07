@@ -26,6 +26,12 @@
               <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '在職' : '已停用' }}</el-tag>
             </template>
           </el-table-column>
+          <el-table-column label="操作台 PIN">
+            <template #default="{ row }">
+              <el-tag v-if="row.hasPin" type="success" effect="plain">已設定</el-tag>
+              <span v-else class="muted">未設定</span>
+            </template>
+          </el-table-column>
           <el-table-column label="可服務項目">
             <template #default="{ row }">
               <el-tag v-for="n in row.serviceItemNames" :key="n" class="service-tag">{{ n }}</el-tag>
@@ -37,6 +43,7 @@
                 <el-button link type="primary" @click="openDialog(row)">編輯</el-button>
                 <el-button link type="primary" @click="openAssignDialog(row)">指派服務</el-button>
                 <el-button link type="primary" @click="openScheduleDialog(row)">排班</el-button>
+                <el-button v-if="authStore.role === 'ADMIN'" link type="primary" @click="handleSetPin(row)">設定 PIN</el-button>
                 <el-button link :type="row.status === 1 ? 'danger' : 'success'" @click="toggleStatus(row)">
                   {{ row.status === 1 ? '停用' : '啟用' }}
                 </el-button>
@@ -183,11 +190,14 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import ScheduleOverview from '@/components/ScheduleOverview.vue'
 import {
-  listEmployees, createEmployee, updateEmployee, updateEmployeeStatus, assignServices,
+  listEmployees, createEmployee, updateEmployee, updateEmployeeStatus, updateEmployeePin, assignServices,
   listSchedules, createSchedules, markLeave, cancelLeave, deleteSchedule
 } from '@/api/employee'
 import { listServices } from '@/api/service'
 import { listClosedDates } from '@/api/zone'
+import { useAuthStore } from '@/store/auth'
+
+const authStore = useAuthStore()
 
 const activeTab = ref('employees')
 const overviewRef = ref(null)
@@ -261,6 +271,23 @@ async function toggleStatus(row) {
   }
   await updateEmployeeStatus(row.id, enabling ? 1 : 0)
   ElMessage.success(enabling ? '已啟用' : '已停用，已排的班已全部刪除')
+  fetchData()
+}
+
+// 現場平板選操作人時要輸入的 PIN 碼；留空送出代表清除
+async function handleSetPin(row) {
+  let pin
+  try {
+    ({ value: pin } = await ElMessageBox.prompt(
+      `請輸入「${row.name}」的現場操作台 PIN 碼（4～6 位數字）。留空送出會清除 PIN，選操作人時就不用輸入。`,
+      '設定 PIN 碼',
+      { inputType: 'password', inputPattern: /^(\d{4,6})?$/, inputErrorMessage: 'PIN 碼請輸入 4～6 位數字' }
+    ))
+  } catch {
+    return
+  }
+  await updateEmployeePin(row.id, pin || '')
+  ElMessage.success(pin ? 'PIN 碼已設定' : '已清除 PIN 碼')
   fetchData()
 }
 
