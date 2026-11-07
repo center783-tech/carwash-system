@@ -138,5 +138,5 @@ google:
 # Gemini：LINE 機器人自動回覆用
 gemini:
   api-key: ${GEMINI_API_KEY:}
-  model: ${GEMINI_MODEL:gemini-2.5-flash}
+  model: ${GEMINI_MODEL:Gemini 3.6 Flash}
   max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:2048}
