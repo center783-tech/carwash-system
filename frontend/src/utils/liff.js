@@ -17,6 +17,16 @@ async function fetchLiffId() {
 }
 
 /**
+ * 沒跑 liff.init()（在一般瀏覽器開 LIFF 連結，或 LIFF 初始化失敗）時，
+ * 自己把 ?liff.state=/xxx 換成對應頁面，不然會停在首頁。必須在 app.use(router) 之前呼叫
+ */
+export function applyLiffState() {
+  const state = new URLSearchParams(window.location.search).get('liff.state')
+  if (!state || !state.startsWith('/')) return
+  window.history.replaceState(null, '', import.meta.env.BASE_URL.replace(/\/$/, '') + state)
+}
+
+/**
  * 必須在 app.use(router) 之前呼叫：
  * liff.init() 會處理 https://liff.line.me/{id}/xxx 帶來的 liff.state，把網址換成要去的頁面，
  * 之後 router 才依正確的網址做第一次導頁。
