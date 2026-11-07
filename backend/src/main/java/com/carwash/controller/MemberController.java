@@ -8,6 +8,7 @@ import com.carwash.security.JwtTokenProvider;
 import com.carwash.security.UserPrincipal;
 import com.carwash.exception.BusinessException;
 import com.carwash.service.AccountRecoveryService;
+import com.carwash.service.GoogleLoginService;
 import com.carwash.service.LineLoginService;
 import com.carwash.service.MemberService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +27,7 @@ public class MemberController {
     private final MemberService memberService;
     private final AccountRecoveryService accountRecoveryService;
     private final LineLoginService lineLoginService;
+    private final GoogleLoginService googleLoginService;
     private final JwtTokenProvider jwtTokenProvider;
 
     @PostMapping("/register")
@@ -37,11 +39,7 @@ public class MemberController {
                 .phone(req.getPhone())
                 .realName(req.getRealName())
                 .build();
-        // 從 LINE 登入轉來註冊的，註冊同時綁定 LINE
-        Member saved = StringUtils.hasText(req.getLineTicket())
-                ? lineLoginService.registerAndBind(member, req.getLineTicket())
-                : memberService.register(member);
-        return ApiResponse.success("註冊成功", MemberResponse.from(saved));
+        return ApiResponse.success("註冊成功", MemberResponse.from(memberService.register(member)));
     }
 
     @PostMapping("/login")
@@ -57,8 +55,8 @@ public class MemberController {
     }
 
     @PostMapping("/line/login")
-    public ApiResponse<LineLoginResponse> lineLogin(@Valid @RequestBody LineLoginRequest req) {
-        return ApiResponse.success(toLineLoginResponse(lineLoginService.login(req.getCode(), req.getState())));
+    public ApiResponse<LoginResponse> lineLogin(@Valid @RequestBody OAuthLoginRequest req) {
+        return ApiResponse.success(issueSocialLogin(lineLoginService.login(req.getCode(), req.getState())));
     }
 
     /** 前端啟動時查詢 LIFF ID；未設定回傳 null，前端就不啟用 LIFF */
@@ -68,21 +66,26 @@ public class MemberController {
     }
 
     @PostMapping("/line/liff-login")
-    public ApiResponse<LineLoginResponse> liffLogin(@Valid @RequestBody LiffLoginRequest req) {
-        return ApiResponse.success(toLineLoginResponse(lineLoginService.loginWithLiff(req.getIdToken())));
+    public ApiResponse<LoginResponse> liffLogin(@Valid @RequestBody LiffLoginRequest req) {
+        return ApiResponse.success(issueSocialLogin(lineLoginService.loginWithLiff(req.getIdToken())));
     }
 
-    private LineLoginResponse toLineLoginResponse(LineLoginService.LineLoginResult result) {
-        if (result.member() != null) {
-            return LineLoginResponse.linked(issueLogin(result.member()));
-        }
-        return LineLoginResponse.unlinked(result.bindTicket(), result.displayName(), result.pictureUrl());
+    // ------- Google 登入（公開端點）-------
+    @GetMapping("/google/authorize-url")
+    public ApiResponse<String> googleAuthorizeUrl() {
+        return ApiResponse.success(googleLoginService.buildAuthorizeUrl());
     }
 
-    @PostMapping("/line/bind")
-    public ApiResponse<LoginResponse> lineBind(@Valid @RequestBody LineBindRequest req) {
-        Member member = lineLoginService.bindExisting(req.getTicket(), req.getUsername(), req.getPassword());
-        return ApiResponse.success("LINE 綁定成功", issueLogin(member));
+    @PostMapping("/google/login")
+    public ApiResponse<LoginResponse> googleLogin(@Valid @RequestBody OAuthLoginRequest req) {
+        return ApiResponse.success(issueSocialLogin(googleLoginService.login(req.getCode(), req.getState())));
+    }
+
+    /** LINE / Google 自動建立的帳號是 line_xxx / google_xxx，畫面上改顯示姓名比較好認 */
+    private LoginResponse issueSocialLogin(Member member) {
+        String token = jwtTokenProvider.generateToken(UserPrincipal.fromMember(member));
+        String displayName = StringUtils.hasText(member.getRealName()) ? member.getRealName() : member.getUsername();
+        return LoginResponse.of(token, member.getId(), displayName, "MEMBER");
     }
 
     private LoginResponse issueLogin(Member member) {

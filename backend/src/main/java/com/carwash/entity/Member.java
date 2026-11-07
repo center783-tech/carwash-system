@@ -33,10 +33,12 @@ public class Member {
     @Column(nullable = false, length = 255)
     private String password;
 
-    @Column(nullable = false, unique = true, length = 100)
+    /** LINE 自動建立的會員沒有 Email，為 null */
+    @Column(unique = true, length = 100)
     private String email;
 
-    @Column(nullable = false, length = 20)
+    /** LINE 自動建立的會員沒有手機，為 null */
+    @Column(length = 20)
     private String phone;
 
     @Column(name = "real_name", length = 50)
@@ -49,6 +51,10 @@ public class Member {
     /** 綁定的 LINE userId（LINE 登入用），未綁定為 null */
     @Column(name = "line_user_id", unique = true, length = 64)
     private String lineUserId;
+
+    /** 綁定的 Google 帳號 ID（ID token 的 sub，Google 登入用），未使用為 null */
+    @Column(name = "google_sub", unique = true, length = 64)
+    private String googleSub;
 
     @Column(nullable = false)
     @Builder.Default

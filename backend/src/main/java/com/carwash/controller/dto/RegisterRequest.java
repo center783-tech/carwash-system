@@ -24,7 +24,4 @@ public class RegisterRequest {
     private String phone;
 
     private String realName;
-
-    /** 從 LINE 登入轉來註冊時帶的綁定票券，註冊成功後一併綁定 LINE；一般註冊為 null */
-    private String lineTicket;
 }

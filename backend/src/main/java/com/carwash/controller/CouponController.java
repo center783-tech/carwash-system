@@ -85,6 +85,10 @@ public class CouponController {
     private boolean notifyMember(MemberCoupon memberCoupon) {
         var member = memberCoupon.getMember();
         var coupon = memberCoupon.getCoupon();
+        // LINE 自動建立的會員沒有 Email，券照發，只是不寄通知信
+        if (member.getEmail() == null || member.getEmail().isBlank()) {
+            return false;
+        }
         String name = member.getRealName() != null && !member.getRealName().isBlank()
                 ? member.getRealName() : member.getUsername();
         String discount = coupon.getDiscountType() == DiscountType.FIXED

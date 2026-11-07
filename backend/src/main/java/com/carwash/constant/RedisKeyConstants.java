@@ -71,16 +71,18 @@ public final class RedisKeyConstants {
         return RECOVER_COOLDOWN_PREFIX + type + ":" + emailHash;
     }
 
-    // ------- LINE 登入：OAuth state（對應 nonce）、尚未綁定會員時的綁定票券 -------
+    // ------- LINE 登入：OAuth state（對應 nonce） -------
     public static final String LINE_LOGIN_STATE_PREFIX = APP_PREFIX + "line:login-state:";
-    public static final String LINE_BIND_TICKET_PREFIX = APP_PREFIX + "line:bind-ticket:";
 
     public static String lineLoginStateKey(String state) {
         return LINE_LOGIN_STATE_PREFIX + state;
     }
 
-    public static String lineBindTicketKey(String ticket) {
-        return LINE_BIND_TICKET_PREFIX + ticket;
+    // ------- Google 登入：OAuth state（對應 nonce） -------
+    public static final String GOOGLE_LOGIN_STATE_PREFIX = APP_PREFIX + "google:login-state:";
+
+    public static String googleLoginStateKey(String state) {
+        return GOOGLE_LOGIN_STATE_PREFIX + state;
     }
 
     // ------- LINE 機器人：每位使用者最近的對話紀錄，讓 Gemini 回覆能接續上下文 -------
@@ -101,7 +103,6 @@ public final class RedisKeyConstants {
     public static final long RECOVER_TOKEN_TTL_SECONDS = 900;      // 找回連結 15 分鐘有效
     public static final long RECOVER_COOLDOWN_SECONDS = 60;        // 同一 Email 60 秒內不可重寄
     public static final long LINE_LOGIN_STATE_TTL_SECONDS = 600;   // LINE 授權頁 10 分鐘內要完成
-    public static final long LINE_BIND_TICKET_TTL_SECONDS = 900;   // 綁定 / 註冊票券 15 分鐘有效
     public static final long LINE_CHAT_HISTORY_TTL_SECONDS = 1800; // 30 分鐘沒對話就清掉上下文
     public static final int LINE_CHAT_HISTORY_MAX = 10;            // 最多保留 10 則（5 來 5 回）
 }

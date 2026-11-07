@@ -84,6 +84,10 @@ public class MemberServiceImpl implements MemberService {
     @Transactional(readOnly = true)
     public void sendPasswordChangeCode(Long id) {
         Member member = getById(id);
+        // LINE 自動建立的會員沒有 Email 也沒有自己設的密碼，只能用 LINE 登入
+        if (member.getEmail() == null || member.getEmail().isBlank()) {
+            throw new BusinessException("此帳號使用 LINE 登入，沒有可修改的密碼");
+        }
 
         // setIfAbsent 當作冷卻鎖，避免被狂點「寄送驗證碼」把 Gmail 寄信額度耗光
         Boolean acquired = stringRedisTemplate.opsForValue().setIfAbsent(

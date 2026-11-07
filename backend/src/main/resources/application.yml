@@ -128,6 +128,13 @@ line:
     channel-secret: ${LINE_CHANNEL_SECRET:}
     channel-access-token: ${LINE_CHANNEL_ACCESS_TOKEN:}
 
+# Google 登入（Google Cloud Console → 憑證 → OAuth 用戶端 ID，類型選「網頁應用程式」）
+google:
+  client-id: ${GOOGLE_CLIENT_ID:}
+  client-secret: ${GOOGLE_CLIENT_SECRET:}
+  # 必須和 Google Cloud Console「已授權的重新導向 URI」完全一致
+  redirect-uri: ${GOOGLE_REDIRECT_URI:${APP_BASE_URL:http://localhost:5300/carwash}/google-callback}
+
 # Gemini：LINE 機器人自動回覆用
 gemini:
   api-key: ${GEMINI_API_KEY:}

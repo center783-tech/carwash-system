@@ -20,30 +20,27 @@ async function fetchLiffId() {
  * 必須在 app.use(router) 之前呼叫：
  * liff.init() 會處理 https://liff.line.me/{id}/xxx 帶來的 liff.state，把網址換成要去的頁面，
  * 之後 router 才依正確的網址做第一次導頁。
- * 回傳 null（沒用 LIFF）或 LINE 登入結果 { linked, login, bindTicket, ... }
+ * LINE 帳號直接當會員帳號（第一次登入自動建立），成功就寫入登入狀態
  */
 export async function liffAutoLogin(authStore) {
-  if (!isInLineApp()) return null
+  if (!isInLineApp()) return
   try {
     const liffId = await fetchLiffId()
-    if (!liffId) return null
+    if (!liffId) return
 
     const { default: liff } = await import('@line/liff')
     await liff.init({ liffId })
-    if (authStore.isLoggedIn) return null
+    if (authStore.isLoggedIn) return
     if (!liff.isLoggedIn()) {
       liff.login({ redirectUri: window.location.href })
-      return null
+      return
     }
     const idToken = liff.getIDToken()
-    if (!idToken) return null
+    if (!idToken) return
 
-    const result = await liffLogin(idToken)
-    if (result.linked) authStore.setAuth(result.login)
-    return result
+    authStore.setAuth(await liffLogin(idToken))
   } catch (e) {
     // LIFF 自動登入失敗不影響一般使用，使用者仍可手動登入
     console.warn('LIFF 自動登入失敗', e)
-    return null
   }
 }

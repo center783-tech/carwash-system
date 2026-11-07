@@ -21,8 +21,19 @@
         </el-button>
       </el-form>
       <div class="auth-divider"><span>或</span></div>
-      <el-button class="line-btn" :loading="lineLoading" round @click="handleLineLogin">
+      <el-button class="line-btn" :loading="oauthLoading === 'line'" round @click="startOAuth('line')">
         使用 LINE 登入
+      </el-button>
+      <!-- Google 禁止在 App 內建瀏覽器登入（會出現 403 disallowed_useragent），在 LINE 裡就不顯示 -->
+      <el-button v-if="!inLineApp" class="google-btn" :loading="oauthLoading === 'google'" round
+                 @click="startOAuth('google')">
+        <svg class="google-logo" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+        </svg>
+        使用 Google 登入
       </el-button>
       <div class="auth-links">
         <router-link to="/forgot-username">忘記帳號？</router-link>
@@ -40,7 +51,8 @@
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { login, getLineAuthorizeUrl } from '@/api/member'
+import { login, getLineAuthorizeUrl, getGoogleAuthorizeUrl } from '@/api/member'
+import { isInLineApp } from '@/utils/liff'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 import { useAuthStore } from '@/store/auth'
 
@@ -84,22 +96,24 @@ async function handleLogin() {
   }
 }
 
-// LINE 登入：導到 LINE 授權頁，授權完成會回到 /line-callback；登入後要去的頁面先存起來
-const LINE_REDIRECT_KEY = 'line_login_redirect'
-const lineLoading = ref(false)
+// LINE / Google 登入：導到授權頁，授權完成會回到 /line-callback 或 /google-callback；登入後要去的頁面先存起來
+const OAUTH_REDIRECT_KEY = 'oauth_login_redirect'
+const AUTHORIZE_URL_APIS = { line: getLineAuthorizeUrl, google: getGoogleAuthorizeUrl }
+const inLineApp = isInLineApp()
+const oauthLoading = ref('')
 
-async function handleLineLogin() {
-  lineLoading.value = true
+async function startOAuth(provider) {
+  oauthLoading.value = provider
   try {
-    const url = await getLineAuthorizeUrl()
+    const url = await AUTHORIZE_URL_APIS[provider]()
     try {
-      sessionStorage.setItem(LINE_REDIRECT_KEY, route.query.redirect || '/services')
+      sessionStorage.setItem(OAUTH_REDIRECT_KEY, route.query.redirect || '/services')
     } catch {
       // 無法儲存時登入後回到預設頁
     }
     window.location.href = url
   } catch {
-    lineLoading.value = false
+    oauthLoading.value = ''
   }
 }
 </script>
@@ -185,6 +199,22 @@ async function handleLineLogin() {
   --el-button-hover-text-color: #fff;
   --el-button-active-bg-color: #049f43;
   --el-button-active-border-color: #049f43;
+}
+/* Google 官方樣式：白底、灰框、彩色 G 標誌 */
+.google-btn {
+  width: 100%;
+  margin: 10px 0 0;
+  --el-button-bg-color: #fff;
+  --el-button-border-color: #dadce0;
+  --el-button-text-color: #3c4043;
+  --el-button-hover-bg-color: #f8f9fa;
+  --el-button-hover-border-color: #d2e3fc;
+  --el-button-hover-text-color: #3c4043;
+}
+.google-logo {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
 }
 @media (max-width: 900px) {
   .auth-page { justify-content: center; padding: 0 16px; }

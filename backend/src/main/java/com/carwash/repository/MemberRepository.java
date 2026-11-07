@@ -17,6 +17,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByLineUserId(String lineUserId);
 
+    Optional<Member> findByGoogleSub(String googleSub);
+
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);

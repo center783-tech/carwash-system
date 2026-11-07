@@ -1,7 +1,7 @@
 import request from './request'
 
 export function register(data) {
-  // data: { username, password, email, phone, realName, lineTicket? }（lineTicket：從 LINE 登入轉來，註冊後一併綁定）
+  // data: { username, password, email, phone, realName }
   return request.post('/members/register', data)
 }
 
@@ -17,7 +17,7 @@ export function getLineAuthorizeUrl() {
 }
 
 export function lineLogin(code, state) {
-  // 回傳 { linked, login: { token, userId, username, role }, bindTicket, displayName, pictureUrl }
+  // LINE 帳號直接當會員帳號，第一次登入自動建立 -> 回傳 { token, userId, username, role }
   return request.post('/members/line/login', { code, state })
 }
 
@@ -26,9 +26,14 @@ export function liffLogin(idToken) {
   return request.post('/members/line/liff-login', { idToken })
 }
 
-export function lineBind(data) {
-  // data: { ticket, username, password } -> 綁定成功回傳 { token, userId, username, role }
-  return request.post('/members/line/bind', data)
+// Google 登入（公開端點）：Google 帳號直接當會員帳號，第一次登入自動建立
+export function getGoogleAuthorizeUrl() {
+  return request.get('/members/google/authorize-url')
+}
+
+export function googleLogin(code, state) {
+  // 回傳 { token, userId, username, role }
+  return request.post('/members/google/login', { code, state })
 }
 
 // 忘記帳號 / 忘記密碼（公開端點）：寄信一律回成功，不透露 Email 是否已註冊

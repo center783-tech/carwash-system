@@ -6,15 +6,14 @@ import com.carwash.entity.Member;
 import com.carwash.exception.BusinessException;
 import com.carwash.repository.MemberRepository;
 import com.carwash.service.LineLoginService;
-import com.carwash.service.MemberService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
@@ -25,7 +24,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
-import java.util.Map;
 
 @Slf4j
 @Service
@@ -36,9 +34,12 @@ public class LineLoginServiceImpl implements LineLoginService {
     private static final String TOKEN_URL = "https://api.line.me/oauth2/v2.1/token";
     private static final String VERIFY_URL = "https://api.line.me/oauth2/v2.1/verify";
 
+    /** LINE 自動建立的會員帳號前綴，例如 line_3fa2b9c1d0 */
+    private static final String USERNAME_PREFIX = "line_";
+
     private final LineProperties props;
     private final MemberRepository memberRepository;
-    private final MemberService memberService;
+    private final PasswordEncoder passwordEncoder;
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
 
@@ -68,16 +69,14 @@ public class LineLoginServiceImpl implements LineLoginService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public LineLoginResult login(String code, String state) {
+    public Member login(String code, String state) {
         LineProperties.Login login = requireConfigured();
         // state 只能用一次：取出同時刪除，避免同一組 code/state 被重放
         String nonce = stringRedisTemplate.opsForValue().getAndDelete(RedisKeyConstants.lineLoginStateKey(state));
         if (nonce == null) {
             throw new BusinessException("LINE 登入逾時或連結無效，請重新登入");
         }
-
-        return resolveMember(verifyIdToken(exchangeIdToken(login, code), login.getChannelId(), nonce));
+        return findOrCreateMember(verifyIdToken(exchangeIdToken(login, code), login.getChannelId(), nonce));
     }
 
     @Override
@@ -87,72 +86,48 @@ public class LineLoginServiceImpl implements LineLoginService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public LineLoginResult loginWithLiff(String idToken) {
+    public Member loginWithLiff(String idToken) {
         // 驗證 ID token 只需要 channel ID，不需要 secret；LIFF 拿到的 ID token 沒有 nonce
         String channelId = props.getLogin().getChannelId();
         if (getLiffId() == null || !StringUtils.hasText(channelId)) {
             throw new BusinessException("尚未設定 LINE LIFF 登入");
         }
-        return resolveMember(verifyIdToken(idToken, channelId, null));
+        return findOrCreateMember(verifyIdToken(idToken, channelId, null));
     }
 
-    /** 已綁定的 LINE 帳號回傳會員；未綁定發一張綁定票券 */
-    private LineLoginResult resolveMember(JsonNode profile) {
+    /** LINE 帳號已有會員就直接登入；第一次登入自動建立會員 */
+    private Member findOrCreateMember(JsonNode profile) {
         String lineUserId = profile.path("sub").asText(null);
         if (!StringUtils.hasText(lineUserId)) {
             throw new BusinessException("無法取得 LINE 帳號資訊");
         }
-        String displayName = profile.path("name").asText(null);
-        String pictureUrl = profile.path("picture").asText(null);
 
         Member member = memberRepository.findByLineUserId(lineUserId).orElse(null);
         if (member != null) {
             if (member.getStatus() == 0) {
                 throw new BusinessException("此帳號已被停用");
             }
-            return new LineLoginResult(member, null, displayName, pictureUrl);
+            return member;
         }
 
-        String ticket = randomToken();
-        try {
-            String json = objectMapper.writeValueAsString(Map.of(
-                    "lineUserId", lineUserId,
-                    "displayName", displayName == null ? "" : displayName));
-            stringRedisTemplate.opsForValue().set(RedisKeyConstants.lineBindTicketKey(ticket), json,
-                    Duration.ofSeconds(RedisKeyConstants.LINE_BIND_TICKET_TTL_SECONDS));
-        } catch (Exception e) {
-            throw new BusinessException("LINE 登入失敗，請稍後再試");
-        }
-        return new LineLoginResult(null, ticket, displayName, pictureUrl);
+        // Email / 手機 LINE 不提供，留空讓會員之後在個人資料補填；
+        // 密碼給一組沒人知道的隨機值，這種帳號只能用 LINE 登入
+        Member created = Member.builder()
+                .username(newUsername(lineUserId))
+                .password(passwordEncoder.encode(randomToken()))
+                .realName(truncate(profile.path("name").asText(null), 50))
+                .avatarUrl(truncate(profile.path("picture").asText(null), 500))
+                .lineUserId(lineUserId)
+                .status(1)
+                .build();
+        return memberRepository.save(created);
     }
 
-    @Override
-    @Transactional
-    public Member bindExisting(String ticket, String username, String password) {
-        String lineUserId = readTicket(ticket);
-        // 帳密驗證交給 MemberService，錯誤次數與帳號鎖定沿用一般登入
-        Member member = memberService.login(username, password);
-        if (StringUtils.hasText(member.getLineUserId())) {
-            throw new BusinessException(member.getLineUserId().equals(lineUserId)
-                    ? "此帳號已綁定這個 LINE" : "此帳號已綁定其他 LINE 帳號");
-        }
-        ensureLineNotBound(lineUserId);
-        member.setLineUserId(lineUserId);
-        Member saved = memberRepository.save(member);
-        stringRedisTemplate.delete(RedisKeyConstants.lineBindTicketKey(ticket));
-        return saved;
-    }
-
-    @Override
-    @Transactional
-    public Member registerAndBind(Member member, String ticket) {
-        String lineUserId = readTicket(ticket);
-        ensureLineNotBound(lineUserId);
-        member.setLineUserId(lineUserId);
-        Member saved = memberService.register(member);
-        stringRedisTemplate.delete(RedisKeyConstants.lineBindTicketKey(ticket));
-        return saved;
+    /** 帳號取 LINE userId 的前 10 碼（U 開頭後面是 32 碼十六進位）；萬一撞名就用完整 userId */
+    private String newUsername(String lineUserId) {
+        String shortId = lineUserId.length() > 11 ? lineUserId.substring(1, 11) : lineUserId;
+        String username = USERNAME_PREFIX + shortId.toLowerCase();
+        return memberRepository.existsByUsername(username) ? USERNAME_PREFIX + lineUserId : username;
     }
 
     // ------------------------------------------------------------------ LINE API
@@ -210,23 +185,11 @@ public class LineLoginServiceImpl implements LineLoginService {
         return login;
     }
 
-    private String readTicket(String ticket) {
-        String json = StringUtils.hasText(ticket)
-                ? stringRedisTemplate.opsForValue().get(RedisKeyConstants.lineBindTicketKey(ticket)) : null;
-        if (json == null) {
-            throw new BusinessException("綁定連結已失效，請重新使用 LINE 登入");
+    private static String truncate(String value, int max) {
+        if (!StringUtils.hasText(value)) {
+            return null;
         }
-        try {
-            return objectMapper.readTree(json).path("lineUserId").asText();
-        } catch (Exception e) {
-            throw new BusinessException("綁定連結已失效，請重新使用 LINE 登入");
-        }
-    }
-
-    private void ensureLineNotBound(String lineUserId) {
-        if (memberRepository.findByLineUserId(lineUserId).isPresent()) {
-            throw new BusinessException("此 LINE 帳號已綁定其他會員");
-        }
+        return value.length() > max ? value.substring(0, max) : value;
     }
 
     private String randomToken() {

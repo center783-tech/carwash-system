@@ -20,8 +20,15 @@ const routes = [
     // LINE 授權完成後導回這裡（網址要和 LINE Developers 後台的 Callback URL 一致）
     path: '/line-callback',
     name: 'LineCallback',
-    component: () => import('@/views/member/LineCallback.vue'),
-    meta: { hideNavBar: true }
+    component: () => import('@/views/member/OAuthCallback.vue'),
+    meta: { hideNavBar: true, provider: 'line' }
+  },
+  {
+    // Google 授權完成後導回這裡（網址要和 Google Cloud Console 的「已授權的重新導向 URI」一致）
+    path: '/google-callback',
+    name: 'GoogleCallback',
+    component: () => import('@/views/member/OAuthCallback.vue'),
+    meta: { hideNavBar: true, provider: 'google' }
   },
   {
     path: '/forgot-username',
