@@ -106,40 +106,56 @@ class _OrderFormState extends State<OrderForm> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    // 車牌與電話固定在上方，選服務往下捲時也看得到。
+    // 平板一個畫面放得下整張單，不用往下滑：
+    // 車牌與電話固定在上方、應收金額與結帳按鈕固定在下方，
+    // 中間服務項目太多時才會捲動（上下兩區仍然看得到）。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: _buildPinnedFields(),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+          child: _buildPinnedFields(text),
         ),
         const Divider(height: 1),
-        Expanded(child: _buildScrollFields(context, text)),
+        Expanded(child: _buildMiddleFields(context, text)),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: _buildCheckout(context),
+        ),
       ],
     );
   }
 
-  Widget _buildPinnedFields() {
+  Widget _buildPinnedFields(TextTheme text) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<PlateType>(
-          key: const Key('plate-type'),
-          segments: [
-            for (final t in PlateType.values)
-              ButtonSegment(value: t, label: Text(t.label)),
+        Row(
+          children: [
+            Text('新增現場訂單',
+                style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SegmentedButton<PlateType>(
+                key: const Key('plate-type'),
+                segments: [
+                  for (final t in PlateType.values)
+                    ButtonSegment(value: t, label: Text(t.label)),
+                ],
+                selected: {_plateType},
+                showSelectedIcon: false,
+                // 切換新式／舊式時清空已輸入的車牌，避免格式混在一起
+                onSelectionChanged: (v) => setState(() {
+                  _plateType = v.first;
+                  _plate.clear();
+                  _plateError = null;
+                }),
+              ),
+            ),
           ],
-          selected: {_plateType},
-          showSelectedIcon: false,
-          // 切換新式／舊式時清空已輸入的車牌，避免格式混在一起
-          onSelectionChanged: (v) => setState(() {
-            _plateType = v.first;
-            _plate.clear();
-            _plateError = null;
-          }),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -151,11 +167,10 @@ class _OrderFormState extends State<OrderForm> {
                 textCapitalization: TextCapitalization.characters,
                 inputFormatters: [PlateInputFormatter(_plateType)],
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                // 格式說明放在提示文字（連字號會自動補上），不另外佔一行
                 decoration: InputDecoration(
                   labelText: '車牌（必填）',
                   hintText: _plateType.hint,
-                  helperText: '${_plateType.example}，連字號會自動補上',
-                  helperMaxLines: 2,
                   errorText: _plateError,
                   errorMaxLines: 2,
                 ),
@@ -180,9 +195,10 @@ class _OrderFormState extends State<OrderForm> {
     );
   }
 
-  Widget _buildScrollFields(BuildContext context, TextTheme text) {
+  Widget _buildMiddleFields(BuildContext context, TextTheme text) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      key: const Key('order-form-scroll'),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       children: [
         Text('服務項目（可複選）', style: text.titleMedium),
         const SizedBox(height: 8),
@@ -195,74 +211,101 @@ class _OrderFormState extends State<OrderForm> {
           }),
         ),
         if (_serviceError != null)
-          Text(_serviceError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int?>(
-          key: ValueKey(_employeeId),
-          initialValue: _employeeId,
-          decoration: const InputDecoration(labelText: '負責員工'),
-          items: [
-            const DropdownMenuItem<int?>(value: null, child: Text('不指定')),
-            for (final e in widget.employees)
-              DropdownMenuItem<int?>(value: e.id, child: Text(e.name)),
-          ],
-          onChanged: (v) => setState(() => _employeeId = v),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('discount-field'),
-          controller: _discount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))
-          ],
-          decoration: const InputDecoration(
-              labelText: '手動折扣（選填）', prefixText: 'NT\$ '),
-        ),
-        const SizedBox(height: 16),
-        Row(children: [
-          const Icon(Icons.payments_outlined, color: AppColors.grey),
-          const SizedBox(width: 8),
-          Text('收款方式：現金（現場僅收現金）', style: text.titleMedium),
-        ]),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.ink,
-            borderRadius: BorderRadius.circular(12),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(_serviceError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('應收金額',
-                  style: TextStyle(color: Colors.white, fontSize: 18)),
-              Text(formatMoney(_amount),
-                  key: const Key('amount-text'),
-                  style: const TextStyle(
-                      color: AppColors.wax,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700)),
-            ],
-          ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<int?>(
+                key: ValueKey(_employeeId),
+                initialValue: _employeeId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '負責員工'),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('不指定')),
+                  for (final e in widget.employees)
+                    DropdownMenuItem<int?>(value: e.id, child: Text(e.name)),
+                ],
+                onChanged: (v) => setState(() => _employeeId = v),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                key: const Key('discount-field'),
+                controller: _discount,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))
+                ],
+                decoration: const InputDecoration(
+                    labelText: '手動折扣（選填）', prefixText: 'NT\$ '),
+              ),
+            ),
+          ],
         ),
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(_error!,
-              key: const Key('order-error'),
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        ],
-        const SizedBox(height: 16),
-        FilledButton(
-          key: const Key('order-submit'),
-          onPressed: _submitting ? null : _submit,
-          child: _submitting
-              ? const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 3))
-              : const Text('建立訂單並收款'),
+      ],
+    );
+  }
+
+  /// 應收金額與結帳按鈕並排；現場只收現金，直接標在金額上。
+  Widget _buildCheckout(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(_error!,
+                key: const Key('order-error'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 64,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.ink,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Text('應收（現金）',
+                        style: TextStyle(color: Colors.white, fontSize: 16)),
+                    const Spacer(),
+                    Text(formatMoney(_amount),
+                        key: const Key('amount-text'),
+                        style: const TextStyle(
+                            color: AppColors.wax,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              height: 64,
+              child: FilledButton(
+                key: const Key('order-submit'),
+                onPressed: _submitting ? null : _submit,
+                child: _submitting
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 3))
+                    : const Text('建立訂單並收款'),
+              ),
+            ),
+          ],
         ),
       ],
     );

@@ -90,9 +90,19 @@
 
     <!-- 指派服務項目 -->
     <el-dialog v-model="assignDialogVisible" title="指派可服務項目">
-      <el-checkbox-group v-model="selectedServiceIds" class="check-list">
-        <el-checkbox v-for="s in allServices" :key="s.id" :value="s.id">{{ s.name }}</el-checkbox>
-      </el-checkbox-group>
+      <div class="check-list">
+        <button
+            v-for="s in allServices"
+            :key="s.id"
+            type="button"
+            class="select-item"
+            :class="{ 'select-item--on': selectedServiceIds.includes(s.id) }"
+            :aria-pressed="selectedServiceIds.includes(s.id)"
+            @click="toggleAssignService(s.id)"
+        >
+          {{ s.name }}
+        </button>
+      </div>
       <template #footer>
         <el-button @click="assignDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="assigning" @click="handleAssign">儲存</el-button>
@@ -295,6 +305,12 @@ function openAssignDialog(row) {
   currentEmployeeId.value = row.id
   selectedServiceIds.value = [...(row.serviceItemIds || [])]
   assignDialogVisible.value = true
+}
+
+function toggleAssignService(id) {
+  const i = selectedServiceIds.value.indexOf(id)
+  if (i >= 0) selectedServiceIds.value.splice(i, 1)
+  else selectedServiceIds.value.push(id)
 }
 
 async function handleAssign() {
@@ -520,9 +536,25 @@ onMounted(fetchData)
   margin: 0;
 }
 .check-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 8px;
+}
+.select-item {
+  padding: 10px 12px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--paper-dim);
+  border-radius: var(--radius-md);
+}
+/* 選取狀態只用邊框與背景表示（不顯示打勾） */
+.select-item--on {
+  border-color: var(--rinse);
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 0 0 0 1px var(--rinse);
 }
 .schedule-form {
   display: flex;

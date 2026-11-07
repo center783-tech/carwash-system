@@ -21,7 +21,8 @@ class ServicePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       const gap = 10.0;
-      final cols = box.maxWidth >= 360 ? 2 : 1;
+      // 平板右欄約 480 寬，排 3 欄讓服務清單不用往下滑。
+      final cols = box.maxWidth >= 440 ? 3 : (box.maxWidth >= 300 ? 2 : 1);
       final width = (box.maxWidth - gap * (cols - 1)) / cols;
       return Wrap(
         spacing: gap,
@@ -75,29 +76,24 @@ class _Box extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
+            constraints: const BoxConstraints(minHeight: 60),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  Icon(on ? Icons.check_box : Icons.check_box_outline_blank,
-                      color: on ? AppColors.rinse : AppColors.grey),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(service.name,
-                            style: const TextStyle(
-                                fontSize: 17, fontWeight: FontWeight.w600)),
-                        Text(formatMoney(service.price),
-                            style: const TextStyle(
-                                fontSize: 16, color: AppColors.grey)),
-                      ],
-                    ),
-                  ),
-                ],
+              // 選取狀態只用邊框與背景表示，不顯示打勾。
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(service.name,
+                        style: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w600)),
+                    Text(formatMoney(service.price),
+                        style: const TextStyle(
+                            fontSize: 16, color: AppColors.grey)),
+                  ],
+                ),
               ),
             ),
           ),

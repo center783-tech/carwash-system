@@ -370,6 +370,14 @@ class _QueuePaneState extends State<_QueuePane>
                 label: const Text('隱藏已完成', style: TextStyle(fontSize: 16)),
                 selected: c.hideFinished,
                 onSelected: c.setHideFinished,
+                // 選取狀態只用邊框與背景表示，不顯示打勾。
+                showCheckmark: false,
+                selectedColor: AppColors.rinse.withValues(alpha: 0.12),
+                side: BorderSide(
+                    color: c.hideFinished
+                        ? AppColors.rinse
+                        : AppColors.grey.withValues(alpha: 0.5),
+                    width: c.hideFinished ? 2 : 1),
               ),
             ],
           ),
@@ -518,25 +526,11 @@ class _FormPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ConsoleProvider>();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Text(
-            '新增現場訂單',
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        Expanded(
-          child: OrderForm(
-            services: c.services,
-            employees: c.employees,
-            onSubmit: c.createAndPay,
-          ),
-        ),
-      ],
+    // 標題放在表單第一列（與車牌類型同列），節省高度
+    return OrderForm(
+      services: c.services,
+      employees: c.employees,
+      onSubmit: c.createAndPay,
     );
   }
 }

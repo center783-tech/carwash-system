@@ -22,7 +22,6 @@
             @click="toggleService(s.id)"
         >
           <div class="service-card__head">
-            <el-checkbox :model-value="form.serviceIds.includes(s.id)" tabindex="-1" class="service-card__check" @click.prevent />
             <strong>{{ s.name }}</strong>
             <el-tag v-if="s.bundle" type="warning" size="small">組合優惠</el-tag>
           </div>
@@ -36,7 +35,7 @@
       <div class="service-summary">
         <template v-if="selectedServices.length">
           <p v-if="fromQuickBook" class="service-summary__hint">
-            已先幫你勾選「{{ selectedServices[0].name }}」，可以再勾選其他服務一起預約。
+            已先幫你選好「{{ selectedServices[0].name }}」，可以再點選其他服務一起預約。
           </p>
           <p>已選 {{ selectedServices.length }} 項：{{ selectedServices.map((s) => s.name).join('、') }}</p>
           <p>
@@ -706,9 +705,11 @@ onMounted(async () => {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }
+/* 選取狀態只用邊框與背景表示（不顯示打勾）；inset 陰影讓邊框變粗但不推動版面 */
 .service-card--active {
   border-color: var(--rinse);
   background: var(--el-color-primary-light-9);
+  box-shadow: inset 0 0 0 1px var(--rinse);
 }
 .service-card__head {
   display: flex;
@@ -716,9 +717,6 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 4px 6px;
   font-size: 14px;
-}
-.service-card__check {
-  pointer-events: none;
 }
 .service-summary {
   margin-top: 16px;

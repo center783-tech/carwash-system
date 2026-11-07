@@ -52,7 +52,7 @@
       </template>
     </el-dialog>
 
-    <!-- 發放給會員：先列出 10 筆，勾選後一次發放 -->
+    <!-- 發放給會員：先列出 10 筆，點選後一次發放 -->
     <el-dialog v-model="issueDialogVisible" title="發放給會員" width="640px">
       <el-input
           v-model="keyword"
@@ -65,14 +65,21 @@
       </el-input>
 
       <div v-loading="membersLoading" class="member-list">
-        <label v-for="m in members" :key="m.id" class="member-row" :class="{ 'member-row--on': selected.has(m.id) }">
-          <el-checkbox :model-value="selected.has(m.id)" @change="toggleMember(m)" />
+        <button
+            v-for="m in members"
+            :key="m.id"
+            type="button"
+            class="member-row"
+            :class="{ 'member-row--on': selected.has(m.id) }"
+            :aria-pressed="selected.has(m.id)"
+            @click="toggleMember(m)"
+        >
           <div class="member-row__info">
             <strong>{{ m.realName || m.username }}</strong>
             <span>{{ m.phone || '—' }}</span>
             <span>{{ m.email || '—' }}</span>
           </div>
-        </label>
+        </button>
         <p v-if="!membersLoading && members.length === 0" class="hint">找不到符合的會員</p>
       </div>
 
@@ -219,16 +226,21 @@ onMounted(fetchCoupons)
   display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
   padding: 10px 12px;
   margin-bottom: 8px;
   cursor: pointer;
+  font: inherit;
+  text-align: left;
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
   background: #fff;
 }
+/* 選取狀態只用邊框與背景表示（不顯示打勾） */
 .member-row--on {
   border-color: var(--rinse);
   background: var(--el-color-primary-light-9);
+  box-shadow: inset 0 0 0 1px var(--rinse);
 }
 .member-row__info {
   display: flex;
