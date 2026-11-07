@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/employee.dart';
 import '../models/order.dart';
+import '../models/plate.dart';
 import '../models/service_item.dart';
 import 'service_picker.dart';
 
@@ -40,6 +41,7 @@ class _EditDialog extends StatefulWidget {
 class _EditDialogState extends State<_EditDialog> {
   late final TextEditingController _plate =
       TextEditingController(text: widget.order.plateNumber);
+  late PlateType _plateType = PlateType.of(widget.order.plateNumber);
   late Set<int> _serviceIds = _initialServices();
   late int? _employeeId = widget.employees.any((e) => e.id == widget.order.employeeId)
       ? widget.order.employeeId
@@ -66,8 +68,12 @@ class _EditDialogState extends State<_EditDialog> {
 
   void _save() {
     final plate = _plate.text.trim().toUpperCase();
-    if (plate.isEmpty) {
-      setState(() => _error = '請輸入車牌');
+    // 車牌沒改就不檢查格式，避免舊資料格式不符時連服務都改不了。
+    final plateError = plate == widget.order.plateNumber
+        ? null
+        : validatePlate(plate, _plateType);
+    if (plateError != null) {
+      setState(() => _error = plateError);
       return;
     }
     if (_serviceIds.isEmpty) {
@@ -91,11 +97,29 @@ class _EditDialogState extends State<_EditDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<PlateType>(
+                  segments: [
+                    for (final t in PlateType.values)
+                      ButtonSegment(value: t, label: Text(t.label)),
+                  ],
+                  selected: {_plateType},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (v) => setState(() {
+                    _plateType = v.first;
+                    _plate.clear();
+                  }),
+                ),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 key: const Key('edit-plate'),
                 controller: _plate,
                 textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(labelText: '車牌'),
+                inputFormatters: [PlateInputFormatter(_plateType)],
+                decoration: InputDecoration(
+                    labelText: '車牌', hintText: _plateType.hint),
               ),
               const SizedBox(height: 12),
               Align(

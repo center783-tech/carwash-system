@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models/employee.dart';
 import '../models/order.dart';
+import '../models/plate.dart';
 import '../models/pricing.dart';
 import '../models/service_item.dart';
 import '../theme.dart';
@@ -31,6 +32,7 @@ class _OrderFormState extends State<OrderForm> {
   final _plate = TextEditingController();
   final _phone = TextEditingController();
   final _discount = TextEditingController();
+  PlateType _plateType = PlateType.newStyle;
   Set<int> _serviceIds = {};
   int? _employeeId;
   bool _submitting = false;
@@ -65,7 +67,7 @@ class _OrderFormState extends State<OrderForm> {
     if (_submitting) return;
     final plate = _plate.text.trim().toUpperCase();
     setState(() {
-      _plateError = plate.isEmpty ? '請輸入車牌' : null;
+      _plateError = validatePlate(plate, _plateType);
       _serviceError = _selected.isEmpty ? '請至少選擇一項服務' : null;
       _error = null;
     });
@@ -104,23 +106,84 @@ class _OrderFormState extends State<OrderForm> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    // 車牌與電話固定在上方，選服務往下捲時也看得到。
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: _buildPinnedFields(),
+        ),
+        const Divider(height: 1),
+        Expanded(child: _buildScrollFields(context, text)),
+      ],
+    );
+  }
+
+  Widget _buildPinnedFields() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<PlateType>(
+          key: const Key('plate-type'),
+          segments: [
+            for (final t in PlateType.values)
+              ButtonSegment(value: t, label: Text(t.label)),
+          ],
+          selected: {_plateType},
+          showSelectedIcon: false,
+          // 切換新式／舊式時清空已輸入的車牌，避免格式混在一起
+          onSelectionChanged: (v) => setState(() {
+            _plateType = v.first;
+            _plate.clear();
+            _plateError = null;
+          }),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: TextField(
+                key: const Key('plate-field'),
+                controller: _plate,
+                textCapitalization: TextCapitalization.characters,
+                inputFormatters: [PlateInputFormatter(_plateType)],
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                decoration: InputDecoration(
+                  labelText: '車牌（必填）',
+                  hintText: _plateType.hint,
+                  helperText: '${_plateType.example}，連字號會自動補上',
+                  helperMaxLines: 2,
+                  errorText: _plateError,
+                  errorMaxLines: 2,
+                ),
+                onChanged: (_) {
+                  if (_plateError != null) setState(() => _plateError = null);
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: TextField(
+                key: const Key('phone-field'),
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: '電話（選填）'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildScrollFields(BuildContext context, TextTheme text) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        TextField(
-          key: const Key('plate-field'),
-          controller: _plate,
-          textCapitalization: TextCapitalization.characters,
-          decoration:
-              InputDecoration(labelText: '車牌（必填）', errorText: _plateError),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _phone,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: '電話（選填）'),
-        ),
-        const SizedBox(height: 16),
         Text('服務項目（可複選）', style: text.titleMedium),
         const SizedBox(height: 8),
         ServicePicker(
