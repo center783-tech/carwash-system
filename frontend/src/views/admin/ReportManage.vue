@@ -324,6 +324,95 @@ const THIN = { style: 'thin', color: { argb: 'FFD9DEE0' } }
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN }
 const MONEY_FMT = '"NT$" #,##0'
 
+// 營收明細：一筆付款／一張現場單一列；已退款的列灰字顯示，不算進最下方的合計
+const DETAIL_COLUMNS = [
+  { header: '訂單編號', width: 11 },
+  { header: '來源', width: 10 },
+  { header: '服務日期', width: 12 },
+  { header: '時間', width: 8 },
+  { header: '客戶', width: 12 },
+  { header: '電話', width: 13 },
+  { header: '車牌', width: 11 },
+  { header: '服務項目', width: 24 },
+  { header: '服務人員', width: 10 },
+  { header: '原價', width: 11, fmt: MONEY_FMT },
+  { header: '折扣', width: 10, fmt: MONEY_FMT },
+  { header: '實收', width: 11, fmt: MONEY_FMT },
+  { header: '付款方式', width: 10 },
+  { header: '狀態', width: 8 },
+  { header: '付款時間', width: 17 },
+  { header: '優惠券', width: 12 },
+  { header: '金流交易序號', width: 20 },
+  { header: '備註', width: 30 }
+]
+const MONEY_COLS = [10, 11, 12] // 原價、折扣、實收（1 起算）
+const STATUS_NAMES = { PAID: '已付款', REFUNDED: '已退款' }
+
+function addDetailSheet(wb, details) {
+  const ws = wb.addWorksheet('營收明細', { views: [{ state: 'frozen', ySplit: 1 }] })
+  ws.columns = DETAIL_COLUMNS.map((c) => ({ width: c.width }))
+
+  const header = ws.addRow(DETAIL_COLUMNS.map((c) => c.header))
+  header.eachCell((cell) => {
+    cell.fill = LABEL_FILL
+    cell.font = { bold: true }
+    cell.border = BORDER
+    cell.alignment = { vertical: 'middle', horizontal: 'center' }
+  })
+
+  for (const d of details) {
+    const refunded = d.paymentStatus === 'REFUNDED'
+    const row = ws.addRow([
+      d.orderNo || '—',
+      sourceName(d.source),
+      d.serviceDate,
+      d.serviceTime?.slice(0, 5) ?? '',
+      d.customerName || '',
+      d.phone || '',
+      d.plateNumber || '',
+      d.services || '',
+      d.employeeName || '',
+      Number(d.originalAmount ?? d.amount),
+      Number(d.discountAmount ?? 0),
+      Number(d.amount),
+      methodName(d.method),
+      STATUS_NAMES[d.paymentStatus] || d.paymentStatus,
+      d.paidAt ? d.paidAt.slice(0, 16).replace('T', ' ') : '',
+      d.couponCode || '',
+      d.tradeNo || '',
+      d.remark || ''
+    ])
+    row.eachCell({ includeEmpty: true }, (cell, col) => {
+      cell.border = BORDER
+      cell.alignment = { vertical: 'middle', horizontal: MONEY_COLS.includes(col) ? 'right' : 'left', wrapText: col === 18 }
+      if (MONEY_COLS.includes(col)) cell.numFmt = MONEY_FMT
+      if (refunded) cell.font = { color: { argb: 'FF9AA3A8' } }
+    })
+  }
+
+  // 合計只算已付款；用公式，篩選或刪列後在 Excel 裡也會跟著變
+  if (details.length) {
+    const first = 2
+    const last = details.length + 1
+    const total = ws.addRow([])
+    total.getCell(1).value = '合計（不含已退款）'
+    for (const col of MONEY_COLS) {
+      const letter = ws.getColumn(col).letter
+      total.getCell(col).value = { formula: `SUMIFS(${letter}${first}:${letter}${last},N${first}:N${last},"已付款")` }
+      total.getCell(col).numFmt = MONEY_FMT
+    }
+    total.eachCell({ includeEmpty: true }, (cell, col) => {
+      if (col > DETAIL_COLUMNS.length) return
+      cell.fill = LABEL_FILL
+      cell.font = { bold: true }
+      cell.border = BORDER
+    })
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: DETAIL_COLUMNS.length } }
+  } else {
+    ws.addRow(['這段期間沒有營收明細'])
+  }
+}
+
 // 匯出時才載入 exceljs（約 1MB），不拖慢一般頁面
 async function exportExcel() {
   const r = report.value
@@ -391,6 +480,8 @@ async function exportExcel() {
     { header: true, fmts: tableFmts })
   block('服務項目', [['項目', '營收', '筆數'], ...r.byService.map((x) => [x.name, Number(x.revenue), x.count])],
     { header: true, fmts: tableFmts })
+
+  addDetailSheet(wb, r.details ?? [])
 
   const buffer = await wb.xlsx.writeBuffer()
   const url = URL.createObjectURL(

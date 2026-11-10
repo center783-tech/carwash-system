@@ -5,13 +5,16 @@ import com.carwash.constant.PaymentStatus;
 import com.carwash.constant.ReportPeriod;
 import com.carwash.constant.ReservationStatus;
 import com.carwash.controller.dto.RevenueReportResponse;
+import com.carwash.controller.dto.RevenueReportResponse.DetailRow;
 import com.carwash.controller.dto.RevenueReportResponse.MethodItem;
 import com.carwash.controller.dto.RevenueReportResponse.ReservationStats;
 import com.carwash.controller.dto.RevenueReportResponse.ServiceItemRow;
 import com.carwash.controller.dto.RevenueReportResponse.SourceItem;
 import com.carwash.controller.dto.RevenueReportResponse.Summary;
 import com.carwash.controller.dto.RevenueReportResponse.TrendPoint;
+import com.carwash.entity.Member;
 import com.carwash.entity.Payment;
+import com.carwash.entity.Reservation;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.entity.WalkInOrder;
 import com.carwash.repository.ReservationRepository;
@@ -29,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -61,7 +65,8 @@ public class ReportServiceImpl implements ReportService {
         List<Payment> refunded = settled.stream().filter(p -> p.getPaymentStatus() == PaymentStatus.REFUNDED).toList();
 
         // 營收 = 預約的已付款付款單 + 現場訂單（現場操作台，一律現金）
-        List<Entry> entries = entries(paid, walkInOrderRepository.findPaidBetween(start, endExclusive));
+        List<WalkInOrder> walkIns = walkInOrderRepository.findPaidBetween(start, endExclusive);
+        List<Entry> entries = entries(paid, walkIns);
         BigDecimal revenue = sumEntries(entries);
         BigDecimal previousRevenue = sumEntries(entries(
                 paymentRepository.findSettledBetween(List.of(PaymentStatus.PAID), prevStart, start),
@@ -83,7 +88,7 @@ public class ReportServiceImpl implements ReportService {
 
         return new RevenueReportResponse(period, start, endInclusive, summary, reservations,
                 trend(period, start, endInclusive, entries), byMethod(entries), byService(entries),
-                bySource(entries));
+                bySource(entries), details(settled, walkIns, orderNos(start, endInclusive)));
     }
 
     /** 營收明細的共同格式，讓預約付款與現場訂單可以一起彙總 */
@@ -125,6 +130,92 @@ public class ReportServiceImpl implements ReportService {
                     o.getPaymentMethod(), shareByService(o.getServices(), o.getPaidAmount())));
         }
         return list;
+    }
+
+    // ---------------------------------------------------------------- 明細
+
+    private static final String[] WEEK_LETTERS = {"A", "B", "C", "D", "E", "F", "G"}; // 週一=A … 週日=G
+
+    /**
+     * 預約編號：星期字母＋當天流水號（001 起，依建立順序），和後台預約管理頁面的算法一致。
+     * 用 fetch join 把區間內預約的會員、車輛等一次載入，後面組明細時不會一筆一筆查。
+     */
+    private Map<Long, String> orderNos(LocalDate start, LocalDate endInclusive) {
+        Map<LocalDate, List<Reservation>> byDate = new HashMap<>();
+        for (Reservation r : reservationRepository.findWithDetailsBetween(start, endInclusive)) {
+            byDate.computeIfAbsent(r.getReservationDate(), d -> new ArrayList<>()).add(r);
+        }
+        Map<Long, String> map = new HashMap<>();
+        byDate.forEach((date, group) -> {
+            String letter = WEEK_LETTERS[date.getDayOfWeek().getValue() - 1];
+            List<Reservation> sorted = group.stream().sorted(Comparator.comparing(Reservation::getId)).toList();
+            for (int i = 0; i < sorted.size(); i++) {
+                map.put(sorted.get(i).getId(), letter + String.format("%03d", i + 1));
+            }
+        });
+        return map;
+    }
+
+    private static List<DetailRow> details(List<Payment> settled, List<WalkInOrder> walkIns, Map<Long, String> orderNos) {
+        List<DetailRow> rows = new ArrayList<>();
+        for (Payment p : settled) {
+            Reservation r = p.getReservation();
+            BigDecimal listPrice = r.allServices().stream().map(com.carwash.entity.ServiceItem::getPrice)
+                    .filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal discount = r.getCoupon() != null && listPrice.compareTo(p.getAmount()) > 0
+                    ? listPrice.subtract(p.getAmount()) : BigDecimal.ZERO;
+            rows.add(new DetailRow(
+                    r.getId() == null ? null : orderNos.get(r.getId()),
+                    Source.RESERVATION.name(),
+                    r.getReservationDate(),
+                    r.getTimeSlotStart(),
+                    memberName(r.getMember()),
+                    r.getMember() != null ? r.getMember().getPhone() : null,
+                    r.getVehicle() != null ? r.getVehicle().getPlateNumber() : null,
+                    r.serviceNames(),
+                    r.getEmployee() != null ? r.getEmployee().getName() : null,
+                    p.getAmount().add(discount),
+                    discount,
+                    p.getAmount(),
+                    p.getPaymentMethod(),
+                    p.getPaymentStatus().name(),
+                    p.getPaidAt(),
+                    r.getCoupon() != null ? r.getCoupon().getCode() : null,
+                    p.getMerchantOrderNo(),
+                    r.getRemark()));
+        }
+        for (WalkInOrder o : walkIns) {
+            rows.add(new DetailRow(
+                    o.getId() == null ? null : "W" + o.getId(),
+                    Source.WALK_IN.name(),
+                    o.getOrderDate(),
+                    o.getOrderTime(),
+                    memberName(o.getMember()),
+                    o.getPhone(),
+                    o.getPlateNumber(),
+                    o.serviceNames(),
+                    o.getEmployee() != null ? o.getEmployee().getName() : null,
+                    o.getOriginalAmount(),
+                    o.getDiscountAmount(),
+                    o.getPaidAmount(),
+                    o.getPaymentMethod(),
+                    PaymentStatus.PAID.name(),
+                    o.getPaidAt(),
+                    null,
+                    null,
+                    null));
+        }
+        rows.sort(Comparator.comparing(DetailRow::serviceDate)
+                .thenComparing(DetailRow::serviceTime)
+                .thenComparing(DetailRow::orderNo, Comparator.nullsLast(Comparator.naturalOrder())));
+        return rows;
+    }
+
+    private static String memberName(Member m) {
+        if (m == null) {
+            return null;
+        }
+        return m.getRealName() != null ? m.getRealName() : m.getUsername();
     }
 
     private static BigDecimal sumEntries(List<Entry> entries) {

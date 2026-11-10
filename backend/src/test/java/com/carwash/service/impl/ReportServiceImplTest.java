@@ -167,6 +167,55 @@ class ReportServiceImplTest {
     }
 
     @Test
+    void detailsListEveryPaymentAndWalkInWithOrderNo() {
+        LocalDate day = LocalDate.of(2026, 10, 10); // 週六 → F
+        com.carwash.entity.Member member = com.carwash.entity.Member.builder()
+                .username("wang").realName("王小明").phone("0912345678").build();
+        com.carwash.entity.Vehicle vehicle = com.carwash.entity.Vehicle.builder().plateNumber("ABC-1234").build();
+        com.carwash.entity.Coupon coupon = com.carwash.entity.Coupon.builder().code("SAVE50").build();
+        Reservation earlier = Reservation.builder().id(3L).reservationDate(day).build();
+        Reservation booked = Reservation.builder().id(5L).member(member).vehicle(vehicle).coupon(coupon)
+                .serviceItem(ServiceItem.builder().name("精緻洗車").price(new BigDecimal("350")).build())
+                .reservationDate(day).timeSlotStart(java.time.LocalTime.of(14, 0)).remark("後車廂不用洗").build();
+        when(reservationRepository.findWithDetailsBetween(any(), any())).thenReturn(List.of(booked, earlier));
+
+        Payment paidOnline = Payment.builder().reservation(booked).amount(new BigDecimal("300"))
+                .paymentMethod(PaymentMethod.NEWEBPAY).paymentStatus(PaymentStatus.PAID)
+                .merchantOrderNo("CW20261010ABCD").paidAt(day.minusDays(2).atTime(20, 0)).build();
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any()))
+                .thenReturn(List.of(paidOnline));
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any())).thenReturn(List.of());
+        com.carwash.entity.WalkInOrder walkIn = com.carwash.entity.WalkInOrder.builder().id(9L)
+                .plateNumber("XYZ-9999").phone("0987654321")
+                .services(List.of(ServiceItem.builder().name("打蠟").price(new BigDecimal("500")).build()))
+                .orderDate(day).orderTime(java.time.LocalTime.of(9, 30))
+                .originalAmount(new BigDecimal("500")).discountAmount(new BigDecimal("100"))
+                .paidAmount(new BigDecimal("400")).paymentMethod(PaymentMethod.CASH)
+                .paidAt(day.atTime(10, 0)).build();
+        when(walkInOrderRepository.findPaidBetween(any(), any())).thenReturn(List.of(walkIn));
+
+        List<RevenueReportResponse.DetailRow> details = service.revenueReport(ReportPeriod.DAY, day).details();
+
+        // 依服務時間排序：現場 09:30 在前，預約 14:00 在後
+        assertThat(details).extracting(RevenueReportResponse.DetailRow::orderNo).containsExactly("W9", "F002");
+        RevenueReportResponse.DetailRow walkInRow = details.get(0);
+        assertThat(walkInRow.source()).isEqualTo("WALK_IN");
+        assertThat(walkInRow.discountAmount()).isEqualByComparingTo("100");
+        assertThat(walkInRow.amount()).isEqualByComparingTo("400");
+        RevenueReportResponse.DetailRow online = details.get(1);
+        assertThat(online.customerName()).isEqualTo("王小明");
+        assertThat(online.plateNumber()).isEqualTo("ABC-1234");
+        assertThat(online.services()).isEqualTo("精緻洗車");
+        // 用了優惠券：原價 350、折扣 50、實收 300
+        assertThat(online.originalAmount()).isEqualByComparingTo("350");
+        assertThat(online.discountAmount()).isEqualByComparingTo("50");
+        assertThat(online.couponCode()).isEqualTo("SAVE50");
+        assertThat(online.tradeNo()).isEqualTo("CW20261010ABCD");
+        assertThat(online.paymentStatus()).isEqualTo("PAID");
+        assertThat(online.remark()).isEqualTo("後車廂不用洗");
+    }
+
+    @Test
     void growthRateIsNullWhenPreviousPeriodHadNoRevenue() {
         when(paymentRepository.findSettledBetween(any(), any(), any())).thenReturn(List.of());
 

@@ -5,6 +5,8 @@ import com.carwash.entity.Reservation;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -86,6 +88,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     long countByReservationDateBetween(LocalDate startDate, LocalDate endDate);
 
     long countByReservationDateBetweenAndStatus(LocalDate startDate, LocalDate endDate, ReservationStatus status);
+
+    /** 報表明細用：日期範圍（含頭尾）內的全部預約，一併載入會員、車輛、員工、優惠券避免 N+1 */
+    @Query("select r from Reservation r join fetch r.member join fetch r.vehicle "
+            + "left join fetch r.employee left join fetch r.coupon "
+            + "where r.reservationDate >= :from and r.reservationDate <= :to")
+    List<Reservation> findWithDetailsBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
     List<Reservation> findByEmployeeIdAndReservationDate(Long employeeId, LocalDate reservationDate);
 
