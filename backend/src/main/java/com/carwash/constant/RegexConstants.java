@@ -17,6 +17,9 @@ public final class RegexConstants {
     /** 密碼規則：至少 8 碼，需同時包含英文字母與數字 */
     public static final String PASSWORD_REGEX = "^(?=.*[A-Za-z])(?=.*\\d)[A-Za-z\\d@$!%*#?&]{8,}$";
 
+    /** 後台帳號密碼規則：至少 8 碼，需同時包含大寫字母、小寫字母與數字；符號只能用 @$!%*#?& */
+    public static final String ADMIN_PASSWORD_REGEX = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)[A-Za-z\\d@$!%*#?&]{8,}$";
+
     /** 優惠券代碼：大寫英數字，4~20 碼 */
     public static final String COUPON_CODE_REGEX = "^[A-Z0-9]{4,20}$";
 }

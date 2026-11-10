@@ -16,7 +16,7 @@ public class CreateAccountRequest {
     private String username;
 
     @NotBlank(message = "密碼不可為空")
-    @Pattern(regexp = RegexConstants.PASSWORD_REGEX, message = "密碼至少 8 碼，需同時包含英文字母與數字")
+    @Pattern(regexp = RegexConstants.ADMIN_PASSWORD_REGEX, message = "密碼至少 8 碼，需同時包含大寫字母、小寫字母與數字，符號只能用 @$!%*#?&")
     private String password;
 
     @NotNull(message = "請選擇角色")
