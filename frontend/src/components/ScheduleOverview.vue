@@ -138,9 +138,9 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { listScheduleOverview, listEmployees } from '@/api/employee'
 import { listClosedDates, listSessionOverrides } from '@/api/zone'
-import { useAuthStore } from '@/store/auth'
+import { useAdminAuthStore } from '@/store/auth'
 
-const authStore = useAuthStore()
+const authStore = useAdminAuthStore()
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 const SHIFT_KEYS = ['AM', 'PM', 'EVE']

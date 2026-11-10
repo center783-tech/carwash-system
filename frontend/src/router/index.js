@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/store/auth'
+import { useAuthStore, useAdminAuthStore } from '@/store/auth'
 
 const routes = [
   // ------- 會員端 -------
@@ -177,9 +177,10 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  const authStore = useAuthStore()
-
   const isBackRoute = to.meta.requiresAdmin || to.meta.requiresBackoffice
+  // 後台頁面看後台的登入，會員頁面看會員的登入，兩邊互不影響
+  const authStore = isBackRoute ? useAdminAuthStore() : useAuthStore()
+
   if (to.meta.requiresAuth && !authStore.isLoggedIn) {
     return { name: isBackRoute ? 'AdminLogin' : 'Login', query: { redirect: to.fullPath } }
   }

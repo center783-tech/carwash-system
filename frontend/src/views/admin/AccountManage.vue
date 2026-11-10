@@ -63,11 +63,11 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAccounts, createAccount, updateAccountStatus } from '@/api/account'
-import { useAuthStore } from '@/store/auth'
+import { useAdminAuthStore } from '@/store/auth'
 
 const ROLE_LABEL = { ADMIN: '管理員', STAFF: '後台人員', EMPLOYEE: '員工' }
 
-const authStore = useAuthStore()
+const authStore = useAdminAuthStore()
 const accounts = ref([])
 const loading = ref(false)
 const saving = ref(false)

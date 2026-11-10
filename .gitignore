@@ -7,3 +7,6 @@ backend/note/open.txt
 # 資料庫備份設定與備份檔（含密碼／個資）
 backup.env
 backups/
+
+# AI 助手的工作說明與進度紀錄，只留在本機
+AGENTS.md

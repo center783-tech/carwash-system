@@ -27,11 +27,11 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { adminLogin } from '@/api/admin'
-import { useAuthStore } from '@/store/auth'
+import { useAdminAuthStore } from '@/store/auth'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 
 const router = useRouter()
-const authStore = useAuthStore()
+const authStore = useAdminAuthStore()
 // 只記帳號，不記密碼；瀏覽器禁用儲存時忽略錯誤
 const REMEMBER_KEY = 'admin_remembered_username'
 function readRemembered() {

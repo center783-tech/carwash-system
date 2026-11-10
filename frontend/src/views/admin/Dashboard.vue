@@ -112,7 +112,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import AdminNav from '@/components/AdminNav.vue'
-import { useAuthStore } from '@/store/auth'
+import { useAdminAuthStore } from '@/store/auth'
 import { listReservationsByDateRange } from '@/api/reservation'
 import { listServices } from '@/api/service'
 import { listEmployees } from '@/api/employee'
@@ -120,7 +120,7 @@ import { getRevenueReport } from '@/api/report'
 import { getWeatherSetting, updateWeatherSetting } from '@/api/settings'
 import { ElMessage } from 'element-plus'
 
-const authStore = useAuthStore()
+const authStore = useAdminAuthStore()
 // 營收報表後端只開放 ADMIN，STAFF 看不到營收卡片
 const isAdminRole = computed(() => authStore.role === 'ADMIN')
 
@@ -224,13 +224,13 @@ async function fetchAll() {
   await Promise.allSettled(tasks)
 
   const n = new Date()
-  updatedAt.value = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`
+  updatedAt.value = [n.getHours(), n.getMinutes(), n.getSeconds()].map((v) => String(v).padStart(2, '0')).join(':')
   loading.value = false
 }
 
-// 櫃檯會一直開著這頁，每分鐘自動更新一次
+// 櫃檯會一直開著這頁，每 20 秒自動更新一次；上一次還沒跑完就跳過
 let timer = null
-// 首頁天氣縣市：只在進頁面時讀一次，不跟著 60 秒自動重新整理，避免選到一半被蓋掉
+// 首頁天氣縣市：只在進頁面時讀一次，不跟著 20 秒自動重新整理，避免選到一半被蓋掉
 const weatherCities = ref([])
 const weatherCity = ref(null)
 const savedWeatherCity = ref(null)
@@ -265,7 +265,7 @@ async function saveWeatherCity() {
 onMounted(() => {
   fetchWeatherSetting()
   fetchAll()
-  timer = setInterval(fetchAll, 60000)
+  timer = setInterval(() => { if (!loading.value) fetchAll() }, 20000)
 })
 onBeforeUnmount(() => clearInterval(timer))
 </script>

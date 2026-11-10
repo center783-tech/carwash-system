@@ -42,11 +42,11 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/store/auth'
+import { useAdminAuthStore } from '@/store/auth'
 import { useAlignNavWithPage } from '@/composables/useAlignNavWithPage'
 
 const router = useRouter()
-const authStore = useAuthStore()
+const authStore = useAdminAuthStore()
 const menuOpen = ref(false)
 const navEl = ref(null)
 useAlignNavWithPage(navEl)

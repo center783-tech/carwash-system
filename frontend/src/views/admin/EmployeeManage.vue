@@ -205,9 +205,9 @@ import {
 } from '@/api/employee'
 import { listServices } from '@/api/service'
 import { listClosedDates } from '@/api/zone'
-import { useAuthStore } from '@/store/auth'
+import { useAdminAuthStore } from '@/store/auth'
 
-const authStore = useAuthStore()
+const authStore = useAdminAuthStore()
 
 const activeTab = ref('employees')
 const overviewRef = ref(null)
