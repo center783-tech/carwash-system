@@ -108,7 +108,10 @@ void main() {
     }), '已取消，訂單未建立');
     expect(api.created, isEmpty);
 
-    expect(await c.createAndPay(_order, confirm: (m) async => true), isNull);
+    expect(await c.createAndPay(_order, confirm: (m) async {
+      asked.add(m);
+      return true;
+    }), isNull);
     expect(asked, hasLength(2));
     expect(asked.first, contains('已滿'));
     expect(api.created, hasLength(1));
