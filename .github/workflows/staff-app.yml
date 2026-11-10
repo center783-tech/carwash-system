@@ -48,6 +48,24 @@ jobs:
       - name: Test
         run: flutter test
 
+      # 用固定的簽名金鑰，新版 APK 才能直接覆蓋安裝；沒設 Secrets 就直接失敗，不要默默改用 debug 金鑰
+      - name: Set up signing key
+        env:
+          STAFF_KEYSTORE_BASE64: ${{ secrets.STAFF_KEYSTORE_BASE64 }}
+          STAFF_KEYSTORE_PASSWORD: ${{ secrets.STAFF_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$STAFF_KEYSTORE_BASE64" ] || [ -z "$STAFF_KEYSTORE_PASSWORD" ]; then
+            echo "::error::缺少 GitHub Secrets：STAFF_KEYSTORE_BASE64、STAFF_KEYSTORE_PASSWORD"
+            exit 1
+          fi
+          echo "$STAFF_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$STAFF_KEYSTORE_PASSWORD
+          keyPassword=$STAFF_KEYSTORE_PASSWORD
+          keyAlias=upload
+          storeFile=upload-keystore.jks
+          EOF
+
       # 店裡平板是 ARM 架構，只 build arm64，APK 比較小
       - name: Build release APK
         run: flutter build apk --release --target-platform android-arm64
