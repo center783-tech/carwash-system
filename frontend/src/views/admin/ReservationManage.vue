@@ -37,16 +37,16 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-table :data="filteredReservations" v-loading="loading" class="desktop-only">
-      <el-table-column label="編號" width="90" sortable :sort-method="(a, b) => cmp(orderNo(a), orderNo(b))">
+    <el-table :data="desktopPaged" v-loading="loading" class="desktop-only" @sort-change="onSortChange">
+      <el-table-column label="編號" width="90" sortable="custom" column-key="no">
         <template #default="{ row }"><span class="order-no">{{ orderNo(row) }}</span></template>
       </el-table-column>
-      <el-table-column prop="reservationDate" label="日期" width="120" sortable />
-      <el-table-column prop="memberName" label="會員" sortable />
-      <el-table-column prop="plateNumber" label="車牌" sortable />
-      <el-table-column prop="zoneName" label="車位區" sortable />
-      <el-table-column prop="serviceName" label="服務項目" sortable />
-      <el-table-column label="指派員工" sortable :sort-method="(a, b) => cmp(a.employeeName || '', b.employeeName || '')">
+      <el-table-column prop="reservationDate" label="日期" width="120" sortable="custom" column-key="date" />
+      <el-table-column prop="memberName" label="會員" sortable="custom" column-key="member" />
+      <el-table-column prop="plateNumber" label="車牌" sortable="custom" column-key="plate" />
+      <el-table-column prop="zoneName" label="車位區" sortable="custom" column-key="zone" />
+      <el-table-column prop="serviceName" label="服務項目" sortable="custom" column-key="service" />
+      <el-table-column label="指派員工" sortable="custom" column-key="employee">
         <template #default="{ row }">
           <span v-if="row.employeeName">{{ row.employeeName }}</span>
           <span v-else class="unassigned">未指派</span>
@@ -55,16 +55,16 @@
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column label="時段" min-width="120" sortable sort-by="timeSlotStart">
+      <el-table-column label="時段" min-width="120" sortable="custom" column-key="time">
         <template #default="{ row }">{{ timeRange(row) }}</template>
       </el-table-column>
-      <el-table-column prop="totalAmount" label="金額" sortable :sort-method="(a, b) => a.totalAmount - b.totalAmount" />
-      <el-table-column label="狀態" sortable :sort-method="(a, b) => cmp(rowStatusText(a), rowStatusText(b))">
+      <el-table-column prop="totalAmount" label="金額" sortable="custom" column-key="amount" />
+      <el-table-column label="狀態" sortable="custom" column-key="status">
         <template #default="{ row }">
           <el-tag :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="付款" sortable :sort-method="(a, b) => cmp(paymentText(a), paymentText(b))">
+      <el-table-column label="付款" sortable="custom" column-key="payment">
         <template #default="{ row }">
           <el-tag :type="paymentTagType(row.paymentStatus)">{{ paymentText(row) }}</el-tag>
         </template>
@@ -86,6 +86,16 @@
         </template>
       </el-table-column>
     </el-table>
+    <el-pagination
+        v-if="filteredReservations.length > 0"
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="PAGE_SIZES"
+        :total="filteredReservations.length"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        class="pager desktop-only"
+    />
 
     <!-- 手機版：精簡卡片 -->
     <div class="mobile-only" v-loading="loading">
@@ -96,7 +106,7 @@
         </el-select>
         <el-button size="small" @click="mobileSortAsc = !mobileSortAsc">{{ mobileSortAsc ? '由小到大 ↑' : '由大到小 ↓' }}</el-button>
       </div>
-      <div v-for="row in mobileSorted" :key="row.id" class="rcard">
+      <div v-for="row in mobilePaged" :key="row.id" class="rcard">
         <div class="rcard-head">
           <span class="order-no">{{ orderNo(row) }}</span>
           <span class="rcard-time">{{ row.reservationDate.slice(5) }} {{ timeRange(row) }}</span>
@@ -118,6 +128,17 @@
           <el-button v-if="row.status === 'CONFIRMED'" size="small" type="success" @click="handleComplete(row)">標記完成</el-button>
         </div>
       </div>
+      <el-pagination
+          v-if="filteredReservations.length > 0"
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="filteredReservations.length"
+          :pager-count="5"
+          layout="prev, pager, next"
+          size="small"
+          background
+          class="pager"
+      />
     </div>
 
     <el-empty v-if="!loading && filteredReservations.length === 0" description="沒有符合的預約紀錄" />
@@ -181,7 +202,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, h } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import {
@@ -241,6 +262,32 @@ function timeRange(row) {
 
 const cmp = (a, b) => String(a).localeCompare(String(b), 'zh-Hant')
 
+// 電腦版排序：改由這裡排全部資料再分頁，點表頭才會跨頁排序，不是只排目前這一頁
+const sorters = {
+  no: (a, b) => cmp(orderNo(a), orderNo(b)),
+  date: (a, b) => cmp(a.reservationDate, b.reservationDate),
+  member: (a, b) => cmp(a.memberName || '', b.memberName || ''),
+  plate: (a, b) => cmp(a.plateNumber, b.plateNumber),
+  zone: (a, b) => cmp(a.zoneName || '', b.zoneName || ''),
+  service: (a, b) => cmp(a.serviceName, b.serviceName),
+  employee: (a, b) => cmp(a.employeeName || '', b.employeeName || ''),
+  time: (a, b) => cmp(a.timeSlotStart, b.timeSlotStart),
+  amount: (a, b) => a.totalAmount - b.totalAmount,
+  status: (a, b) => cmp(rowStatusText(a), rowStatusText(b)),
+  payment: (a, b) => cmp(paymentText(a), paymentText(b))
+}
+const desktopSort = ref({ key: null, order: null })
+function onSortChange({ column, order }) {
+  desktopSort.value = { key: order ? column?.columnKey : null, order }
+}
+const desktopSorted = computed(() => {
+  const { key, order } = desktopSort.value
+  const fn = sorters[key]
+  if (!fn) return filteredReservations.value
+  const dir = order === 'descending' ? -1 : 1
+  return [...filteredReservations.value].sort((a, b) => fn(a, b) * dir)
+})
+
 // 手機版沒有表頭可點，改用排序選單
 const mobileSortOptions = [
   { key: 'time', label: '日期時段' },
@@ -267,6 +314,23 @@ const mobileSorted = computed(() => {
 })
 
 const orderNo = (row) => orderNoMap.value[row.id] || ''
+
+// ------- 分頁 -------
+// 換日期、分類、排序或每頁筆數時回到第 1 頁；確認、收款等操作後重新載入則停在原頁
+const PAGE_SIZES = [10, 20, 50, 100]
+const page = ref(1)
+const pageSize = ref(20)
+const pageSlice = (list) => list.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+const desktopPaged = computed(() => pageSlice(desktopSorted.value))
+const mobilePaged = computed(() => pageSlice(mobileSorted.value))
+
+// 操作後筆數變少（例如在「待確認」確認掉最後一筆），目前頁數超過總頁數就退回最後一頁
+watch(() => filteredReservations.value.length, (n) => {
+  const last = Math.max(1, Math.ceil(n / pageSize.value))
+  if (page.value > last) page.value = last
+})
+// 手機版換頁時捲回頂端，不然會停在下一頁的最底下
+watch(page, () => window.scrollTo({ top: 0, behavior: 'smooth' }))
 
 const statusMap = {
   PENDING: { text: '待確認', type: 'info' },
@@ -335,6 +399,9 @@ async function fetchData() {
     loading.value = false
   }
 }
+
+// 分頁：換日期、分類、排序或每頁筆數時回到第 1 頁（放在 dateRange 宣告之後）
+watch([category, dateRange, desktopSort, mobileSortKey, mobileSortAsc, pageSize], () => { page.value = 1 })
 
 // 還沒付款、也沒被取消/完成的預約才能現場收款
 const canCollectCash = (row) =>
@@ -554,6 +621,12 @@ onMounted(fetchData)
 .search-item__line { margin-top: 6px; font-size: 15px; font-weight: 500; }
 .search-item__sub { margin-top: 2px; font-size: 12px; color: var(--ink-text-secondary); }
 .hit { background: #ffe58f; color: inherit; border-radius: 2px; padding: 0 1px; }
+.pager {
+  margin-top: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
 .mobile-only { display: none; }
 .rcard {
   padding: 10px 12px;
