@@ -1,6 +1,6 @@
 # 洗車系統 Carwash System
 
-線上洗車預約系統。會員可瀏覽服務、登記車輛、預約並線上付款、使用優惠券與留下評價;後台人員可管理服務項目、員工排班、預約、優惠券、停車區與公休日,管理員另可查看營收報表。
+線上洗車預約系統。會員可瀏覽服務、登記車輛、預約並線上付款、使用優惠券與留下評價;後台人員可管理服務項目、員工排班、預約、優惠券、停車區與公休日,管理員另可查看營收報表。店內另有 Flutter 平板操作台,處理現場開單、收款與線上預約報到。
 
 ## 功能
 
@@ -20,6 +20,15 @@
 - 停車區管理、公休日管理
 - 營收報表,可匯出 Excel(僅 `ADMIN`)
 
+**平板操作台**(`staff_app/`,Android 平板橫放使用)
+- 現場開單並收現金:車牌與電話置頂、車牌自動補連字號、服務可複選、自動計算金額
+- 現場佇列與線上預約(確認 / 收現金 / 完成),新預約進來有提示音與紅點
+- 歷史訂單、當日收款統計
+- 操作人選擇(可設 PIN 碼);還沒選操作人就結帳時直接跳出員工名單
+- 車牌 / 電話對應會員,顯示來店次數與可用優惠券
+- 斷網時訂單先暫存在平板,恢復連線後自動補送
+- 按返回鍵先詢問是否退出;App 內強制更新
+
 **角色**:`MEMBER`(會員)、`STAFF`(後台人員)、`ADMIN`(管理員,含財務報表權限)。
 
 ## 技術棧
@@ -27,6 +36,7 @@
 | 層級 | 技術 |
 | --- | --- |
 | 前端 | Vue 3、Vite 5、Vue Router、Pinia、Element Plus、Axios、ExcelJS |
+| 平板操作台 | Flutter 3.47(Android)、Provider、Dio |
 | 後端 | Java 21、Spring Boot 4、Spring Security(JWT)、Spring Data JPA、Flyway、springdoc(Swagger) |
 | 資料庫 | MySQL 8.4(schema 由 Flyway 管理) |
 | 快取 | Redis 7(服務清單 / 排班快取、登入失敗鎖定、驗證碼) |
@@ -58,10 +68,15 @@ carwash-system/
 │   ├── nginx/default.conf   容器內 Nginx 設定
 │   └── Dockerfile
 ├── staff_app/               Flutter 現場操作台(平板)
+│   ├── lib/                 畫面、API、狀態管理;lib/update/ 是 App 內更新
+│   ├── android/             Android 設定(簽名、安裝更新權限)
+│   └── test/                Flutter 測試
 ├── scripts/backup-mysql.sh  資料庫每日備份腳本
 ├── docker-compose.yml       MySQL + Redis + MinIO + 後端 + 前端
 ├── .env.example             docker-compose 用的環境變數範本
-└── .github/workflows/deploy.yml   測試與部署到 EC2
+└── .github/workflows/
+    ├── deploy.yml           後端與前端:測試並部署到 EC2
+    └── staff-app.yml        平板 App:測試、build APK、上傳更新檔到 EC2
 ```
 
 ## 快速開始(Docker Compose,建議)
@@ -195,16 +210,68 @@ location /api/staff/events {
 }
 ```
 
-## 平板 App 更新
+## 平板操作台(staff_app)
 
-- 推送 `staff_app/` 的修改到 `main` 後,`staff-app.yml` 會 build 簽好名的 APK,
-  上傳到 EC2 的 `/home/ubuntu/carwash/staff-app/`(網址 `https://<網域>/staff-app/latest.json`)。
+需要:Flutter 3.47、Android SDK。
+
+```bash
+cd staff_app
+flutter pub get
+flutter run                                   # 連正式站 API
+flutter run --dart-define=MOCK_STAFF=true     # 不連後端,用記憶體假資料
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8081/api   # 模擬器連本機後端
+flutter test
+```
+
+可用 `--dart-define` 覆寫的設定(見 `lib/config.dart`):
+
+| 變數 | 預設值 |
+| --- | --- |
+| `API_BASE_URL` | `https://gta-ch.edwardforce.tw/api` |
+| `UPDATE_BASE_URL` | `https://gta-ch.edwardforce.tw/carwash/staff-app` |
+| `MOCK_STAFF` | `false` |
+
+**正式版 APK**:店裡平板是 ARM 架構,只 build arm64:
+
+```bash
+flutter build apk --release --target-platform android-arm64
+# 產出 build/app/outputs/flutter-apk/app-release.apk
+```
+
+### 簽名金鑰
+
+Release APK 用固定的簽名金鑰(`upload-keystore.jks`,別名 `upload`),平板才能直接覆蓋安裝新版、保留資料。
+
+- 本機 build:`staff_app/android/key.properties` 指向金鑰檔(此檔與 `*.jks` 都已列入 `.gitignore`,不會提交):
+
+  ```properties
+  storePassword=<密碼>
+  keyPassword=<密碼>
+  keyAlias=upload
+  storeFile=C:/Users/USER/carwash-staff-signing/upload-keystore.jks
+  ```
+
+  沒有 `key.properties` 時會退回 debug 金鑰,這種 APK 無法覆蓋安裝正式版。
+- GitHub Actions:Secrets 設定 `STAFF_KEYSTORE_BASE64`(金鑰檔 base64)與 `STAFF_KEYSTORE_PASSWORD`;
+  沒設定時 build 會直接失敗,不會改用 debug 金鑰。
+- **金鑰檔與密碼務必另外備份**。遺失後新版無法覆蓋安裝,每台平板都要解除安裝重裝,App 內更新也會失效。
+
+### App 內更新
+
+- 推送 `staff_app/` 的修改到 `main` 後,`staff-app.yml` 會跑 analyze、test,build 簽好名的 APK,
+  上傳到 EC2 的 `/home/ubuntu/carwash/staff-app/`,
+  網址是 `https://gta-ch.edwardforce.tw/carwash/staff-app/latest.json`。
+  其他分支只 build,APK 可在 Actions 頁面的 Artifacts 下載(保留 14 天)。
 - 版本號(versionCode)由 CI 自動設為 `1000 + 執行編號`,不用手動改 `pubspec.yaml`。
-- 平板 App 開啟時、從背景回來時、以及每 3 小時檢查一次;有新版就跳出**強制更新**視窗,
+- 平板 App 開啟時、從背景回來時、以及每 3 小時檢查一次;有新版就跳出**強制更新**視窗(不能關閉),
   按「立即更新」下載後,在系統安裝畫面按「安裝」。第一次會要求允許「安裝不明應用程式」。
+  只有 Android release 版會檢查,`flutter run` 開發時不會跳出。
 - 想改成可以「稍後」更新:把 `staff-app.yml` 產生的 `latest.json` 裡 `force` 改成 `false`。
-- 需要的 GitHub Secrets:`STAFF_KEYSTORE_BASE64`、`STAFF_KEYSTORE_PASSWORD`(簽名金鑰),
-  上傳用的是部署 EC2 那組 `EC2_SSH_KEY` 等設定。
+- 上傳用的是部署 EC2 那組 `EC2_SSH_KEY` 等設定;EC2 上會只保留最新 3 個 APK。
+- 檢查是否上傳成功:瀏覽器打開上面的 `latest.json` 網址,看得到 JSON 即可。
+
+**新平板或換過簽名金鑰時**要手動安裝一次:從 Actions 下載 APK 傳到平板安裝。
+簽名不同時要先解除安裝舊版(解除安裝前確認沒有「待補送」的斷網訂單),之後就會自動更新。
 
 ## 維運
 
@@ -228,6 +295,9 @@ location /api/staff/events {
 ```bash
 cd backend
 ./mvnw clean package   # 會一併執行單元測試,需要可連線的 MySQL 與 Redis
+
+cd staff_app
+flutter test           # 平板操作台
 ```
 
 ## 部署
@@ -238,8 +308,10 @@ cd backend
 2. 將 JAR 與前端靜態檔上傳到 EC2
 3. 重啟後端並做健康檢查,失敗時自動回滾到上一版 JAR
 
+只改到 `staff_app/` 或 `staff-app.yml` 時不會觸發這個部署,只會跑 `staff-app.yml`(見「App 內更新」)。
+
 需要在 GitHub 設定:
-- Secrets:`EC2_SSH_KEY`、`EC2_KNOWN_HOSTS`(選填)
+- Secrets:`EC2_SSH_KEY`、`EC2_KNOWN_HOSTS`(選填)、`STAFF_KEYSTORE_BASE64`、`STAFF_KEYSTORE_PASSWORD`
 - Variables:`EC2_HOST`、`EC2_USER`
 - Environment:`production`
 

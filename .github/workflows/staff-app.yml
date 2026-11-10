@@ -124,7 +124,7 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
 
       # 先傳 APK，最後才換 latest.json，平板不會在 APK 還沒傳完時就收到更新通知。
-      # 檔案放在 $APP_DIR/staff-app，再從前端網站資料夾建連結，網址是 https://<網域>/staff-app/
+      # 檔案放在 $APP_DIR/staff-app，再從前端網站資料夾建連結，網址是 https://<網域>/carwash/staff-app/
       # 正常 30 秒內完成；EC2 太忙或連線卡住時 3 分鐘就失敗，不用乾等到整個 job 逾時
       - name: Upload APK and latest.json
         timeout-minutes: 3
