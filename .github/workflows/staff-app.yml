@@ -1,0 +1,65 @@
+name: Build staff app APK
+
+# 平板操作台：推送時跑 analyze、test，再 build release APK，到 Actions 頁面下載。
+# 和 deploy.yml 分開，不會動到 EC2。
+on:
+  push:
+    paths:
+      - staff_app/**
+      - .github/workflows/staff-app.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staff-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Analyze, test and build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: staff_app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test
+
+      # 店裡平板是 ARM 架構，只 build arm64，APK 比較小
+      - name: Build release APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Rename APK
+        run: |
+          version=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr '+' '-')
+          mv build/app/outputs/flutter-apk/app-release.apk \
+             "build/app/outputs/flutter-apk/carwash-staff-${version}-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carwash-staff-apk
+          path: staff_app/build/app/outputs/flutter-apk/carwash-staff-*.apk
+          retention-days: 14
