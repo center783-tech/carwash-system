@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
+@EntityListeners(com.carwash.realtime.StaffChangeListener.class)
 @Table(name = "payments")
 @Data
 @NoArgsConstructor

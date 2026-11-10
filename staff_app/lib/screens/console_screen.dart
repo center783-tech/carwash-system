@@ -203,8 +203,13 @@ class _SyncStatus extends StatelessWidget {
     final t = c.lastUpdated;
     final time = t == null ? '--:--' : DateFormat('HH:mm:ss').format(t);
     final error = c.hasError;
+    final live = c.liveConnected;
     return Tooltip(
-      message: error ? '連線異常，畫面可能不是最新資料，點一下重試' : '點一下立即重新整理',
+      message: error
+          ? '連線異常，畫面可能不是最新資料，點一下重試'
+          : live
+              ? '即時連線中：有新預約或變動會立刻更新'
+              : '每 ${AppConfig.refreshInterval.inSeconds} 秒自動更新，點一下立即重新整理',
       child: InkWell(
         key: const Key('sync-status'),
         borderRadius: BorderRadius.circular(8),
@@ -221,13 +226,18 @@ class _SyncStatus extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                error ? Icons.cloud_off : Icons.cloud_done,
+                error
+                    ? Icons.cloud_off
+                    : live
+                        ? Icons.bolt
+                        : Icons.cloud_done,
+                key: Key(live ? 'sync-live' : 'sync-poll'),
                 color: Colors.white,
                 size: 20,
               ),
               const SizedBox(width: 6),
               Text(
-                error ? '連線異常・$time' : time,
+                error ? '連線異常・$time' : live ? '即時・$time' : time,
                 style: const TextStyle(color: Colors.white, fontSize: 16),
               ),
             ],
@@ -335,6 +345,7 @@ class _QueuePaneState extends State<_QueuePane>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (c.pendingOrders.isNotEmpty) const _PendingBanner(),
         SummaryBar(summary: c.summary),
         const Divider(height: 1),
         TabBar(
@@ -424,6 +435,82 @@ class _QueuePaneState extends State<_QueuePane>
   }
 }
 
+/// 斷網時暫存在平板、還沒上傳的現場訂單。上傳失敗（非網路問題）的可以重試或放棄。
+class _PendingBanner extends StatelessWidget {
+  const _PendingBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<ConsoleProvider>();
+    final items = c.pendingOrders;
+    final failed = items.where((p) => p.error != null).toList();
+    return Container(
+      key: const Key('pending-banner'),
+      color: const Color(0xFFFFF4E0),
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.cloud_upload_outlined, color: AppColors.wax),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${items.length} 筆離線訂單待上傳：'
+                  '${items.map((p) => p.order.plateNumber).join('、')}',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+              TextButton(
+                key: const Key('pending-retry'),
+                onPressed: c.refresh,
+                child: const Text('立即上傳'),
+              ),
+            ],
+          ),
+          for (final p in failed)
+            Row(
+              children: [
+                const SizedBox(width: 32),
+                Expanded(
+                  child: Text('${p.order.plateNumber} 上傳失敗：${p.error}',
+                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
+                TextButton(
+                  onPressed: () => c.retryPending(p),
+                  child: const Text('重試'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('放棄這筆離線訂單'),
+                        content: Text('${p.order.plateNumber} 這筆訂單不會上傳到系統，'
+                            '現金請另外記錄。確定放棄嗎？'),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('取消')),
+                          FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('放棄')),
+                        ],
+                      ),
+                    );
+                    if (ok == true) await c.discardPending(p);
+                  },
+                  child: const Text('放棄'),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 String _emptyText(ConsoleProvider c, String empty) {
   if (c.plateQuery.trim().isNotEmpty) return '找不到符合的車牌';
   if (c.hideFinished) return '目前沒有進行中的單';
@@ -482,12 +569,13 @@ Widget _orderTile(BuildContext context, ConsoleProvider c, Order o) {
         services: c.services,
         employees: c.employees,
       );
-      if (r == null) return;
+      if (r == null || !context.mounted) return;
       final err = await c.updateOrder(
         o,
         plateNumber: r.plateNumber,
         serviceIds: r.serviceIds,
         employeeId: r.employeeId,
+        confirm: (m) => _confirmForce(context, m),
       );
       _toast(messenger, err ?? '訂單已更新');
     },
@@ -530,9 +618,37 @@ class _FormPane extends StatelessWidget {
     return OrderForm(
       services: c.services,
       employees: c.employees,
-      onSubmit: c.createAndPay,
+      onSubmit: (o) => c.createAndPay(o, confirm: (m) => _confirmForce(context, m)),
+      loadAvailability: c.availability,
+      lookupCustomer: c.lookupCustomer,
+      successText: () => c.lastSubmitQueued
+          ? '網路中斷：訂單已暫存在平板，恢復連線後會自動上傳'
+          : '訂單已建立並完成收款',
     );
   }
+}
+
+/// 車位已滿或員工正在忙：讓現場人員決定要不要照樣建立／指派。
+Future<bool> _confirmForce(BuildContext context, String message) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('請確認'),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const Key('confirm-force'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('仍要繼續'),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
 }
 
 Future<bool> _confirmCash(BuildContext context, OnlineReservation r) async {

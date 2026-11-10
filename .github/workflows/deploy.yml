@@ -227,15 +227,16 @@ jobs:
           mv "$INCOMING_JAR" "$CURRENT_JAR"
           start_backend
 
-          # 只要埠有回應 (任何 HTTP 狀態碼) 就視為啟動成功
-          for attempt in $(seq 1 45); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/ || true)
-            if [ "$code" != "000" ]; then
-              echo "Deployment succeeded (HTTP $code)."
+          # 等 /actuator/health 回報 UP（資料庫、Redis 都連得上）才算部署成功，否則自動回滾
+          for attempt in $(seq 1 60); do
+            body=$(curl -s --max-time 5 http://127.0.0.1:8081/actuator/health || true)
+            if echo "$body" | grep -q '"status":"UP"'; then
+              echo "Deployment succeeded: $body"
               exit 0
             fi
             sleep 2
           done
+          echo "Last health response: ${body:-<no response>}"
 
           echo "Health check failed."
           tail -n 80 "$BACKEND_DIR/backend.log" || true

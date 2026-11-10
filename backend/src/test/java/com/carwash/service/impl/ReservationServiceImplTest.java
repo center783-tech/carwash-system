@@ -37,6 +37,7 @@ class ReservationServiceImplTest {
     @Mock private ClosedDateRepository closedDateRepository;
     @Mock private SessionOverrideRepository sessionOverrideRepository;
     @Mock private NewebPayService newebPayService;
+    @Mock private WalkInOrderRepository walkInOrderRepository;
 
     @InjectMocks
     private ReservationServiceImpl reservationService;
@@ -106,6 +107,22 @@ class ReservationServiceImplTest {
     void createReservation_zoneFull_throwsBusinessException() {
         when(reservationRepository.countOverlapping(eq(1L), eq(date), eq(startTime), any(LocalTime.class)))
                 .thenReturn(2L); // capacity = 2，已滿
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("無空車位");
+
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_walkInOrdersShareZoneCapacity() {
+        // 預約 1 筆 + 還沒完成的現場單 1 筆 = 2，capacity = 2 → 已滿
+        when(reservationRepository.countOverlapping(eq(1L), eq(date), eq(startTime), any(LocalTime.class)))
+                .thenReturn(1L);
+        when(walkInOrderRepository.countActiveInZoneOverlapping(eq(1L), eq(date), eq(startTime), any(LocalTime.class)))
+                .thenReturn(1L);
 
         assertThatThrownBy(() -> reservationService.createReservation(
                 1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))

@@ -6,9 +6,17 @@ import com.carwash.controller.dto.StaffOrderRequests;
 import com.carwash.entity.ServiceItem;
 import com.carwash.entity.WalkInOrder;
 import com.carwash.exception.BusinessException;
+import com.carwash.entity.Employee;
+import com.carwash.entity.Member;
+import com.carwash.entity.ParkingZone;
+import com.carwash.exception.ConfirmRequiredException;
 import com.carwash.repository.EmployeeRepository;
+import com.carwash.repository.MemberRepository;
+import com.carwash.repository.ParkingZoneRepository;
+import com.carwash.repository.ReservationRepository;
 import com.carwash.repository.ServiceItemRepository;
 import com.carwash.repository.WalkInOrderRepository;
+import com.carwash.service.StaffCustomerService;
 import com.carwash.service.StaffOrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +34,10 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +49,14 @@ class StaffOrderServiceTest {
     private ServiceItemRepository serviceItemRepository;
     @Mock
     private EmployeeRepository employeeRepository;
+    @Mock
+    private ParkingZoneRepository parkingZoneRepository;
+    @Mock
+    private ReservationRepository reservationRepository;
+    @Mock
+    private MemberRepository memberRepository;
+    @Mock
+    private StaffCustomerService customerService;
     @InjectMocks
     private StaffOrderService service;
 
@@ -147,5 +167,101 @@ class StaffOrderServiceTest {
         order.setDeleted(false);
         order.setStatus(WalkInOrderStatus.COMPLETED);
         assertThatThrownBy(() -> service.delete(1L, 9L)).hasMessage("已完成的訂單不能修改或刪除");
+    }
+
+    // ---------------- 現場單和線上預約共用車位 ----------------
+
+    private ServiceItem wash30() {
+        return ServiceItem.builder().id(1L).name("洗車").price(new BigDecimal("300")).durationMinutes(30).build();
+    }
+
+    private ParkingZone zone(long id, String name, int capacity) {
+        return ParkingZone.builder().id(id).name(name).capacity(capacity).status(1).build();
+    }
+
+    private StaffOrderRequests.Create createReq(Long zoneId, Long employeeId, Boolean force, String clientId) {
+        return new StaffOrderRequests.Create("abc-1", null, List.of(1L), employeeId, null, 9L,
+                zoneId, null, force, clientId, null);
+    }
+
+    @Test
+    void createPicksFirstZoneWithFreeSeat_countingReservationsAndWalkIns() {
+        operatorExists();
+        when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash30()));
+        ParkingZone a = zone(1L, "A區", 1), b = zone(2L, "B區", 1);
+        when(parkingZoneRepository.findByStatusOrderByIdAsc(1)).thenReturn(List.of(a, b));
+        when(parkingZoneRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(a));
+        when(parkingZoneRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(b));
+        // A 區被線上預約佔滿，B 區有空
+        when(reservationRepository.countActiveOverlapping(anyLong(), any(), any(), any()))
+                .thenAnswer(i -> i.getArgument(0).equals(1L) ? 1L : 0L);
+        when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
+
+        var res = service.create(createReq(null, null, null, null));
+
+        assertThat(res.zoneId()).isEqualTo(2L);
+        assertThat(res.estimatedEndTime()).isEqualTo(StaffOrderService.endOf(res.time(), 30));
+    }
+
+    @Test
+    void createWhenAllZonesFull_needsConfirm_thenForceCreates() {
+        operatorExists();
+        when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash30()));
+        ParkingZone a = zone(1L, "A區", 1);
+        when(parkingZoneRepository.findByStatusOrderByIdAsc(1)).thenReturn(List.of(a));
+        when(parkingZoneRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(a));
+        when(orderRepository.countOccupyingZone(eq(1L), any(), any(), anyLong())).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.create(createReq(null, null, null, null)))
+                .isInstanceOf(ConfirmRequiredException.class).hasMessageContaining("已滿");
+        verify(orderRepository, never()).save(any());
+
+        when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
+        var res = service.create(createReq(null, null, true, null));
+        assertThat(res.zoneId()).isEqualTo(1L);
+    }
+
+    @Test
+    void createWithBusyEmployee_needsConfirm() {
+        operatorExists();
+        when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash30()));
+        when(employeeRepository.findById(5L)).thenReturn(Optional.of(Employee.builder().id(5L).name("小王").build()));
+        when(reservationRepository.countEmployeeActiveOverlapping(eq(5L), any(), any(), any())).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.create(createReq(null, 5L, null, null)))
+                .isInstanceOf(ConfirmRequiredException.class).hasMessageContaining("小王");
+    }
+
+    @Test
+    void createWithSameClientRequestIdReturnsExistingOrder() {
+        order.setClientRequestId("tab-1");
+        order.setEstimatedEndTime(LocalTime.NOON.plusMinutes(30));
+        when(orderRepository.findByClientRequestId("tab-1")).thenReturn(Optional.of(order));
+
+        var res = service.create(createReq(null, null, null, "tab-1"));
+
+        assertThat(res.id()).isEqualTo(1L);
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void createLinksMatchedMember() {
+        operatorExists();
+        when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash30()));
+        Member m = Member.builder().id(7L).username("amy").realName("王小美").build();
+        when(customerService.findMember("ABC-1", null)).thenReturn(Optional.of(m));
+        when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
+
+        var res = service.create(createReq(null, null, null, null));
+
+        assertThat(res.memberId()).isEqualTo(7L);
+        assertThat(res.memberName()).isEqualTo("王小美");
+    }
+
+    @Test
+    void estimatedEndNeverWrapsPastMidnight() {
+        assertThat(StaffOrderService.endOf(LocalTime.of(10, 0), 90)).isEqualTo(LocalTime.of(11, 30));
+        assertThat(StaffOrderService.endOf(LocalTime.of(23, 30), 60)).isEqualTo(LocalTime.of(23, 59, 59));
+        assertThat(StaffOrderService.endOf(LocalTime.of(10, 0), 0)).isEqualTo(LocalTime.of(10, 1));
     }
 }

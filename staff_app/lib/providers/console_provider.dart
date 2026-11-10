@@ -5,28 +5,44 @@ import 'package:flutter/material.dart' show DateUtils;
 
 import '../api/api_exception.dart';
 import '../api/staff_api.dart';
+import '../api/staff_events.dart';
 import '../config.dart';
+import '../models/availability.dart';
+import '../models/customer.dart';
 import '../models/daily_summary.dart';
 import '../models/employee.dart';
 import '../models/order.dart';
 import '../models/plate.dart';
 import '../models/reservation.dart';
 import '../models/service_item.dart';
+import 'pending_orders.dart';
 import 'session_store.dart';
+
+/// 需要現場確認時跳出的對話框；回傳 true 代表「仍要建立／指派」。
+typedef ConfirmPrompt = Future<bool> Function(String message);
 
 class ConsoleProvider extends ChangeNotifier {
   ConsoleProvider(this._api, this._store,
-      {bool autoRefresh = true, this.onNewReservations}) {
+      {bool autoRefresh = true, this.onNewReservations, StaffEvents? events})
+      : _events = events,
+        _pending = PendingOrderQueue(_store) {
     if (autoRefresh) {
-      _timer = Timer.periodic(AppConfig.refreshInterval, (_) => refresh());
+      _timer = Timer.periodic(AppConfig.refreshInterval, (_) => _pollTick());
     }
   }
+
+  /// 即時推播連著時，輪詢放慢到這個間隔當作備援。
+  static const _pollWhenLive = Duration(seconds: 90);
 
   static const operatorKey = 'operator_id';
 
   final StaffApi _api;
   final SessionStore _store;
+  final StaffEvents? _events;
+  final PendingOrderQueue _pending;
   Timer? _timer;
+  Timer? _eventDebounce;
+  bool _flushing = false;
   bool _disposed = false;
   bool _refreshing = false;
 
@@ -48,6 +64,15 @@ class ConsoleProvider extends ChangeNotifier {
   DateTime? lastUpdated;
   bool get hasError => queueError != null || reservationError != null;
 
+  /// 即時推播是否連著（畫面顯示「即時」）；沒連上時靠輪詢更新。
+  bool get liveConnected => _events?.connected ?? false;
+
+  /// 斷網時暫存在平板、還沒上傳的現場訂單。
+  List<PendingOrder> get pendingOrders => _pending.items;
+
+  /// 最近一次建單是否因為斷網而先暫存（表單據此顯示不同的提示）。
+  bool lastSubmitQueued = false;
+
   bool hideFinished = false;
   String plateQuery = '';
 
@@ -60,6 +85,7 @@ class ConsoleProvider extends ChangeNotifier {
   Future<void> init() async {
     final saved = await _store.read(operatorKey);
     operatorId = int.tryParse(saved ?? '');
+    await _pending.load();
     try {
       final r = await Future.wait([_api.listEmployees(), _api.listServices()]);
       employees = r[0] as List<Employee>;
@@ -73,6 +99,29 @@ class ConsoleProvider extends ChangeNotifier {
     await refresh();
     initialLoading = false;
     _notify();
+    final events = _events;
+    if (events != null && !_disposed) {
+      events.onStatus = (_) => _notify();
+      events.onChange = _onServerChange;
+      events.start();
+    }
+  }
+
+  /// 推播通知資料有變：短時間內多筆合併成一次重新載入。
+  void _onServerChange() {
+    _eventDebounce?.cancel();
+    _eventDebounce = Timer(const Duration(milliseconds: 300), () => refresh());
+  }
+
+  /// 輪詢：推播連著而且最近剛更新過就跳過，只在推播斷掉時密集輪詢。
+  void _pollTick() {
+    final last = lastUpdated;
+    if (liveConnected &&
+        last != null &&
+        DateTime.now().difference(last) < _pollWhenLive) {
+      return;
+    }
+    refresh();
   }
 
   Future<void> setOperator(int? id) async {
@@ -107,6 +156,64 @@ class ConsoleProvider extends ChangeNotifier {
     } finally {
       _refreshing = false;
       _notify();
+    }
+    // 連線恢復就把離線暫存的訂單補送上去
+    if (!hasError && !_pending.isEmpty) await flushPending();
+  }
+
+  /// 補送離線暫存的訂單。網路還沒好就停下來等下一次；其他錯誤記在該筆上給現場人員處理。
+  Future<void> flushPending() async {
+    if (_flushing || _pending.isEmpty) return;
+    _flushing = true;
+    var sent = false;
+    try {
+      for (final p in _pending.items) {
+        if (p.error != null) continue;
+        try {
+          await _submit(p.order, p.operatorId);
+          await _pending.remove(p.id);
+          sent = true;
+        } on ApiException catch (e) {
+          if (e.network) break;
+          await _pending.replace(p.withError(e.message));
+        }
+        _notify();
+      }
+    } finally {
+      _flushing = false;
+      _notify();
+    }
+    if (sent) await refresh();
+  }
+
+  /// 補送失敗的暫存單：重試（清掉錯誤）或放棄。
+  Future<void> retryPending(PendingOrder p) async {
+    await _pending.replace(p.withError(null));
+    _notify();
+    await flushPending();
+  }
+
+  Future<void> discardPending(PendingOrder p) async {
+    await _pending.remove(p.id);
+    _notify();
+  }
+
+  /// 開單前查詢停車區與員工；查不到（離線等）回傳 null，表單照常可以送出。
+  Future<StaffAvailability?> availability(List<int> serviceIds) async {
+    try {
+      return await _api.availability(serviceIds);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 用車牌／電話查客人；查不到或離線回傳 null。
+  Future<CustomerInfo?> lookupCustomer(String? plate, String? phone) async {
+    try {
+      final info = await _api.lookupCustomer(plate: plate, phone: phone);
+      return info.found ? info : null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -231,21 +338,34 @@ class ConsoleProvider extends ChangeNotifier {
   }
 
   /// 修改訂單；成功回傳 null，失敗回傳錯誤訊息。
+  /// 指派的員工正在忙時會先用 [confirm] 詢問，確認後再強制指派。
   Future<String?> updateOrder(Order order,
       {required String plateNumber,
       required List<int> serviceIds,
-      int? employeeId}) =>
-      _mutate(order, (op) => _api.updateOrder(order.id,
-          plateNumber: plateNumber,
-          serviceIds: serviceIds,
-          employeeId: employeeId,
-          operatorId: op));
+      int? employeeId,
+      ConfirmPrompt? confirm}) async {
+    Future<String?> run(bool force) => _mutate(order, (op) => _api.updateOrder(order.id,
+        plateNumber: plateNumber,
+        serviceIds: serviceIds,
+        employeeId: employeeId,
+        operatorId: op,
+        force: force));
+    final err = await run(false);
+    if (err != null && _lastMutateNeedsConfirm && confirm != null) {
+      if (!await confirm(err)) return '已取消修改';
+      return run(true);
+    }
+    return err;
+  }
+
+  bool _lastMutateNeedsConfirm = false;
 
   /// 刪除訂單；成功回傳 null，失敗回傳錯誤訊息。
   Future<String?> deleteOrder(Order order) =>
       _mutate(order, (op) => _api.deleteOrder(order.id, op));
 
   Future<String?> _mutate(Order order, Future<void> Function(int op) run) async {
+    _lastMutateNeedsConfirm = false;
     final op = operatorId;
     if (op == null) return '請先選擇操作人';
     if (!busyOrderIds.add(order.id)) return null;
@@ -255,6 +375,7 @@ class ConsoleProvider extends ChangeNotifier {
       await refresh();
       return null;
     } on ApiException catch (e) {
+      _lastMutateNeedsConfirm = e.needsConfirm;
       return e.message;
     } finally {
       busyOrderIds.remove(order.id);
@@ -262,33 +383,69 @@ class ConsoleProvider extends ChangeNotifier {
     }
   }
 
-  /// 建單後收款；成功回傳 null，失敗回傳錯誤訊息。
-  Future<String?> createAndPay(NewOrder o) async {
+  /// 建單後收款；成功（含斷網先暫存）回傳 null，失敗回傳錯誤訊息。
+  ///
+  /// - 車位已滿或員工正在忙：用 [confirm] 詢問，確認後強制建立。
+  /// - 連不到伺服器：客人已付現金，訂單先存在平板，連線恢復後自動補送（[lastSubmitQueued] 為 true）。
+  /// - 每張單有自己的 clientRequestId，逾時重試或補送都不會重複建單；
+  ///   上次建單成功但收款失敗時，再按一次同一張單只會重試收款。
+  Future<String?> createAndPay(NewOrder o, {ConfirmPrompt? confirm}) async {
+    lastSubmitQueued = false;
     final op = operatorId;
     if (op == null) return '請先選擇操作人';
-    // 上次建單成功但收款失敗時，同一張單只重試收款，避免重複建單。
-    int? id = _unpaid != null &&
-            _unpaid!.plate == o.plateNumber &&
-            listEquals(_unpaid!.serviceIds, o.serviceIds)
-        ? _unpaid!.orderId
-        : null;
-    try {
-      id ??= await _api.createOrder(o, op);
-      await _api.pay(id, o.method, o.amount, op);
-      _unpaid = null;
-      await refresh();
-      return null;
-    } on ApiException catch (e) {
-      if (id != null) {
-        _unpaid = (orderId: id, plate: o.plateNumber, serviceIds: o.serviceIds);
+
+    final key = _attemptKey(o);
+    final requestId =
+        _lastAttempt?.key == key ? _lastAttempt!.requestId : newClientRequestId();
+    _lastAttempt = (key: key, requestId: requestId);
+    var order = o.copyWith(clientRequestId: requestId);
+    final attemptedAt = DateTime.now();
+
+    while (true) {
+      try {
+        await _submit(order, op);
+        _lastAttempt = null;
         await refresh();
-        return '訂單 #$id 已建立，但收款失敗：${e.message}（再按一次會重試收款）';
+        return null;
+      } on ApiException catch (e) {
+        if (e.needsConfirm && !order.force && confirm != null) {
+          if (!await confirm(e.message)) return '已取消，訂單未建立';
+          order = order.copyWith(force: true);
+          continue;
+        }
+        if (!e.network) {
+          // 可能已建單但收款失敗：重新載入讓佇列看得到；再按一次會用同一張單重試收款
+          unawaited(refresh());
+          return e.message;
+        }
+        // 現場已收現金，不能因為網路問題擋住客人：先存平板，之後補送（補送時不再檢查車位）
+        await _pending.add(PendingOrder(
+          order: order.copyWith(orderedAt: attemptedAt, force: true),
+          operatorId: op,
+        ));
+        _lastAttempt = null;
+        lastSubmitQueued = true;
+        _notify();
+        return null;
       }
-      return e.message;
     }
   }
 
-  ({int orderId, String plate, List<int> serviceIds})? _unpaid;
+  /// 建立（同單號只會建一次）後收款；已經收過款就當作成功。
+  Future<void> _submit(NewOrder o, int op) async {
+    final id = await _api.createOrder(o, op);
+    try {
+      await _api.pay(id, o.method, o.amount, op);
+    } on ApiException catch (e) {
+      if (e.message.contains('已收款')) return;
+      rethrow;
+    }
+  }
+
+  String _attemptKey(NewOrder o) =>
+      '${o.plateNumber}|${o.serviceIds.join(',')}|${o.amount}|${o.employeeId}';
+
+  ({String key, String requestId})? _lastAttempt;
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -298,6 +455,8 @@ class ConsoleProvider extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _eventDebounce?.cancel();
+    _events?.stop();
     super.dispose();
   }
 }

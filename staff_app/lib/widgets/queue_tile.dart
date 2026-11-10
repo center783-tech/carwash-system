@@ -63,6 +63,10 @@ class QueueTile extends StatelessWidget {
                       [
                         order.serviceName,
                         if (order.employeeName != null) order.employeeName!,
+                        if (order.zoneName != null) order.zoneName!,
+                        if (order.estimatedEnd != null && !order.finished)
+                          '預計 ${order.estimatedEnd} 完成',
+                        if (order.memberName != null) '會員 ${order.memberName}',
                       ].join('・'),
                       style: text.bodyMedium?.copyWith(color: AppColors.grey),
                     ),

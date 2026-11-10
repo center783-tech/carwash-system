@@ -1,5 +1,6 @@
 package com.carwash.controller.dto;
 
+import com.carwash.entity.Member;
 import com.carwash.entity.ServiceItem;
 import com.carwash.entity.WalkInOrder;
 
@@ -19,9 +20,16 @@ public record StaffOrderResponse(
         String employeeName,
         String status,
         BigDecimal amount,
-        boolean paid) {
+        boolean paid,
+        LocalTime estimatedEndTime,
+        Long zoneId,
+        String zoneName,
+        Long memberId,
+        String memberName,
+        String clientRequestId) {
 
     public static StaffOrderResponse from(WalkInOrder o) {
+        Member m = o.getMember();
         return new StaffOrderResponse(
                 o.getId(),
                 o.getOrderTime(),
@@ -33,6 +41,12 @@ public record StaffOrderResponse(
                 o.getEmployee() != null ? o.getEmployee().getName() : null,
                 o.getStatus().name(),
                 o.payable(),
-                o.getPaidAt() != null);
+                o.getPaidAt() != null,
+                o.getEstimatedEndTime(),
+                o.getZone() != null ? o.getZone().getId() : null,
+                o.getZone() != null ? o.getZone().getName() : null,
+                m != null ? m.getId() : null,
+                m != null ? CustomerLookupResponse.displayName(m) : null,
+                o.getClientRequestId());
     }
 }

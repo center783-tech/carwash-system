@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'api/api_client.dart';
 import 'api/mock_staff_api.dart';
 import 'api/staff_api.dart';
+import 'api/staff_events.dart';
 import 'config.dart';
 import 'providers/auth_provider.dart';
 import 'providers/console_provider.dart';
@@ -39,6 +40,7 @@ Future<void> main() async {
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: auth),
+      Provider<ApiClient>.value(value: client),
       Provider<StaffApi>.value(value: staffApi),
       Provider<SessionStore>.value(value: store),
     ],
@@ -70,6 +72,10 @@ class CarwashStaffApp extends StatelessWidget {
                 context.read<StaffApi>(),
                 context.read<SessionStore>(),
                 onNewReservations: (_) => _playNewReservationSound(),
+                // 示範資料模式沒有後端可以推播
+                events: AppConfig.useMockStaff
+                    ? null
+                    : StaffEvents(context.read<ApiClient>()),
               )..init(),
               child: const ConsoleScreen(),
             ),

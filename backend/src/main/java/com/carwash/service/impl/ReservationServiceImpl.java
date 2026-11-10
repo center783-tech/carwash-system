@@ -40,6 +40,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final ClosedDateRepository closedDateRepository;
     private final SessionOverrideRepository sessionOverrideRepository;
     private final NewebPayService newebPayService;
+    private final WalkInOrderRepository walkInOrderRepository;
 
     @Override
     public Reservation createReservation(Long memberId, Long vehicleId, List<Long> serviceIds, Long employeeId, Long zoneId,
@@ -94,6 +95,10 @@ public class ReservationServiceImpl implements ReservationService {
             if (conflict) {
                 throw new BusinessException("該員工在此時段已有預約");
             }
+            if (walkInOrderRepository.countEmployeeActiveOverlapping(
+                    employeeId, reservationDate, timeSlotStart, timeSlotEnd) > 0) {
+                throw new BusinessException("該員工在此時段有現場訂單");
+            }
         }
 
         // 車位檢查：先鎖住該區（避免同時搶最後一個車位），再確認啟用中且此時段還有空位
@@ -102,7 +107,9 @@ public class ReservationServiceImpl implements ReservationService {
         if (zone.getStatus() == null || zone.getStatus() != 1) {
             throw new BusinessException("此車位區目前未開放預約");
         }
-        long used = reservationRepository.countOverlapping(zoneId, reservationDate, timeSlotStart, timeSlotEnd);
+        // 已用車位 = 線上預約 + 還沒完成的現場單（兩邊共用名額）
+        long used = reservationRepository.countOverlapping(zoneId, reservationDate, timeSlotStart, timeSlotEnd)
+                + walkInOrderRepository.countActiveInZoneOverlapping(zoneId, reservationDate, timeSlotStart, timeSlotEnd);
         if (used >= zone.getCapacity()) {
             throw new BusinessException("該區在此時段已無空車位，請改選其他區或時段");
         }
@@ -235,6 +242,10 @@ public class ReservationServiceImpl implements ReservationService {
         if (reservationRepository.countEmployeeOverlapping(employee.getId(), r.getReservationDate(),
                 r.getTimeSlotStart(), r.getTimeSlotEnd(), r.getId()) > 0) {
             return "該員工在此時段已有其他預約";
+        }
+        if (walkInOrderRepository.countEmployeeActiveOverlapping(employee.getId(), r.getReservationDate(),
+                r.getTimeSlotStart(), r.getTimeSlotEnd()) > 0) {
+            return "該員工在此時段有現場訂單";
         }
         return null;
     }

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@EntityListeners(com.carwash.realtime.StaffChangeListener.class)
 @Table(name = "reservations", indexes = {
         @Index(name = "idx_res_date_time", columnList = "reservation_date, time_slot_start")
 })

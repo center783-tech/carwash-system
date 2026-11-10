@@ -46,6 +46,11 @@ class Order {
   final num amount;
   final bool paid;
 
+  /// 佔用的停車區、預估完成時間 "HH:mm"、對應到的會員名稱（都可能沒有）。
+  final String? zoneName;
+  final String? estimatedEnd;
+  final String? memberName;
+
   const Order({
     required this.id,
     required this.time,
@@ -58,6 +63,9 @@ class Order {
     this.employeeName,
     this.amount = 0,
     this.paid = false,
+    this.zoneName,
+    this.estimatedEnd,
+    this.memberName,
   });
 
   /// 已完成（已收款）的訂單不能再修改或刪除。
@@ -88,12 +96,17 @@ class Order {
         status: status ?? this.status,
         amount: amount,
         paid: paid,
+        zoneName: zoneName,
+        estimatedEnd: estimatedEnd,
+        memberName: memberName,
       );
 
   /// StaffOrderResponse：
-  /// { id, time:"HH:mm[:ss]", plateNumber, source, serviceIds, serviceName, employeeId, employeeName, status, amount, paid }
+  /// { id, time:"HH:mm[:ss]", plateNumber, source, serviceIds, serviceName, employeeId, employeeName, status, amount, paid,
+  ///   estimatedEndTime, zoneId, zoneName, memberId, memberName }
   factory Order.fromJson(Map<String, dynamic> j) {
     final t = (j['time'] as String? ?? '');
+    final end = j['estimatedEndTime'] as String?;
     return Order(
       id: (j['id'] as num).toInt(),
       time: t.length >= 5 ? t.substring(0, 5) : t,
@@ -109,6 +122,9 @@ class Order {
       status: OrderStatus.parse(j['status'] as String?),
       amount: j['amount'] as num? ?? 0,
       paid: j['paid'] as bool? ?? false,
+      zoneName: j['zoneName'] as String?,
+      estimatedEnd: end != null && end.length >= 5 ? end.substring(0, 5) : end,
+      memberName: j['memberName'] as String?,
     );
   }
 }
@@ -131,6 +147,21 @@ class NewOrder {
   final PayMethod method;
   final num amount;
 
+  /// 指定停車區；null 由後端自動挑還有空位的區。
+  final int? zoneId;
+
+  /// 現場確認過的會員；null 由後端依車牌／電話自動對應。
+  final int? memberId;
+
+  /// 平板產生的單號：同一張單重送（逾時重試、離線補送）後端只會建立一次。
+  final String? clientRequestId;
+
+  /// 離線暫存時實際開單的時間；線上直接送出時不帶，用伺服器時間。
+  final DateTime? orderedAt;
+
+  /// 已確認「車位已滿／員工正在忙仍要建立」。
+  final bool force;
+
   const NewOrder({
     required this.plateNumber,
     required this.serviceIds,
@@ -139,5 +170,60 @@ class NewOrder {
     this.phone,
     this.employeeId,
     this.discount = 0,
+    this.zoneId,
+    this.memberId,
+    this.clientRequestId,
+    this.orderedAt,
+    this.force = false,
   });
+
+  NewOrder copyWith({String? clientRequestId, DateTime? orderedAt, bool? force}) =>
+      NewOrder(
+        plateNumber: plateNumber,
+        phone: phone,
+        serviceIds: serviceIds,
+        employeeId: employeeId,
+        discount: discount,
+        method: method,
+        amount: amount,
+        zoneId: zoneId,
+        memberId: memberId,
+        clientRequestId: clientRequestId ?? this.clientRequestId,
+        orderedAt: orderedAt ?? this.orderedAt,
+        force: force ?? this.force,
+      );
+
+  /// 離線暫存到平板用。
+  Map<String, dynamic> toJson() => {
+        'plateNumber': plateNumber,
+        'phone': phone,
+        'serviceIds': serviceIds,
+        'employeeId': employeeId,
+        'discount': discount,
+        'method': method.code,
+        'amount': amount,
+        'zoneId': zoneId,
+        'memberId': memberId,
+        'clientRequestId': clientRequestId,
+        'orderedAt': orderedAt?.toIso8601String(),
+        'force': force,
+      };
+
+  factory NewOrder.fromJson(Map<String, dynamic> j) => NewOrder(
+        plateNumber: j['plateNumber'] as String? ?? '',
+        phone: j['phone'] as String?,
+        serviceIds: [
+          for (final v in (j['serviceIds'] as List?) ?? const []) (v as num).toInt(),
+        ],
+        employeeId: (j['employeeId'] as num?)?.toInt(),
+        discount: j['discount'] as num? ?? 0,
+        method: PayMethod.values.firstWhere((m) => m.code == j['method'],
+            orElse: () => PayMethod.cash),
+        amount: j['amount'] as num? ?? 0,
+        zoneId: (j['zoneId'] as num?)?.toInt(),
+        memberId: (j['memberId'] as num?)?.toInt(),
+        clientRequestId: j['clientRequestId'] as String?,
+        orderedAt: DateTime.tryParse(j['orderedAt'] as String? ?? ''),
+        force: j['force'] as bool? ?? false,
+      );
 }

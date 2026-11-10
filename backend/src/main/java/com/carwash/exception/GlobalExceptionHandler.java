@@ -22,6 +22,13 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(HttpStatus.NOT_FOUND.value(), ex.getMessage()));
     }
 
+    /** 需要現場確認（車位已滿、員工忙碌）：409，平板確認後帶 force=true 重送 */
+    @ExceptionHandler(ConfirmRequiredException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConfirmRequired(ConfirmRequiredException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(HttpStatus.CONFLICT.value(), ex.getMessage()));
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
