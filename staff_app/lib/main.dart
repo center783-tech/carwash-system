@@ -16,6 +16,7 @@ import 'providers/session_store.dart';
 import 'screens/console_screen.dart';
 import 'screens/login_screen.dart';
 import 'theme.dart';
+import 'update/update_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,27 +63,29 @@ class CarwashStaffApp extends StatelessWidget {
       locale: const Locale('zh', 'TW'),
       supportedLocales: const [Locale('zh', 'TW')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: _ExitGuard(
-        child: Consumer<AuthProvider>(
-          builder: (context, auth, _) => switch (auth.status) {
-            AuthStatus.unknown => const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            ),
-            AuthStatus.loggedOut => const LoginScreen(),
-            // 登出後重新進入會建立新的 ConsoleProvider，狀態不殘留。
-            AuthStatus.loggedIn => ChangeNotifierProvider(
-              create: (_) => ConsoleProvider(
-                context.read<StaffApi>(),
-                context.read<SessionStore>(),
-                onNewReservations: (_) => _playNewReservationSound(),
-                // 示範資料模式沒有後端可以推播
-                events: AppConfig.useMockStaff
-                    ? null
-                    : StaffEvents(context.read<ApiClient>()),
-              )..init(),
-              child: const ConsoleScreen(),
-            ),
-          },
+      home: UpdateGate(
+        child: _ExitGuard(
+          child: Consumer<AuthProvider>(
+            builder: (context, auth, _) => switch (auth.status) {
+              AuthStatus.unknown => const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              ),
+              AuthStatus.loggedOut => const LoginScreen(),
+              // 登出後重新進入會建立新的 ConsoleProvider，狀態不殘留。
+              AuthStatus.loggedIn => ChangeNotifierProvider(
+                create: (_) => ConsoleProvider(
+                  context.read<StaffApi>(),
+                  context.read<SessionStore>(),
+                  onNewReservations: (_) => _playNewReservationSound(),
+                  // 示範資料模式沒有後端可以推播
+                  events: AppConfig.useMockStaff
+                      ? null
+                      : StaffEvents(context.read<ApiClient>()),
+                )..init(),
+                child: const ConsoleScreen(),
+              ),
+            },
+          ),
         ),
       ),
     );

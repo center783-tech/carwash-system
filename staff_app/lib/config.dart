@@ -14,4 +14,13 @@ class AppConfig {
   );
 
   static const Duration refreshInterval = Duration(seconds: 20);
+
+  /// App 更新檔位置（latest.json 與 APK），由 GitHub Actions 上傳到 EC2。
+  static const String updateBaseUrl = String.fromEnvironment(
+    'UPDATE_BASE_URL',
+    defaultValue: 'https://gta-ch.edwardforce.tw/staff-app',
+  );
+
+  /// 開啟後每隔多久再檢查一次新版。
+  static const Duration updateCheckInterval = Duration(hours: 3);
 }

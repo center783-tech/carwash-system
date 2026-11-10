@@ -212,6 +212,10 @@ jobs:
           fi
           mv "$NEW_DIST" "$APP_DIR/frontend-dist"
           rm -rf "$APP_DIR/frontend-dist.old"
+          # 平板 App 更新檔放在 $APP_DIR/staff-app（staff-app.yml 上傳），換掉前端後要重新連結
+          if test -d "$APP_DIR/staff-app"; then
+            ln -sfn "$APP_DIR/staff-app" "$APP_DIR/frontend-dist/staff-app"
+          fi
 
           # 不再需要 Vite 開發伺服器，移除舊的 pm2 程序釋放記憶體
           if pm2 describe carwash-frontend > /dev/null 2>&1; then

@@ -1,7 +1,8 @@
 name: Build staff app APK
 
 # 平板操作台：推送時跑 analyze、test，再 build release APK，到 Actions 頁面下載。
-# 和 deploy.yml 分開，不會動到 EC2。
+# 推到 main 時另外把 APK 和 latest.json 上傳到 EC2，平板開啟 App 時會自動提示更新。
+# 和 deploy.yml 分開，不會重啟後端。
 on:
   push:
     paths:
@@ -66,18 +67,81 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-      # 店裡平板是 ARM 架構，只 build arm64，APK 比較小
+      # 版本號（versionCode）每次 build 自動遞增，平板才判斷得出有新版，不用手動改 pubspec.yaml。
+      # 加 1000 是為了比之前手動裝的版本（+1、+2、+3）大。
+      # 店裡平板是 ARM 架構，只 build arm64，APK 比較小。
       - name: Build release APK
-        run: flutter build apk --release --target-platform android-arm64
-
-      - name: Rename APK
         run: |
-          version=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr '+' '-')
-          mv build/app/outputs/flutter-apk/app-release.apk \
-             "build/app/outputs/flutter-apk/carwash-staff-${version}-${GITHUB_SHA::7}.apk"
+          build_number=$((1000 + GITHUB_RUN_NUMBER))
+          version_name=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          flutter build apk --release --target-platform android-arm64 --build-number="$build_number"
+          apk="carwash-staff-${version_name}-${build_number}.apk"
+          mkdir -p dist
+          mv build/app/outputs/flutter-apk/app-release.apk "dist/$apk"
+          cat > dist/latest.json <<EOF
+          {"versionCode": $build_number, "versionName": "${version_name} (${build_number})", "apk": "$apk", "force": true}
+          EOF
+          cat dist/latest.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: carwash-staff-apk
-          path: staff_app/build/app/outputs/flutter-apk/carwash-staff-*.apk
+          path: staff_app/dist/
+          if-no-files-found: error
           retention-days: 14
+
+  publish:
+    name: Publish update to EC2
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      APP_DIR: /home/ubuntu/carwash
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: carwash-staff-apk
+          path: dist
+
+      - name: Configure SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          EC2_HOST: ${{ vars.EC2_HOST }}
+        run: |
+          test -n "$EC2_HOST"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$EC2_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$EC2_HOST" > ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      # 先傳 APK，最後才換 latest.json，平板不會在 APK 還沒傳完時就收到更新通知。
+      # 檔案放在 $APP_DIR/staff-app，再從前端網站資料夾建連結，網址是 https://<網域>/staff-app/
+      - name: Upload APK and latest.json
+        env:
+          EC2_HOST: ${{ vars.EC2_HOST }}
+          EC2_USER: ${{ vars.EC2_USER }}
+        run: |
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10"
+          ssh $SSH_OPTS "$EC2_USER@$EC2_HOST" "mkdir -p $APP_DIR/staff-app"
+          scp $SSH_OPTS dist/*.apk "$EC2_USER@$EC2_HOST:$APP_DIR/staff-app/"
+          scp $SSH_OPTS dist/latest.json "$EC2_USER@$EC2_HOST:$APP_DIR/staff-app/latest.json.new"
+          ssh $SSH_OPTS "$EC2_USER@$EC2_HOST" "APP_DIR=$APP_DIR bash -se" <<'REMOTE_SCRIPT'
+          set -eu
+          cd "$APP_DIR/staff-app"
+          mv latest.json.new latest.json
+          # 只保留最新 3 個 APK
+          ls -1t carwash-staff-*.apk | tail -n +4 | xargs -r rm -f
+          if test -d "$APP_DIR/frontend-dist"; then
+            ln -sfn "$APP_DIR/staff-app" "$APP_DIR/frontend-dist/staff-app"
+          fi
+          cat latest.json
+          REMOTE_SCRIPT

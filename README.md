@@ -195,6 +195,17 @@ location /api/staff/events {
 }
 ```
 
+## 平板 App 更新
+
+- 推送 `staff_app/` 的修改到 `main` 後,`staff-app.yml` 會 build 簽好名的 APK,
+  上傳到 EC2 的 `/home/ubuntu/carwash/staff-app/`(網址 `https://<網域>/staff-app/latest.json`)。
+- 版本號(versionCode)由 CI 自動設為 `1000 + 執行編號`,不用手動改 `pubspec.yaml`。
+- 平板 App 開啟時、從背景回來時、以及每 3 小時檢查一次;有新版就跳出**強制更新**視窗,
+  按「立即更新」下載後,在系統安裝畫面按「安裝」。第一次會要求允許「安裝不明應用程式」。
+- 想改成可以「稍後」更新:把 `staff-app.yml` 產生的 `latest.json` 裡 `force` 改成 `false`。
+- 需要的 GitHub Secrets:`STAFF_KEYSTORE_BASE64`、`STAFF_KEYSTORE_PASSWORD`(簽名金鑰),
+  上傳用的是部署 EC2 那組 `EC2_SSH_KEY` 等設定。
+
 ## 維運
 
 - **健康檢查**:`curl http://127.0.0.1:8081/actuator/health`(只在主機上連得到,Nginx 沒有轉發 `/actuator`)。
