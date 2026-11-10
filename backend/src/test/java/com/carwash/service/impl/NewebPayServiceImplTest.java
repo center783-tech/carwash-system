@@ -10,6 +10,7 @@ import com.carwash.exception.BusinessException;
 import com.carwash.repository.PaymentNotificationRepository;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
+import com.carwash.service.ReservationMailNotifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,7 @@ class NewebPayServiceImplTest {
     private PaymentRepository paymentRepository;
     private PaymentNotificationRepository notificationRepository;
     private ReservationRepository reservationRepository;
+    private ReservationMailNotifier mailNotifier;
     private NewebPayServiceImpl service;
 
     @BeforeEach
@@ -52,10 +54,11 @@ class NewebPayServiceImplTest {
         paymentRepository = mock(PaymentRepository.class);
         notificationRepository = mock(PaymentNotificationRepository.class);
         reservationRepository = mock(ReservationRepository.class);
+        mailNotifier = mock(ReservationMailNotifier.class);
         TransactionTemplate tx = mock(TransactionTemplate.class);
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
         service = new NewebPayServiceImpl(props, paymentRepository, notificationRepository,
-                reservationRepository, tx, new ObjectMapper());
+                reservationRepository, mailNotifier, tx, new ObjectMapper());
     }
 
     private String encrypt(String plain) throws Exception {

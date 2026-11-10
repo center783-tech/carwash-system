@@ -4,6 +4,7 @@ import com.carwash.constant.DiscountType;
 import com.carwash.constant.ReservationStatus;
 import com.carwash.entity.*;
 import com.carwash.service.NewebPayService;
+import com.carwash.service.ReservationMailNotifier;
 import com.carwash.exception.BusinessException;
 import com.carwash.repository.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ class ReservationServiceImplTest {
     @Mock private SessionOverrideRepository sessionOverrideRepository;
     @Mock private NewebPayService newebPayService;
     @Mock private WalkInOrderRepository walkInOrderRepository;
+    @Mock private ReservationMailNotifier mailNotifier;
 
     @InjectMocks
     private ReservationServiceImpl reservationService;
@@ -76,6 +78,30 @@ class ReservationServiceImplTest {
         assertThat(result.getStatus()).isEqualTo(ReservationStatus.PENDING);
         assertThat(result.getEmployee()).isNull();
         assertThat(result.getTimeSlotEnd()).isEqualTo(LocalTime.of(10, 30));
+        verify(mailNotifier).reservationCreated(result);
+    }
+
+    @Test
+    void confirm_pendingReservation_sendsConfirmedMail() {
+        Reservation r = Reservation.builder().id(5L).member(member).status(ReservationStatus.PENDING).build();
+        when(reservationRepository.findById(5L)).thenReturn(Optional.of(r));
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        reservationService.confirm(5L, null);
+
+        assertThat(r.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+        verify(mailNotifier).reservationConfirmed(r);
+    }
+
+    @Test
+    void confirm_alreadyConfirmed_doesNotSendAgain() {
+        Reservation r = Reservation.builder().id(5L).member(member).status(ReservationStatus.CONFIRMED).build();
+        when(reservationRepository.findById(5L)).thenReturn(Optional.of(r));
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        reservationService.confirm(5L, null);
+
+        verify(mailNotifier, never()).reservationConfirmed(any());
     }
 
     @Test

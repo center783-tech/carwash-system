@@ -10,6 +10,7 @@ import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.service.PaymentService;
+import com.carwash.service.ReservationMailNotifier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final ReservationRepository reservationRepository;
+    private final ReservationMailNotifier mailNotifier;
 
     @Override
     public Payment createPayment(Long reservationId, PaymentMethod method) {
@@ -70,6 +72,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (reservation.getStatus() == ReservationStatus.PENDING) {
             reservation.setStatus(ReservationStatus.CONFIRMED);
             reservationRepository.save(reservation);
+            mailNotifier.reservationConfirmed(reservation);
         }
         return paymentRepository.save(payment);
     }
@@ -94,8 +97,12 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setPaidAt(LocalDateTime.now());
 
         Reservation reservation = payment.getReservation();
+        boolean wasPending = reservation.getStatus() == ReservationStatus.PENDING;
         reservation.setStatus(ReservationStatus.CONFIRMED);
         reservationRepository.save(reservation);
+        if (wasPending) {
+            mailNotifier.reservationConfirmed(reservation);
+        }
 
         return paymentRepository.save(payment);
     }

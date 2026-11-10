@@ -8,6 +8,7 @@ import com.carwash.entity.Reservation;
 import com.carwash.exception.BusinessException;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
+import com.carwash.service.ReservationMailNotifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,6 +28,7 @@ class PaymentServiceImplTest {
 
     @Mock private PaymentRepository paymentRepository;
     @Mock private ReservationRepository reservationRepository;
+    @Mock private ReservationMailNotifier mailNotifier;
 
     @InjectMocks
     private PaymentServiceImpl paymentService;

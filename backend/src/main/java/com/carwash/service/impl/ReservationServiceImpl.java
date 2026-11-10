@@ -11,6 +11,7 @@ import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.*;
 import com.carwash.service.NewebPayService;
+import com.carwash.service.ReservationMailNotifier;
 import com.carwash.service.ReservationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -41,6 +42,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final SessionOverrideRepository sessionOverrideRepository;
     private final NewebPayService newebPayService;
     private final WalkInOrderRepository walkInOrderRepository;
+    private final ReservationMailNotifier mailNotifier;
 
     @Override
     public Reservation createReservation(Long memberId, Long vehicleId, List<Long> serviceIds, Long employeeId, Long zoneId,
@@ -160,6 +162,7 @@ public class ReservationServiceImpl implements ReservationService {
             memberCouponRepository.save(memberCoupon);
         }
 
+        mailNotifier.reservationCreated(saved);
         return saved;
     }
 
@@ -181,8 +184,13 @@ public class ReservationServiceImpl implements ReservationService {
                     .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
             reservation.setEmployee(employee);
         }
+        boolean wasPending = reservation.getStatus() == ReservationStatus.PENDING;
         reservation.setStatus(ReservationStatus.CONFIRMED);
-        return reservationRepository.save(reservation);
+        Reservation saved = reservationRepository.save(reservation);
+        if (wasPending) {
+            mailNotifier.reservationConfirmed(saved);
+        }
+        return saved;
     }
 
     @Override

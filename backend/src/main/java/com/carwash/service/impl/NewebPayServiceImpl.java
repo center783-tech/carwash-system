@@ -17,6 +17,7 @@ import com.carwash.repository.PaymentNotificationRepository;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.service.NewebPayService;
+import com.carwash.service.ReservationMailNotifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +70,7 @@ public class NewebPayServiceImpl implements NewebPayService {
     private final PaymentRepository paymentRepository;
     private final PaymentNotificationRepository notificationRepository;
     private final ReservationRepository reservationRepository;
+    private final ReservationMailNotifier mailNotifier;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
 
@@ -481,6 +483,7 @@ public class NewebPayServiceImpl implements NewebPayService {
         if (reservation.getStatus() == ReservationStatus.PENDING) {
             reservation.setStatus(ReservationStatus.CONFIRMED);
             reservationRepository.save(reservation);
+            mailNotifier.reservationConfirmed(reservation);
         }
         return false;
     }
