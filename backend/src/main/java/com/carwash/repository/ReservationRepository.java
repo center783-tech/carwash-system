@@ -45,6 +45,34 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                                   @org.springframework.data.repository.query.Param("end") LocalTime end,
                                   @org.springframework.data.repository.query.Param("excludeId") Long excludeId);
 
+    /**
+     * 現場開單用：某車位區在指定日期內，與 [start, end) 重疊、還會佔車位的預約數。
+     * 已取消或已完成（車已開走）的不算。
+     */
+    @org.springframework.data.jpa.repository.Query("select count(r) from Reservation r "
+            + "where r.zone.id = :zoneId and r.reservationDate = :date "
+            + "and r.status <> com.carwash.constant.ReservationStatus.CANCELLED "
+            + "and r.status <> com.carwash.constant.ReservationStatus.COMPLETED "
+            + "and r.timeSlotStart < :end and r.timeSlotEnd > :start")
+    long countActiveOverlapping(@org.springframework.data.repository.query.Param("zoneId") Long zoneId,
+                                @org.springframework.data.repository.query.Param("date") LocalDate date,
+                                @org.springframework.data.repository.query.Param("start") LocalTime start,
+                                @org.springframework.data.repository.query.Param("end") LocalTime end);
+
+    /** 現場開單用：某員工在指定日期內，與 [start, end) 重疊、還沒取消或完成的預約數 */
+    @org.springframework.data.jpa.repository.Query("select count(r) from Reservation r "
+            + "where r.employee.id = :employeeId and r.reservationDate = :date "
+            + "and r.status <> com.carwash.constant.ReservationStatus.CANCELLED "
+            + "and r.status <> com.carwash.constant.ReservationStatus.COMPLETED "
+            + "and r.timeSlotStart < :end and r.timeSlotEnd > :start")
+    long countEmployeeActiveOverlapping(@org.springframework.data.repository.query.Param("employeeId") Long employeeId,
+                                        @org.springframework.data.repository.query.Param("date") LocalDate date,
+                                        @org.springframework.data.repository.query.Param("start") LocalTime start,
+                                        @org.springframework.data.repository.query.Param("end") LocalTime end);
+
+    /** 會員已完成的預約，新的在前（現場查客人來店紀錄用） */
+    List<Reservation> findByMemberIdAndStatusOrderByReservationDateDesc(Long memberId, ReservationStatus status);
+
     Page<Reservation> findByMemberId(Long memberId, Pageable pageable);
 
     Page<Reservation> findByMemberIdAndStatusIn(Long memberId, java.util.Collection<ReservationStatus> statuses, Pageable pageable);

@@ -20,6 +20,7 @@ import java.util.List;
 
 /** 現場操作台建立的訂單（不經預約流程）。 */
 @Entity
+@EntityListeners(com.carwash.realtime.StaffChangeListener.class)
 @Table(name = "walk_in_orders")
 @Data
 @NoArgsConstructor
@@ -37,6 +38,13 @@ public class WalkInOrder {
     @Column(length = 20)
     private String phone;
 
+    /** 依車牌／電話對應到的會員；現場客人不用註冊，對不到就是 null */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "member_id")
+    private Member member;
+
     /** 可複選的服務項目；原價為各項目價格加總 */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
@@ -53,6 +61,13 @@ public class WalkInOrder {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "employee_id")
     private Employee employee;
+
+    /** 佔用的停車區；完成（車開走）前都算佔用一個車位，和線上預約共用名額 */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "zone_id")
+    private ParkingZone zone;
 
     /** 現場操作台上選擇的操作人 */
     @Column(name = "operated_by_employee_id")
@@ -86,6 +101,14 @@ public class WalkInOrder {
 
     @Column(name = "order_time", nullable = false)
     private LocalTime orderTime;
+
+    /** 預估完成時間 = 下單時間 + 各服務時長加總（不超過當天 23:59:59） */
+    @Column(name = "estimated_end_time", nullable = false)
+    private LocalTime estimatedEndTime;
+
+    /** 平板產生的單號；離線暫存後重送時用來避免重複建單 */
+    @Column(name = "client_request_id", length = 64, unique = true)
+    private String clientRequestId;
 
     @Column(nullable = false)
     @Builder.Default

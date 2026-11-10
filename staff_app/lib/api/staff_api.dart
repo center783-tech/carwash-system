@@ -1,3 +1,5 @@
+import '../models/availability.dart';
+import '../models/customer.dart';
 import '../models/employee.dart';
 import '../models/order.dart';
 import '../models/reservation.dart';
@@ -18,7 +20,15 @@ abstract class StaffApi {
   Future<void> updateStatus(int orderId, OrderStatus status, int operatorId);
 
   /// 建立訂單並回傳訂單 id。
+  /// 車位已滿或員工正在忙時丟 needsConfirm 的 ApiException（409），確認後帶 force 重送；
+  /// 同一個 clientRequestId 重送只會建立一次。
   Future<int> createOrder(NewOrder order, int operatorId);
+
+  /// 從現在開始做這些服務，各停車區剩幾個車位、哪些員工正在忙。
+  Future<StaffAvailability> availability(List<int> serviceIds);
+
+  /// 用車牌／電話查現場客人是不是會員、來過幾次。
+  Future<CustomerInfo> lookupCustomer({String? plate, String? phone});
   Future<void> pay(int orderId, PayMethod method, num amount, int operatorId);
 
   /// 修改車牌、服務項目、負責員工。
@@ -26,7 +36,8 @@ abstract class StaffApi {
       {required String plateNumber,
       required List<int> serviceIds,
       int? employeeId,
-      required int operatorId});
+      required int operatorId,
+      bool force = false});
   Future<void> deleteOrder(int orderId, int operatorId);
 
   // 線上預約：使用後端既有的預約／付款端點。
@@ -97,8 +108,34 @@ class HttpStaffApi implements StaffApi {
       if (o.employeeId != null) 'employeeId': o.employeeId,
       'discountAmount': o.discount,
       'operatedByEmployeeId': operatorId,
+      if (o.zoneId != null) 'zoneId': o.zoneId,
+      if (o.memberId != null) 'memberId': o.memberId,
+      if (o.force) 'force': true,
+      if (o.clientRequestId != null) 'clientRequestId': o.clientRequestId,
+      if (o.orderedAt != null) 'orderedAt': _localDateTime(o.orderedAt!),
     });
     return ((data as Map)['id'] as num).toInt();
+  }
+
+  /// 後端 LocalDateTime 格式 yyyy-MM-ddTHH:mm:ss（不含時區）
+  static String _localDateTime(DateTime d) =>
+      '${_ymd(d)}T${d.hour.toString().padLeft(2, '0')}:'
+      '${d.minute.toString().padLeft(2, '0')}:${d.second.toString().padLeft(2, '0')}';
+
+  @override
+  Future<StaffAvailability> availability(List<int> serviceIds) async {
+    final data = await _client.get('/staff/orders/availability',
+        query: {'serviceIds': serviceIds.join(',')});
+    return StaffAvailability.fromJson(data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<CustomerInfo> lookupCustomer({String? plate, String? phone}) async {
+    final data = await _client.get('/staff/customers/lookup', query: {
+      if (plate != null && plate.isNotEmpty) 'plate': plate,
+      if (phone != null && phone.isNotEmpty) 'phone': phone,
+    });
+    return CustomerInfo.fromJson(data as Map<String, dynamic>);
   }
 
   @override
@@ -114,12 +151,14 @@ class HttpStaffApi implements StaffApi {
           {required String plateNumber,
           required List<int> serviceIds,
           int? employeeId,
-          required int operatorId}) =>
+          required int operatorId,
+          bool force = false}) =>
       _client.patch('/staff/orders/$orderId', data: {
         'plateNumber': plateNumber,
         'serviceIds': serviceIds,
         'employeeId': employeeId,
         'operatedByEmployeeId': operatorId,
+        if (force) 'force': true,
       });
 
   @override

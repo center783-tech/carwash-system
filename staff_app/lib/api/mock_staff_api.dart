@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart' show DateUtils;
 
+import '../models/availability.dart';
+import '../models/customer.dart';
 import '../models/employee.dart';
 import '../models/order.dart';
 import '../models/reservation.dart';
@@ -82,7 +84,8 @@ class MockStaffApi implements StaffApi {
       {required String plateNumber,
       required List<int> serviceIds,
       int? employeeId,
-      required int operatorId}) async {
+      required int operatorId,
+      bool force = false}) async {
     await _delay();
     final i = _orders.indexWhere((o) => o.id == orderId);
     if (i < 0) throw const ApiException('找不到訂單', 404);
@@ -97,6 +100,20 @@ class MockStaffApi implements StaffApi {
       employeeName: emp.isEmpty ? null : emp.first.name,
     );
   }
+
+  /// 模擬資料：一個 3 車位的停車區，沒有人在忙。
+  @override
+  Future<StaffAvailability> availability(List<int> serviceIds) async {
+    final active = _orders.where((o) => !o.finished).length;
+    return StaffAvailability(end: '--:--', zones: [
+      ZoneAvailability(id: 1, name: '示範區', capacity: 3, available: (3 - active).clamp(0, 3)),
+    ]);
+  }
+
+  @override
+  Future<CustomerInfo> lookupCustomer({String? plate, String? phone}) async =>
+      CustomerInfo(
+          visitCount: _orders.where((o) => o.plateNumber == plate).length);
 
   @override
   Future<void> deleteOrder(int orderId, int operatorId) async {

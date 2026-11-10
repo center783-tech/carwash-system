@@ -1,5 +1,6 @@
 package com.carwash.controller;
 
+import com.carwash.controller.dto.StaffAvailabilityResponse;
 import com.carwash.controller.dto.StaffOrderRequests;
 import com.carwash.controller.dto.StaffOrderResponse;
 import com.carwash.response.ApiResponse;
@@ -33,6 +34,14 @@ public class StaffOrderController {
         return ApiResponse.success(staffOrderService.listByDate(date));
     }
 
+    /** 開單前查詢：從現在開始做這些服務，各停車區剩幾個車位、哪些員工正在忙 */
+    @GetMapping("/availability")
+    public ApiResponse<StaffAvailabilityResponse> availability(
+            @RequestParam(required = false) List<Long> serviceIds) {
+        return ApiResponse.success(staffOrderService.availability(serviceIds));
+    }
+
+    /** 車位已滿或員工正在忙時回 409，確認後帶 force=true 重送；同一個 clientRequestId 只會建立一次 */
     @PostMapping
     public ApiResponse<StaffOrderResponse> create(@Valid @RequestBody StaffOrderRequests.Create req) {
         return ApiResponse.success("建立訂單成功", staffOrderService.create(req));

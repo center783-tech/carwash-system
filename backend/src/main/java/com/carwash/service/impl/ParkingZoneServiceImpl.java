@@ -11,6 +11,7 @@ import com.carwash.repository.SessionOverrideRepository;
 import com.carwash.repository.ParkingZoneRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.repository.ServiceItemRepository;
+import com.carwash.repository.WalkInOrderRepository;
 import com.carwash.service.ParkingZoneService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
     private final ReservationRepository reservationRepository;
     private final ServiceItemRepository serviceItemRepository;
     private final SessionOverrideRepository sessionOverrideRepository;
+    private final WalkInOrderRepository walkInOrderRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -88,7 +90,7 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
 
         return parkingZoneRepository.findByStatusOrderByIdAsc(1).stream()
                 .map(zone -> {
-                    long used = reservationRepository.countOverlapping(zone.getId(), date, start, end);
+                    long used = usedSeats(zone.getId(), date, start, end);
                     int available = (int) Math.max(zone.getCapacity() - used, 0);
                     return new ZoneAvailabilityResponse(zone.getId(), zone.getName(), zone.getCapacity(), available);
                 })
@@ -111,11 +113,17 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
             LocalTime end = start.plusMinutes(duration);
             int available = 0;
             for (ParkingZone zone : zones) {
-                long used = reservationRepository.countOverlapping(zone.getId(), date, start, end);
+                long used = usedSeats(zone.getId(), date, start, end);
                 available += (int) Math.max(zone.getCapacity() - used, 0);
             }
             slots.add(new SlotAvailabilityResponse(start.format(SLOT_FORMAT), available));
         }
         return slots;
+    }
+
+    /** 已用車位 = 線上預約 + 還沒完成的現場單（兩邊共用名額） */
+    private long usedSeats(Long zoneId, LocalDate date, LocalTime start, LocalTime end) {
+        return reservationRepository.countOverlapping(zoneId, date, start, end)
+                + walkInOrderRepository.countActiveInZoneOverlapping(zoneId, date, start, end);
     }
 }

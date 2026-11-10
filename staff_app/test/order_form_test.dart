@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:staff_app/models/availability.dart';
+import 'package:staff_app/models/customer.dart';
 import 'package:staff_app/models/employee.dart';
 import 'package:staff_app/models/order.dart';
 import 'package:staff_app/models/plate.dart';
@@ -212,5 +214,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('該時段已額滿'), findsOneWidget);
     expect(_amountText(tester), 'NT\$ 300');
+  });
+  testWidgets('顯示各停車區剩餘車位，可指定停車區並帶入訂單', (tester) async {
+    _tall(tester);
+    NewOrder? sent;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: OrderForm(
+          services: _services,
+          employees: _employees,
+          onSubmit: (o) async {
+            sent = o;
+            return null;
+          },
+          loadAvailability: (_) async => const StaffAvailability(
+            end: '15:30',
+            zones: [
+              ZoneAvailability(id: 1, name: 'A區', capacity: 2, available: 0),
+              ZoneAvailability(id: 2, name: 'B區', capacity: 2, available: 1),
+            ],
+            busyEmployeeIds: {1},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('A區・已滿'), findsOneWidget);
+    expect(find.text('B區・剩 1'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('plate-field')), 'abc1234');
+    await tester.tap(find.byKey(const Key('service-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('zone-2')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('order-submit')));
+    await tester.pumpAndSettle();
+    expect(sent!.zoneId, 2);
+  });
+
+  testWidgets('車牌對到會員時顯示會員卡並帶 memberId', (tester) async {
+    _tall(tester);
+    NewOrder? sent;
+    String? lookedUp;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: OrderForm(
+          services: _services,
+          employees: _employees,
+          onSubmit: (o) async {
+            sent = o;
+            return null;
+          },
+          lookupCustomer: (plate, phone) async {
+            lookedUp = plate;
+            return const CustomerInfo(
+                memberId: 7, memberName: '王小美', memberPhone: '0912345678',
+                lineBound: true, visitCount: 3);
+          },
+        ),
+      ),
+    ));
+    await tester.enterText(find.byKey(const Key('plate-field')), 'abc1234');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(lookedUp, 'ABC-1234');
+    expect(find.byKey(const Key('customer-card')), findsOneWidget);
+    expect(find.textContaining('會員 王小美'), findsOneWidget);
+    expect(find.textContaining('第 4 次來店'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('fill-member-phone')));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byKey(const Key('phone-field'))).controller!.text,
+        '0912345678');
+
+    await tester.tap(find.byKey(const Key('service-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('order-submit')));
+    await tester.pumpAndSettle();
+    expect(sent!.memberId, 7);
   });
 }

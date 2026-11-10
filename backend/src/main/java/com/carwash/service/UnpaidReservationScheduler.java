@@ -4,6 +4,7 @@ import com.carwash.entity.Reservation;
 import com.carwash.repository.ReservationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +22,7 @@ public class UnpaidReservationScheduler {
     private final ReservationService reservationService;
 
     @Scheduled(fixedDelay = 60_000)
+    @SchedulerLock(name = "cancelUnpaidCreditCardReservations", lockAtMostFor = "PT5M", lockAtLeastFor = "PT20S")
     public void cancelUnpaidCreditCardReservations() {
         LocalDateTime cutoff = LocalDateTime.now().minusHours(PAYMENT_TIMEOUT_HOURS);
         for (Reservation r : reservationRepository.findUnpaidCreditCardBefore(cutoff)) {

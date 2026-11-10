@@ -3,3 +3,7 @@
 
 # 部署筆記(含主機 IP 與金鑰路徑),不要公開
 backend/note/open.txt
+
+# 資料庫備份設定與備份檔（含密碼／個資）
+backup.env
+backups/

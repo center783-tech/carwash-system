@@ -16,6 +16,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -53,6 +54,8 @@ public class SecurityConfig {
             "/api/admin/login",
             "/api/payments/newebpay/notify",   // 藍新 NotifyURL，無 JWT，靠 TradeSha 驗證
             "/api/payments/newebpay/return",   // 藍新 ReturnURL，使用者瀏覽器導回
+            "/actuator/health",                // 部署後健康檢查；Nginx 只轉發 /api/，外部連不到
+            "/actuator/health/**",
             "/swagger-ui/**",
             "/v3/api-docs/**"
     };
@@ -72,6 +75,9 @@ public class SecurityConfig {
                         .authenticationEntryPoint(jwtAuthenticationEntryPoint)
                         .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
+                        // SSE 推播連線結束時 Tomcat 會做一次非同步分派（沒有 JWT），
+                        // 原本的請求已在第一次分派驗過權限，這裡放行，否則會在已送出的回應上報錯
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         // 後台服務清單含已下架項目，必須放在下面公開的 GET /api/services/** 之前
                         .requestMatchers(HttpMethod.GET, "/api/services/admin/**").hasAnyRole("ADMIN", "STAFF")

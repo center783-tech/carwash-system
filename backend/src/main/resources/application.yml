@@ -140,3 +140,19 @@ gemini:
   api-key: ${GEMINI_API_KEY:}
   model: ${GEMINI_MODEL:gemini-3.6-flash}
   max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:2048}
+
+# 健康檢查：只開放 /actuator/health，且不顯示細節（部署腳本與監控用）
+# Nginx 只轉發 /api/，所以 /actuator 從外面連不到，只能在主機上 curl http://127.0.0.1:8081/actuator/health
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+  health:
+    mail:
+      enabled: false   # Gmail SMTP 偶爾連不上不該讓整個服務被判定為掛掉

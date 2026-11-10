@@ -19,6 +19,9 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByGoogleSub(String googleSub);
 
+    /** 現場用電話找會員；電話沒有唯一限制，取最早註冊的那位 */
+    Optional<Member> findFirstByPhoneOrderByIdAsc(String phone);
+
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);

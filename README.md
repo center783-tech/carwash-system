@@ -49,7 +49,7 @@ carwash-system/
 │   │   └── config/          Security、Redis、MinIO、藍新金流等設定
 │   ├── src/main/resources/
 │   │   ├── application.yml
-│   │   └── db/migration/    Flyway 資料表腳本(V001 ~ V021)
+│   │   └── db/migration/    Flyway 資料表腳本(V001 ~ V034)
 │   ├── Dockerfile
 │   └── .env.example         後端環境變數範本
 ├── frontend/                Vue 3 前端
@@ -57,6 +57,8 @@ carwash-system/
 │   ├── src/api/             API 呼叫
 │   ├── nginx/default.conf   容器內 Nginx 設定
 │   └── Dockerfile
+├── staff_app/               Flutter 現場操作台(平板)
+├── scripts/backup-mysql.sh  資料庫每日備份腳本
 ├── docker-compose.yml       MySQL + Redis + MinIO + 後端 + 前端
 ├── .env.example             docker-compose 用的環境變數範本
 └── .github/workflows/deploy.yml   測試與部署到 EC2
@@ -164,6 +166,51 @@ npm run dev
 | `/api/zones/**` | 停車區名額 |
 | `/api/admin/**` | 後台登入、報表、公休日、停車區管理 |
 | `/api/files/**` | 圖片上傳 |
+
+## 線上預約與現場操作台互通
+
+- **共用車位名額**:現場單會佔用一個停車區車位,從開單到按「完成」(車開走)為止。
+  線上可預約時段 = 停車區容量 − 線上預約 − 還沒完成的現場單;現場開單時也會扣掉接下來的線上預約。
+  車位已滿或指派的員工正在忙時,後端回 `409`,平板跳出確認視窗,按「仍要繼續」才會建立(`force=true`)。
+- **即時推播**:平板連 `GET /api/staff/events`(SSE),預約、付款、現場單一有變動就立刻重新載入;
+  推播斷線時自動退回每 20 秒輪詢。後端連線放在記憶體,只適用單台後端。
+- **斷網暫存**:平板連不到伺服器時,已收現金的現場單先存在平板,恢復連線後自動補送;
+  每張單帶 `clientRequestId`,重送不會重複建單。
+- **現場客人對應會員**:平板輸入車牌或電話時查 `GET /api/staff/customers/lookup`,
+  對到會員就把現場單掛到會員身上,並顯示來店次數與可用優惠券。
+
+**EC2 上的 Nginx 需要加這段**(放在 `location /api/` 之前),否則推播會被緩衝或 60 秒就斷線:
+
+```nginx
+location /api/staff/events {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 1h;
+}
+```
+
+## 維運
+
+- **健康檢查**:`curl http://127.0.0.1:8081/actuator/health`(只在主機上連得到,Nginx 沒有轉發 `/actuator`)。
+  部署流程會等它回 `UP` 才算成功,否則自動回滾。
+- **排程鎖**:`@Scheduled` 排程加了 ShedLock(`shedlock` 資料表),之後開多台後端也不會重複執行。
+- **資料庫備份**:
+
+  ```bash
+  cp scripts/backup.env.example /home/ubuntu/carwash/backup.env   # 填入 DB 帳密
+  chmod 600 /home/ubuntu/carwash/backup.env
+  bash scripts/backup-mysql.sh                                    # 先手動跑一次確認
+  crontab -e   # 加入:17 3 * * * /home/ubuntu/carwash/scripts/backup-mysql.sh >> /home/ubuntu/carwash/backups/backup.log 2>&1
+  ```
+
+  預設保留 14 天;MySQL 搬進 Docker 後在 `backup.env` 填 `MYSQL_CONTAINER`;
+  設定 `BACKUP_S3_URI` 會另外上傳一份到 S3。還原方式寫在腳本開頭。
 
 ## 測試
 

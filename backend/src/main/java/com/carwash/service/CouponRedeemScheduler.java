@@ -1,6 +1,7 @@
 package com.carwash.service;
 
 import lombok.RequiredArgsConstructor;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,7 @@ public class CouponRedeemScheduler {
     private final CouponService couponService;
 
     @Scheduled(fixedDelay = 30_000)
+    @SchedulerLock(name = "expireOverdueRedemptions", lockAtMostFor = "PT2M", lockAtLeastFor = "PT10S")
     public void expireOverdueRedemptions() {
         couponService.expireOverdueRedemptions();
     }

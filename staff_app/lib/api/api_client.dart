@@ -79,12 +79,13 @@ class ApiClient {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.sendTimeout:
-        return ApiException('連線逾時，請檢查網路後重試', status);
+        return ApiException('連線逾時，請檢查網路後重試', status, true);
       case DioExceptionType.connectionError:
-        return ApiException('無法連線到伺服器，請檢查網路', status);
+        return ApiException('無法連線到伺服器，請檢查網路', status, true);
       default:
+        // 沒有 HTTP 狀態碼（例如 SocketException）也當成網路問題
         return ApiException(
-            status == null ? '網路錯誤' : '伺服器錯誤（$status）', status);
+            status == null ? '網路錯誤' : '伺服器錯誤（$status）', status, status == null);
     }
   }
 }
