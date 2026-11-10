@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+    # 只改平板 App 時不重新部署後端（平板 App 由 staff-app.yml 處理），
+    # 避免兩個 workflow 同時連 EC2、後端重啟把小主機的 CPU 吃滿
+    paths-ignore:
+      - staff_app/**
+      - .github/workflows/staff-app.yml
   workflow_dispatch:
 
 permissions:

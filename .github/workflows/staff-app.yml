@@ -125,15 +125,22 @@ jobs:
 
       # 先傳 APK，最後才換 latest.json，平板不會在 APK 還沒傳完時就收到更新通知。
       # 檔案放在 $APP_DIR/staff-app，再從前端網站資料夾建連結，網址是 https://<網域>/staff-app/
+      # 正常 30 秒內完成；EC2 太忙或連線卡住時 3 分鐘就失敗，不用乾等到整個 job 逾時
       - name: Upload APK and latest.json
+        timeout-minutes: 3
         env:
           EC2_HOST: ${{ vars.EC2_HOST }}
           EC2_USER: ${{ vars.EC2_USER }}
         run: |
-          SSH_OPTS="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10"
+          # ServerAlive：連線 60 秒沒回應就斷開，不會無限期卡住
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+          echo "建立資料夾…"
           ssh $SSH_OPTS "$EC2_USER@$EC2_HOST" "mkdir -p $APP_DIR/staff-app"
+          echo "上傳 APK（$(du -h dist/*.apk | cut -f1)）…"
           scp $SSH_OPTS dist/*.apk "$EC2_USER@$EC2_HOST:$APP_DIR/staff-app/"
+          echo "上傳 latest.json…"
           scp $SSH_OPTS dist/latest.json "$EC2_USER@$EC2_HOST:$APP_DIR/staff-app/latest.json.new"
+          echo "切換到新版…"
           ssh $SSH_OPTS "$EC2_USER@$EC2_HOST" "APP_DIR=$APP_DIR bash -se" <<'REMOTE_SCRIPT'
           set -eu
           cd "$APP_DIR/staff-app"
