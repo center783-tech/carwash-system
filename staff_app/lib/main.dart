@@ -33,19 +33,20 @@ Future<void> main() async {
   const store = SecureSessionStore();
   final client = ApiClient();
   final http = HttpStaffApi(client);
-  final StaffApi staffApi =
-      AppConfig.useMockStaff ? MockStaffApi(http) : http;
+  final StaffApi staffApi = AppConfig.useMockStaff ? MockStaffApi(http) : http;
   final auth = AuthProvider(client, store)..restore();
 
-  runApp(MultiProvider(
-    providers: [
-      ChangeNotifierProvider.value(value: auth),
-      Provider<ApiClient>.value(value: client),
-      Provider<StaffApi>.value(value: staffApi),
-      Provider<SessionStore>.value(value: store),
-    ],
-    child: const CarwashStaffApp(),
-  ));
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: auth),
+        Provider<ApiClient>.value(value: client),
+        Provider<StaffApi>.value(value: staffApi),
+        Provider<SessionStore>.value(value: store),
+      ],
+      child: const CarwashStaffApp(),
+    ),
+  );
 }
 
 class CarwashStaffApp extends StatelessWidget {
@@ -61,13 +62,15 @@ class CarwashStaffApp extends StatelessWidget {
       locale: const Locale('zh', 'TW'),
       supportedLocales: const [Locale('zh', 'TW')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: Consumer<AuthProvider>(
-        builder: (context, auth, _) => switch (auth.status) {
-          AuthStatus.unknown => const Scaffold(
-              body: Center(child: CircularProgressIndicator())),
-          AuthStatus.loggedOut => const LoginScreen(),
-          // 登出後重新進入會建立新的 ConsoleProvider，狀態不殘留。
-          AuthStatus.loggedIn => ChangeNotifierProvider(
+      home: _ExitGuard(
+        child: Consumer<AuthProvider>(
+          builder: (context, auth, _) => switch (auth.status) {
+            AuthStatus.unknown => const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            ),
+            AuthStatus.loggedOut => const LoginScreen(),
+            // 登出後重新進入會建立新的 ConsoleProvider，狀態不殘留。
+            AuthStatus.loggedIn => ChangeNotifierProvider(
               create: (_) => ConsoleProvider(
                 context.read<StaffApi>(),
                 context.read<SessionStore>(),
@@ -79,8 +82,46 @@ class CarwashStaffApp extends StatelessWidget {
               )..init(),
               child: const ConsoleScreen(),
             ),
-        },
+          },
+        ),
       ),
+    );
+  }
+}
+
+/// 首頁按返回鍵不直接退出，先跳確認視窗，避免現場誤觸把操作台關掉。
+class _ExitGuard extends StatelessWidget {
+  const _ExitGuard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('退出程式'),
+            content: const Text('確定要退出操作台嗎？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                key: const Key('confirm-exit'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('確定'),
+              ),
+            ],
+          ),
+        );
+        if (ok == true) await SystemNavigator.pop();
+      },
+      child: child,
     );
   }
 }
