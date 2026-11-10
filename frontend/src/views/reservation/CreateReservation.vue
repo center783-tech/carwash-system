@@ -236,6 +236,17 @@
       </div>
     </div>
 
+    <!-- LINE／Google 登入的會員沒有手機：送出前在這裡補填，存到會員資料後直接送出預約 -->
+    <el-dialog v-model="phoneDialogVisible" title="請填寫聯絡手機" width="min(420px, 92vw)">
+      <p class="pay-dialog__hint">預約需要聯絡手機，店家有狀況（例如延誤、改時段）時才能聯絡您。填寫後會存到個人資料，下次不用再填。</p>
+      <el-input v-model="phoneInput" placeholder="0912345678" maxlength="20" size="large" @keyup.enter="savePhoneAndSubmit" />
+      <p class="phone-dialog__rule">09 開頭共 10 碼</p>
+      <template #footer>
+        <el-button @click="phoneDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingPhone" @click="savePhoneAndSubmit">儲存並送出預約</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="payDialogVisible" title="選擇付款方式" width="min(420px, 92vw)" :show-close="true" @closed="pickPayMethod(null)">
       <p class="pay-dialog__hint">預約已建立。線上付款成功後預約會自動確認；選「稍後再付」可之後到「我的預約」付款。</p>
       <div class="pay-dialog__actions">
@@ -252,7 +263,8 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listServices } from '@/api/service'
-import { listVehicles } from '@/api/member'
+import { listVehicles, getMember, updateProfile } from '@/api/member'
+import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
 import { listMyCoupons } from '@/api/coupon'
 import { createReservation } from '@/api/reservation'
 import { payByNewebPay, chooseCashPayment } from '@/api/payment'
@@ -510,7 +522,45 @@ function pickPayMethod(method) {
   resolve(method)
 }
 
+// 會員資料（看有沒有手機）；進頁面時就載入，送出前才不用多等一次
+const member = ref(null)
+const phoneDialogVisible = ref(false)
+const phoneInput = ref('')
+const savingPhone = ref(false)
+
+async function savePhoneAndSubmit() {
+  if (!isValidPhone(phoneInput.value)) {
+    ElMessage.warning(PHONE_MESSAGE)
+    return
+  }
+  savingPhone.value = true
+  try {
+    // 後端會整筆覆蓋，姓名、頭像照原本的帶回去
+    member.value = await updateProfile(authStore.userId, {
+      realName: member.value?.realName,
+      phone: phoneInput.value,
+      avatarUrl: member.value?.avatarUrl
+    })
+    phoneDialogVisible.value = false
+  } finally {
+    savingPhone.value = false
+  }
+  handleSubmit()
+}
+
 async function handleSubmit() {
+  if (!member.value) {
+    try {
+      member.value = await getMember(authStore.userId)
+    } catch {
+      // 讀不到就照常送出，沒手機的話後端會擋下並顯示訊息
+    }
+  }
+  if (member.value && !member.value.phone) {
+    phoneInput.value = ''
+    phoneDialogVisible.value = true
+    return
+  }
   submitting.value = true
   try {
     const reservation = await createReservation({
@@ -549,6 +599,7 @@ async function handleSubmit() {
 }
 
 onMounted(async () => {
+  getMember(authStore.userId).then((m) => { member.value = m }).catch(() => {})
   services.value = await listServices()
   vehicles.value = await listVehicles(authStore.userId)
   // 只有一輛車就直接選好，少點一次
@@ -561,6 +612,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.phone-dialog__rule {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--ink-text-secondary);
+}
 .pay-dialog__hint {
   margin: 0 0 16px;
   color: var(--ink-text-secondary);

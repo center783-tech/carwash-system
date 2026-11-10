@@ -1,6 +1,7 @@
 package com.carwash.service.impl;
 
 import com.carwash.constant.RedisKeyConstants;
+import com.carwash.constant.RegexConstants;
 import com.carwash.entity.Member;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
@@ -42,6 +43,10 @@ public class MemberServiceImpl implements MemberService {
         if (memberRepository.existsByEmail(member.getEmail())) {
             throw new BusinessException("Email 已被註冊");
         }
+        member.setPhone(normalizePhone(member.getPhone()));
+        if (member.getPhone() == null) {
+            throw new BusinessException("請填寫手機");
+        }
         member.setPassword(passwordEncoder.encode(member.getPassword()));
         member.setStatus(1);
         return memberRepository.save(member);
@@ -75,9 +80,24 @@ public class MemberServiceImpl implements MemberService {
     public Member updateProfile(Long id, Member updates) {
         Member member = getById(id);
         member.setRealName(updates.getRealName());
-        member.setPhone(updates.getPhone());
+        member.setPhone(normalizePhone(updates.getPhone()));
         member.setAvatarUrl(updates.getAvatarUrl());
         return memberRepository.save(member);
+    }
+
+    /**
+     * 手機統一存成 0912345678：去掉空白、橫線、括號後須符合 09 開頭共 10 碼；空白回傳 null（LINE 會員可先不填）。
+     * 現場操作台用手機查會員，格式一致才查得到。
+     */
+    static String normalizePhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        String digits = phone.replaceAll("[\\s\\-()]", "");
+        if (!digits.matches(RegexConstants.PHONE_REGEX)) {
+            throw new BusinessException("手機格式不正確，請輸入 09 開頭的 10 碼數字");
+        }
+        return digits;
     }
 
     @Override

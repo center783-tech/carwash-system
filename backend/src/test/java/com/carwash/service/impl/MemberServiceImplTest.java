@@ -88,6 +88,29 @@ class MemberServiceImplTest {
     }
 
     @Test
+    void normalizePhone_stripsSeparators_andRejectsInvalid() {
+        assertThat(MemberServiceImpl.normalizePhone("0912-345-678")).isEqualTo("0912345678");
+        assertThat(MemberServiceImpl.normalizePhone(" 0912 345 678 ")).isEqualTo("0912345678");
+        assertThat(MemberServiceImpl.normalizePhone("")).isNull();
+        assertThat(MemberServiceImpl.normalizePhone(null)).isNull();
+        assertThatThrownBy(() -> MemberServiceImpl.normalizePhone("02-12345678"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("手機格式不正確");
+    }
+
+    @Test
+    void register_invalidPhone_throwsBusinessException() {
+        Member newMember = Member.builder().username("newuser").email("new@example.com").phone("12345").build();
+        when(memberRepository.existsByUsername("newuser")).thenReturn(false);
+        when(memberRepository.existsByEmail("new@example.com")).thenReturn(false);
+
+        assertThatThrownBy(() -> memberService.register(newMember))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("手機格式不正確");
+        verify(memberRepository, never()).save(any());
+    }
+
+    @Test
     void register_duplicateUsername_throwsBusinessException() {
         Member newMember = Member.builder().username("testuser").email("x@example.com").build();
         when(memberRepository.existsByUsername("testuser")).thenReturn(true);

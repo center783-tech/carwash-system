@@ -51,6 +51,10 @@ public class ReservationServiceImpl implements ReservationService {
 
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Member", memberId));
+        // LINE／Google 登入建立的會員沒有手機：預約前一定要補，店家才聯絡得到（前端會先跳視窗請他填）
+        if (member.getPhone() == null || member.getPhone().isBlank()) {
+            throw new BusinessException("請先填寫聯絡手機再預約");
+        }
         Vehicle vehicle = vehicleRepository.findById(vehicleId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Vehicle", vehicleId));
         if (serviceIds == null || serviceIds.isEmpty()) {

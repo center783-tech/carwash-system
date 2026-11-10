@@ -55,7 +55,7 @@ class ReservationServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        member = Member.builder().id(1L).username("member1").build();
+        member = Member.builder().id(1L).username("member1").phone("0912345678").build();
         vehicle = Vehicle.builder().id(1L).member(member).plateNumber("ABC-1234").build();
         serviceItem = ServiceItem.builder().id(1L).name("精緻洗車").price(new BigDecimal("300")).durationMinutes(30).build();
         employee = Employee.builder().id(1L).name("小明").status(1).build();
@@ -119,6 +119,17 @@ class ReservationServiceImplTest {
         assertThat(result.getTotalAmount()).isEqualByComparingTo("800");
         assertThat(result.getTimeSlotEnd()).isEqualTo(LocalTime.of(11, 30));
         assertThat(result.serviceNames()).isEqualTo("打蠟、精緻洗車");
+    }
+
+    @Test
+    void createReservation_memberWithoutPhone_throwsBusinessException() {
+        member.setPhone(null); // LINE 登入建立的會員
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("手機");
+        verify(reservationRepository, never()).save(any());
     }
 
     @Test

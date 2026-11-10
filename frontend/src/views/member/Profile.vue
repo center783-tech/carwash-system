@@ -14,7 +14,8 @@
           <el-input v-model="profileForm.realName" />
         </el-form-item>
         <el-form-item label="手機">
-          <el-input v-model="profileForm.phone" />
+          <el-input v-model="profileForm.phone" placeholder="0912345678" maxlength="20" />
+          <div class="code-hint">09 開頭共 10 碼；預約前必須填寫，店家才能聯絡您</div>
         </el-form-item>
         <el-button type="primary" :loading="savingProfile" native-type="submit">儲存變更</el-button>
       </el-form>
@@ -52,6 +53,7 @@ import { getMember, updateProfile, changePassword, sendPasswordCode } from '@/ap
 import { useAuthStore } from '@/store/auth'
 import PasswordRules from '@/components/PasswordRules.vue'
 import { isValidPassword, PASSWORD_MESSAGE, PASSWORD_PLACEHOLDER } from '@/utils/password'
+import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
 
 const CODE_COOLDOWN_SECONDS = 60
 
@@ -70,9 +72,19 @@ async function fetchProfile() {
 }
 
 async function handleUpdateProfile() {
+  if (profileForm.phone && !isValidPhone(profileForm.phone)) {
+    ElMessage.warning(PHONE_MESSAGE)
+    return
+  }
   savingProfile.value = true
   try {
-    await updateProfile(authStore.userId, { realName: profileForm.realName, phone: profileForm.phone })
+    // 後端會整筆覆蓋，頭像也要帶上，不然會被清掉
+    const saved = await updateProfile(authStore.userId, {
+      realName: profileForm.realName,
+      phone: profileForm.phone,
+      avatarUrl: profileForm.avatarUrl
+    })
+    profileForm.phone = saved?.phone ?? profileForm.phone
     ElMessage.success('個人資料已更新')
   } finally {
     savingProfile.value = false

@@ -1,6 +1,7 @@
 // LIFF：在 LINE App 裡開啟網站時，直接用 LINE 身分自動登入（不用跳授權頁）。
 // 一般瀏覽器不載入 LIFF SDK，維持原本登入頁的「使用 LINE 登入」按鈕。
 import { liffLogin } from '@/api/member'
+import { remindMissingPhone } from '@/utils/phone'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -49,6 +50,7 @@ export async function liffAutoLogin(authStore) {
     if (!idToken) return
 
     authStore.setAuth(await liffLogin(idToken))
+    remindMissingPhone(authStore.userId) // 不等它，不拖慢開站
   } catch (e) {
     // LIFF 自動登入失敗不影響一般使用，使用者仍可手動登入
     console.warn('LIFF 自動登入失敗', e)

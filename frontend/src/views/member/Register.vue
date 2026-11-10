@@ -18,7 +18,7 @@
         </el-form-item>
         <el-form-item label="手機">
           <el-input v-model="form.phone" placeholder="0912345678" maxlength="20" />
-          <p class="field-rule">必填，方便店家聯絡您，例如 0912345678。</p>
+          <p class="field-rule">必填，09 開頭共 10 碼，例如 0912345678；方便店家聯絡您。</p>
         </el-form-item>
         <el-form-item label="姓名（選填）">
           <el-input v-model="form.realName" />
@@ -41,6 +41,7 @@ import { ElMessage } from 'element-plus'
 import { register } from '@/api/member'
 import PasswordRules from '@/components/PasswordRules.vue'
 import { isValidPassword, PASSWORD_MESSAGE, PASSWORD_PLACEHOLDER } from '@/utils/password'
+import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
 
 const router = useRouter()
 const form = reactive({ username: '', password: '', email: '', phone: '', realName: '' })
@@ -49,6 +50,10 @@ const loading = ref(false)
 async function handleRegister() {
   if (!isValidPassword(form.password)) {
     ElMessage.warning(PASSWORD_MESSAGE)
+    return
+  }
+  if (!isValidPhone(form.phone)) {
+    ElMessage.warning(PHONE_MESSAGE)
     return
   }
   loading.value = true

@@ -59,7 +59,7 @@ export function getMember(id) {
 }
 
 export function updateProfile(id, data) {
-  // data: { realName, phone }
+  // data: { realName, phone, avatarUrl }；後端整筆覆蓋，沒帶的欄位會被清空
   return request.put(`/members/${id}`, data)
 }
 

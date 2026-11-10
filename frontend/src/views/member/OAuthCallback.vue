@@ -24,6 +24,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { lineLogin, googleLogin } from '@/api/member'
 import { useAuthStore } from '@/store/auth'
+import { remindMissingPhone } from '@/utils/phone'
 
 // LINE 與 Google 授權完成後都導回這頁，差別只在呼叫哪支 API（由路由 meta.provider 決定）
 const PROVIDERS = {
@@ -67,6 +68,7 @@ onMounted(async () => {
     authStore.setAuth(await provider.login(code, state))
     ElMessage.success('登入成功')
     router.replace(takeRedirect())
+    remindMissingPhone(authStore.userId)
   } catch (e) {
     errorMessage.value = e?.response?.data?.message || e?.message || `${providerName} 登入失敗，請重新登入`
   }
