@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:staff_app/api/api_client.dart';
+import 'package:staff_app/api/api_exception.dart';
 import 'package:staff_app/api/staff_api.dart';
 import 'package:staff_app/models/employee.dart';
 import 'package:staff_app/models/order.dart';
@@ -29,6 +30,17 @@ class _Api extends FakeStaffApi {
         ].indexed)
           ServiceItem(id: i + 1, name: n, price: 2500),
       ];
+
+  final created = <(NewOrder, int)>[];
+
+  @override
+  Future<int> createOrder(NewOrder o, int operatorId) async {
+    created.add((o, operatorId));
+    return created.length;
+  }
+
+  @override
+  Future<void> pay(int orderId, PayMethod method, num amount, int operatorId) async {}
 }
 
 void main() {
@@ -124,4 +136,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(console.operatorId, 2);
   });
+
+  testWidgets('還沒選操作人就結帳：直接跳出員工名單，選好後建立訂單', (tester) async {
+    await pump(tester);
+    expect(console.operatorId, isNull);
+    await tester.enterText(find.byKey(const Key('plate-field')), 'ABC1234');
+    await tester.tap(find.text('精緻洗車'));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('order-submit')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('operator-picker')), findsOneWidget);
+
+    await tester.tap(find.descendant(
+        of: find.byKey(const Key('operator-picker')),
+        matching: find.text('小王')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(console.operatorId, 1);
+    expect(api.created, hasLength(1));
+    expect(api.created.single.$2, 1);
+  });
+
+  testWidgets('操作人名單沒載到時，結帳會再載一次', (tester) async {
+    final empty = _NoEmployeesYetApi();
+    api = empty;
+    await pump(tester);
+    expect(console.employees, isEmpty);
+    empty.ready = true;
+    await tester.enterText(find.byKey(const Key('plate-field')), 'ABC1234');
+    await tester.tap(find.text('精緻洗車'));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('order-submit')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('operator-picker')), findsOneWidget);
+  });
+}
+
+/// 第一次載入員工名單失敗（開 App 時沒網路），之後才成功。
+class _NoEmployeesYetApi extends _Api {
+  bool ready = false;
+
+  @override
+  Future<List<Employee>> listEmployees() async {
+    if (!ready) throw const ApiException('無法連線到伺服器', null, true);
+    return super.listEmployees();
+  }
 }

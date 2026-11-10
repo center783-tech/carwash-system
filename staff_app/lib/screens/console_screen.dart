@@ -618,7 +618,15 @@ class _FormPane extends StatelessWidget {
     return OrderForm(
       services: c.services,
       employees: c.employees,
-      onSubmit: (o) => c.createAndPay(o, confirm: (m) => _confirmForce(context, m)),
+      onSubmit: (o) async {
+        // 還沒選操作人（例如剛重裝 App）：直接在這裡選，不用回到上方下拉選單
+        if (c.operatorId == null) {
+          final err = await _pickOperator(context, c);
+          if (err != null) return err;
+        }
+        if (!context.mounted) return null;
+        return c.createAndPay(o, confirm: (m) => _confirmForce(context, m));
+      },
       loadAvailability: c.availability,
       lookupCustomer: c.lookupCustomer,
       successText: () => c.lastSubmitQueued
@@ -626,6 +634,39 @@ class _FormPane extends StatelessWidget {
           : '訂單已建立並完成收款',
     );
   }
+}
+
+/// 跳出員工名單選操作人（有 PIN 的要輸入）；選好回傳 null，否則回傳要顯示的訊息。
+Future<String?> _pickOperator(BuildContext context, ConsoleProvider c) async {
+  if (c.employees.isEmpty) await c.reloadEmployees();
+  if (!context.mounted) return null;
+  if (c.employees.isEmpty) return '讀不到員工名單，請確認網路連線後再試一次';
+  final id = await showDialog<int>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      key: const Key('operator-picker'),
+      title: const Text('請先選擇操作人'),
+      children: [
+        for (final e in c.employees)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, e.id),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(e.name, style: const TextStyle(fontSize: 18)),
+                ),
+                if (e.hasPin)
+                  const Icon(Icons.lock_outline, size: 18, color: AppColors.grey),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+  if (id == null || !context.mounted) return '請先選擇操作人';
+  await _selectOperator(context, c, id);
+  return c.operatorId == null ? '請先選擇操作人' : null;
 }
 
 /// 車位已滿或員工正在忙：讓現場人員決定要不要照樣建立／指派。

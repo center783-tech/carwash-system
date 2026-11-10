@@ -86,16 +86,7 @@ class ConsoleProvider extends ChangeNotifier {
     final saved = await _store.read(operatorKey);
     operatorId = int.tryParse(saved ?? '');
     await _pending.load();
-    try {
-      final r = await Future.wait([_api.listEmployees(), _api.listServices()]);
-      employees = r[0] as List<Employee>;
-      services = r[1] as List<ServiceItem>;
-      if (operatorId != null && !employees.any((e) => e.id == operatorId)) {
-        operatorId = null;
-      }
-    } on ApiException catch (e) {
-      queueError = e.message;
-    }
+    await _loadCatalog();
     await refresh();
     initialLoading = false;
     _notify();
@@ -124,6 +115,30 @@ class ConsoleProvider extends ChangeNotifier {
     refresh();
   }
 
+  /// 員工與服務項目；開 App 時網路不通會是空的，之後重新整理時再補載。
+  Future<void> _loadCatalog() async {
+    // 各自載入，一邊失敗不影響另一邊
+    try {
+      employees = await _api.listEmployees();
+      if (operatorId != null && !employees.any((e) => e.id == operatorId)) {
+        operatorId = null;
+      }
+    } on ApiException catch (e) {
+      queueError = e.message;
+    }
+    try {
+      services = await _api.listServices();
+    } on ApiException catch (e) {
+      queueError = e.message;
+    }
+  }
+
+  /// 員工名單是空的時候（開 App 時沒網路）重新載入。
+  Future<void> reloadEmployees() async {
+    await _loadCatalog();
+    _notify();
+  }
+
   Future<void> setOperator(int? id) async {
     operatorId = id;
     if (id == null) {
@@ -138,6 +153,7 @@ class ConsoleProvider extends ChangeNotifier {
     if (_refreshing) return;
     _refreshing = true;
     try {
+      if (employees.isEmpty || services.isEmpty) await _loadCatalog();
       // 現場訂單與線上預約各自載入，一邊失敗不影響另一邊。
       try {
         orders = await _api.todayOrders();

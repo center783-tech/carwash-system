@@ -433,13 +433,20 @@ class _OrderFormState extends State<OrderForm> {
                   children: [
                     const Text('應收（現金）',
                         style: TextStyle(color: Colors.white, fontSize: 16)),
-                    const Spacer(),
-                    Text(formatMoney(_amount),
-                        key: const Key('amount-text'),
-                        style: const TextStyle(
-                            color: AppColors.wax,
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 8),
+                    // 金額位數多時縮小字體，不要超出框
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(formatMoney(_amount),
+                            key: const Key('amount-text'),
+                            style: const TextStyle(
+                                color: AppColors.wax,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ),
                   ],
                 ),
               ),
