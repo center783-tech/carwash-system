@@ -17,17 +17,7 @@
       </div>
       <div class="filter-row">
         <span class="filter-label">自訂日期</span>
-        <el-date-picker
-            v-model="dateRange"
-            type="daterange"
-            unlink-panels
-            range-separator="至"
-            start-placeholder="開始日期"
-            end-placeholder="結束日期"
-            value-format="YYYY-MM-DD"
-            :editable="false"
-            @change="onCustomChange"
-        />
+        <DateRangeSelects v-model="dateRange" @change="onCustomChange" />
       </div>
     </div>
 
@@ -37,6 +27,19 @@
       </el-tab-pane>
     </el-tabs>
 
+    <!-- 分頁放在列表上方，不用捲到最底下才能換頁 -->
+    <div class="desktop-only">
+      <el-pagination
+          v-if="filteredReservations.length > 0"
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :page-sizes="PAGE_SIZES"
+          :total="filteredReservations.length"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          class="pager"
+      />
+    </div>
     <el-table :data="desktopPaged" v-loading="loading" class="desktop-only" @sort-change="onSortChange">
       <el-table-column label="編號" width="90" sortable="custom" column-key="no">
         <template #default="{ row }"><span class="order-no">{{ orderNo(row) }}</span></template>
@@ -86,17 +89,6 @@
         </template>
       </el-table-column>
     </el-table>
-    <el-pagination
-        v-if="filteredReservations.length > 0"
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :page-sizes="PAGE_SIZES"
-        :total="filteredReservations.length"
-        layout="total, sizes, prev, pager, next, jumper"
-        background
-        class="pager desktop-only"
-    />
-
     <!-- 手機版：精簡卡片 -->
     <div class="mobile-only" v-loading="loading">
       <div class="sort-bar">
@@ -106,6 +98,17 @@
         </el-select>
         <el-button size="small" @click="mobileSortAsc = !mobileSortAsc">{{ mobileSortAsc ? '由小到大 ↑' : '由大到小 ↓' }}</el-button>
       </div>
+      <el-pagination
+          v-if="filteredReservations.length > 0"
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="filteredReservations.length"
+          :pager-count="5"
+          layout="prev, pager, next"
+          size="small"
+          background
+          class="pager"
+      />
       <div v-for="row in mobilePaged" :key="row.id" class="rcard">
         <div class="rcard-head">
           <span class="order-no">{{ orderNo(row) }}</span>
@@ -128,17 +131,6 @@
           <el-button v-if="row.status === 'CONFIRMED'" size="small" type="success" @click="handleComplete(row)">標記完成</el-button>
         </div>
       </div>
-      <el-pagination
-          v-if="filteredReservations.length > 0"
-          v-model:current-page="page"
-          :page-size="pageSize"
-          :total="filteredReservations.length"
-          :pager-count="5"
-          layout="prev, pager, next"
-          size="small"
-          background
-          class="pager"
-      />
     </div>
 
     <el-empty v-if="!loading && filteredReservations.length === 0" description="沒有符合的預約紀錄" />
@@ -205,6 +197,7 @@
 import { ref, computed, watch, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
+import DateRangeSelects from '@/components/DateRangeSelects.vue'
 import {
   listReservationsByDateRange, confirmReservation, completeReservation,
   assignEmployee, listAssignableEmployees
@@ -329,8 +322,6 @@ watch(() => filteredReservations.value.length, (n) => {
   const last = Math.max(1, Math.ceil(n / pageSize.value))
   if (page.value > last) page.value = last
 })
-// 手機版換頁時捲回頂端，不然會停在下一頁的最底下
-watch(page, () => window.scrollTo({ top: 0, behavior: 'smooth' }))
 
 const statusMap = {
   PENDING: { text: '待確認', type: 'info' },
@@ -622,8 +613,8 @@ onMounted(fetchData)
 .search-item__sub { margin-top: 2px; font-size: 12px; color: var(--ink-text-secondary); }
 .hit { background: #ffe58f; color: inherit; border-radius: 2px; padding: 0 1px; }
 .pager {
-  margin-top: 16px;
-  justify-content: center;
+  margin-bottom: 12px;
+  justify-content: flex-end;
   flex-wrap: wrap;
   row-gap: 8px;
 }

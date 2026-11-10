@@ -15,18 +15,7 @@
       </div>
       <div class="filter-row">
         <span class="filter-label">自訂日期</span>
-        <el-date-picker
-            v-model="dateRange"
-            type="daterange"
-            unlink-panels
-            range-separator="至"
-            start-placeholder="開始日期"
-            end-placeholder="結束日期"
-            value-format="YYYY-MM-DD"
-            :editable="false"
-            :clearable="false"
-            @change="onCustomChange"
-        />
+        <DateRangeSelects v-model="dateRange" :years-forward="0" @change="onCustomChange" />
       </div>
       <div class="filter-row">
         <span class="filter-label">搜尋</span>
@@ -40,15 +29,29 @@
       <div class="summary__item"><span>實收現金</span><strong>NT$ {{ paidTotal.toLocaleString() }}</strong></div>
     </div>
 
-    <el-table :data="rows" v-loading="loading" class="desktop-only" :default-sort="{ prop: 'orderDate', order: 'descending' }">
+    <!-- 分頁放在列表上方，不用捲到最底下才能換頁 -->
+    <div class="desktop-only">
+      <el-pagination
+          v-if="rows.length > 0"
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :page-sizes="PAGE_SIZES"
+          :total="rows.length"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          class="pager"
+      />
+    </div>
+    <el-table :data="paged" v-loading="loading" class="desktop-only"
+              :default-sort="{ prop: 'orderDate', order: 'descending' }" @sort-change="onSortChange">
       <el-table-column label="編號" width="80">
         <template #default="{ row }"><span class="order-no">W{{ row.id }}</span></template>
       </el-table-column>
-      <el-table-column prop="orderDate" label="日期" width="120" sortable />
+      <el-table-column prop="orderDate" label="日期" width="120" sortable="custom" column-key="date" />
       <el-table-column label="時間" width="80">
         <template #default="{ row }">{{ row.orderTime?.slice(0, 5) }}</template>
       </el-table-column>
-      <el-table-column prop="plateNumber" label="車牌" sortable />
+      <el-table-column prop="plateNumber" label="車牌" sortable="custom" column-key="plate" />
       <el-table-column prop="phone" label="電話" />
       <el-table-column prop="serviceName" label="服務項目" min-width="140" />
       <el-table-column label="負責員工">
@@ -60,7 +63,7 @@
       <el-table-column label="折扣" align="right">
         <template #default="{ row }">{{ row.discountAmount > 0 ? '-' + row.discountAmount : '—' }}</template>
       </el-table-column>
-      <el-table-column label="實收" align="right" sortable :sort-method="(a, b) => (a.paidAmount ?? 0) - (b.paidAmount ?? 0)">
+      <el-table-column label="實收" align="right" sortable="custom" column-key="paid">
         <template #default="{ row }">
           <strong v-if="row.paidAmount != null">{{ row.paidAmount }}</strong>
           <span v-else class="muted">應收 {{ row.payableAmount }}</span>
@@ -83,7 +86,18 @@
 
     <!-- 手機版：精簡卡片 -->
     <div class="mobile-only" v-loading="loading">
-      <div v-for="row in rows" :key="row.id" class="rcard">
+      <el-pagination
+          v-if="rows.length > 0"
+          v-model:current-page="page"
+          :page-size="pageSize"
+          :total="rows.length"
+          :pager-count="5"
+          layout="prev, pager, next"
+          size="small"
+          background
+          class="pager"
+      />
+      <div v-for="row in paged" :key="row.id" class="rcard">
         <div class="rcard-head">
           <span class="order-no">W{{ row.id }}</span>
           <span class="rcard-time">{{ row.orderDate.slice(5) }} {{ row.orderTime?.slice(0, 5) }}</span>
@@ -108,9 +122,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
+import DateRangeSelects from '@/components/DateRangeSelects.vue'
 import { listWalkInOrders } from '@/api/admin'
 
 const loading = ref(false)
@@ -153,6 +168,36 @@ const rows = computed(() => {
     return words.every((w) => text.includes(w))
   })
 })
+// 排序改由這裡排全部資料再分頁，點表頭才會跨頁排序；預設日期時間新的在前（手機版也用這個順序）
+const cmp = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'zh-Hant')
+const sorters = {
+  date: (a, b) => cmp(`${a.orderDate} ${a.orderTime}`, `${b.orderDate} ${b.orderTime}`),
+  plate: (a, b) => cmp(a.plateNumber, b.plateNumber),
+  paid: (a, b) => (a.paidAmount ?? 0) - (b.paidAmount ?? 0)
+}
+const sort = ref({ key: 'date', order: 'descending' })
+function onSortChange({ column, order }) {
+  sort.value = { key: order ? column?.columnKey : null, order }
+}
+const sorted = computed(() => {
+  const fn = sorters[sort.value.key]
+  if (!fn) return rows.value
+  const dir = sort.value.order === 'descending' ? -1 : 1
+  return [...rows.value].sort((a, b) => fn(a, b) * dir)
+})
+
+// ------- 分頁 -------
+// 換日期、搜尋、排序或每頁筆數時回到第 1 頁
+const PAGE_SIZES = [10, 20, 50, 100]
+const page = ref(1)
+const pageSize = ref(20)
+const paged = computed(() => sorted.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+watch([dateRange, keyword, sort, pageSize], () => { page.value = 1 })
+watch(() => rows.value.length, (n) => {
+  const last = Math.max(1, Math.ceil(n / pageSize.value))
+  if (page.value > last) page.value = last
+})
+
 const paidRows = computed(() => rows.value.filter((r) => r.paidAt))
 const paidCount = computed(() => paidRows.value.length)
 const paidTotal = computed(() => paidRows.value.reduce((sum, r) => sum + Number(r.paidAmount || 0), 0))
@@ -238,6 +283,12 @@ onMounted(() => {
 }
 .muted {
   color: var(--ink-text-secondary);
+}
+.pager {
+  margin-bottom: 12px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  row-gap: 8px;
 }
 .mobile-only { display: none; }
 .rcard {
