@@ -1,8 +1,8 @@
 package com.carwash.controller.dto;
 
+import com.carwash.constant.RegexConstants;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
@@ -12,7 +12,7 @@ public class ChangePasswordRequest {
     private String oldPassword;
 
     @NotBlank(message = "請輸入新密碼")
-    @Size(min = 8, message = "新密碼長度至少 8 字元")
+    @Pattern(regexp = RegexConstants.PASSWORD_REGEX, message = RegexConstants.PASSWORD_MESSAGE)
     private String newPassword;
 
     @NotBlank(message = "請輸入 Email 驗證碼")

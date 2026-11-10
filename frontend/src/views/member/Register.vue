@@ -5,16 +5,20 @@
       <h2>會員註冊</h2>
       <el-form :model="form" label-position="top" @submit.prevent="handleRegister">
         <el-form-item label="帳號">
-          <el-input v-model="form.username" placeholder="4~50 字元" />
+          <el-input v-model="form.username" placeholder="4~50 字元" maxlength="50" />
+          <p class="field-rule">4~50 字元，不能和其他會員重複；登入時使用。</p>
         </el-form-item>
         <el-form-item label="密碼">
-          <el-input v-model="form.password" type="password" placeholder="至少 8 字元" show-password />
+          <el-input v-model="form.password" type="password" :placeholder="PASSWORD_PLACEHOLDER" show-password />
+          <PasswordRules :password="form.password" />
         </el-form-item>
         <el-form-item label="Email">
           <el-input v-model="form.email" placeholder="example@mail.com" />
+          <p class="field-rule">必填，不能和其他會員重複；用來接收預約通知、找回帳號與重設密碼。</p>
         </el-form-item>
         <el-form-item label="手機">
-          <el-input v-model="form.phone" placeholder="0912345678" />
+          <el-input v-model="form.phone" placeholder="0912345678" maxlength="20" />
+          <p class="field-rule">必填，方便店家聯絡您，例如 0912345678。</p>
         </el-form-item>
         <el-form-item label="姓名（選填）">
           <el-input v-model="form.realName" />
@@ -35,12 +39,18 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { register } from '@/api/member'
+import PasswordRules from '@/components/PasswordRules.vue'
+import { isValidPassword, PASSWORD_MESSAGE, PASSWORD_PLACEHOLDER } from '@/utils/password'
 
 const router = useRouter()
 const form = reactive({ username: '', password: '', email: '', phone: '', realName: '' })
 const loading = ref(false)
 
 async function handleRegister() {
+  if (!isValidPassword(form.password)) {
+    ElMessage.warning(PASSWORD_MESSAGE)
+    return
+  }
   loading.value = true
   try {
     await register(form)
@@ -72,6 +82,13 @@ async function handleRegister() {
   color: var(--rinse-deep);
   text-decoration: none;
   margin-bottom: 4px;
+}
+.field-rule {
+  width: 100%;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
 }
 .auth-links {
   margin-top: 12px;

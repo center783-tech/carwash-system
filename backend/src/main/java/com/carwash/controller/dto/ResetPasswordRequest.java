@@ -12,6 +12,6 @@ public class ResetPasswordRequest {
     private String token;
 
     @NotBlank(message = "請輸入新密碼")
-    @Pattern(regexp = RegexConstants.PASSWORD_REGEX, message = "密碼至少 8 碼，需同時包含英文字母與數字")
+    @Pattern(regexp = RegexConstants.PASSWORD_REGEX, message = RegexConstants.PASSWORD_MESSAGE)
     private String newPassword;
 }

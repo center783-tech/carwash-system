@@ -1,7 +1,9 @@
 package com.carwash.controller.dto;
 
+import com.carwash.constant.RegexConstants;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -13,7 +15,7 @@ public class RegisterRequest {
     private String username;
 
     @NotBlank(message = "密碼不可為空")
-    @Size(min = 8, message = "密碼長度至少 8 字元")
+    @Pattern(regexp = RegexConstants.PASSWORD_REGEX, message = RegexConstants.PASSWORD_MESSAGE)
     private String password;
 
     @NotBlank(message = "Email 不可為空")

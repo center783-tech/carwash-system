@@ -42,13 +42,8 @@
             <p class="field-rule">3~50 字，不能和現有帳號重複；登入時要輸入完全一樣的帳號。</p>
           </el-form-item>
           <el-form-item label="密碼" prop="password">
-            <el-input v-model="form.password" type="password" show-password placeholder="至少 8 碼，含大小寫英文與數字" />
-            <!-- 邊打邊打勾，不用等送出才知道哪一條沒符合 -->
-            <ul class="pw-rules">
-              <li v-for="r in PASSWORD_RULES" :key="r.text" :class="{ ok: r.test(form.password) }">
-                {{ r.test(form.password) ? '✓' : '・' }} {{ r.text }}
-              </li>
-            </ul>
+            <el-input v-model="form.password" type="password" show-password :placeholder="PASSWORD_PLACEHOLDER" />
+            <PasswordRules :password="form.password" />
           </el-form-item>
           <el-form-item label="角色" prop="role">
             <el-select v-model="form.role" style="width: 100%">
@@ -71,6 +66,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAccounts, createAccount, updateAccountStatus } from '@/api/account'
 import { useAdminAuthStore } from '@/store/auth'
+import PasswordRules from '@/components/PasswordRules.vue'
+import { PASSWORD_REGEX, PASSWORD_PLACEHOLDER } from '@/utils/password'
 
 const ROLE_LABEL = { ADMIN: '管理員', STAFF: '後台人員', EMPLOYEE: '員工' }
 
@@ -81,16 +78,6 @@ const saving = ref(false)
 const dialogVisible = ref(false)
 const formRef = ref(null)
 const form = reactive({ username: '', password: '', role: 'EMPLOYEE' })
-
-// 和後端 RegexConstants.ADMIN_PASSWORD_REGEX 相同
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/
-const PASSWORD_RULES = [
-  { text: '至少 8 碼', test: (v) => v.length >= 8 },
-  { text: '包含大寫英文字母（A~Z）', test: (v) => /[A-Z]/.test(v) },
-  { text: '包含小寫英文字母（a~z）', test: (v) => /[a-z]/.test(v) },
-  { text: '包含數字（0~9）', test: (v) => /\d/.test(v) },
-  { text: '只能用英文、數字與符號 @$!%*#?&（不能有空白或中文）', test: (v) => /^[A-Za-z\d@$!%*#?&]+$/.test(v) }
-]
 
 const rules = {
   username: [{ required: true, min: 3, max: 50, message: '帳號需為 3~50 字', trigger: 'blur' }],
@@ -159,13 +146,4 @@ onMounted(fetchAccounts)
   line-height: 1.5;
   color: var(--el-text-color-secondary);
 }
-.pw-rules {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--el-text-color-secondary);
-}
-.pw-rules .ok { color: var(--el-color-success); }
 </style>

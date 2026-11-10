@@ -13,7 +13,8 @@
       <el-form v-else :model="form" label-position="top" @submit.prevent="handleSubmit">
         <el-form-item label="新密碼">
           <el-input v-model="form.newPassword" type="password" show-password
-                    placeholder="至少 8 碼，需含英文字母與數字" />
+                    :placeholder="PASSWORD_PLACEHOLDER" />
+          <PasswordRules :password="form.newPassword" />
         </el-form-item>
         <el-form-item label="確認新密碼">
           <el-input v-model="form.confirm" type="password" show-password placeholder="再輸入一次新密碼" />
@@ -35,6 +36,8 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { resetPassword } from '@/api/member'
+import PasswordRules from '@/components/PasswordRules.vue'
+import { isValidPassword, PASSWORD_MESSAGE, PASSWORD_PLACEHOLDER } from '@/utils/password'
 
 const route = useRoute()
 const router = useRouter()
@@ -44,8 +47,8 @@ const form = reactive({ newPassword: '', confirm: '' })
 const loading = ref(false)
 
 async function handleSubmit() {
-  if (!/^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/.test(form.newPassword)) {
-    ElMessage.warning('密碼至少 8 碼，需同時包含英文字母與數字')
+  if (!isValidPassword(form.newPassword)) {
+    ElMessage.warning(PASSWORD_MESSAGE)
     return
   }
   if (form.newPassword !== form.confirm) {

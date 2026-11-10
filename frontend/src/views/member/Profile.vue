@@ -27,7 +27,8 @@
           <el-input v-model="pwForm.oldPassword" type="password" show-password />
         </el-form-item>
         <el-form-item label="新密碼">
-          <el-input v-model="pwForm.newPassword" type="password" show-password placeholder="至少 8 字元" />
+          <el-input v-model="pwForm.newPassword" type="password" show-password :placeholder="PASSWORD_PLACEHOLDER" />
+          <PasswordRules :password="pwForm.newPassword" />
         </el-form-item>
         <el-form-item label="驗證碼">
           <div class="code-row">
@@ -49,6 +50,8 @@ import { reactive, ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getMember, updateProfile, changePassword, sendPasswordCode } from '@/api/member'
 import { useAuthStore } from '@/store/auth'
+import PasswordRules from '@/components/PasswordRules.vue'
+import { isValidPassword, PASSWORD_MESSAGE, PASSWORD_PLACEHOLDER } from '@/utils/password'
 
 const CODE_COOLDOWN_SECONDS = 60
 
@@ -97,6 +100,10 @@ async function handleSendCode() {
 }
 
 async function handleChangePassword() {
+  if (!isValidPassword(pwForm.newPassword)) {
+    ElMessage.warning(PASSWORD_MESSAGE)
+    return
+  }
   savingPassword.value = true
   try {
     await changePassword(authStore.userId, pwForm)
