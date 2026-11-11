@@ -69,15 +69,34 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 手機開 LINE App 付款後，原本的分頁停在這裡等結果；切回來會自動查詢 -->
+    <el-dialog
+        v-model="linePayWaiting" title="LINE Pay 付款" width="min(420px, 92vw)"
+        :close-on-click-modal="false" @closed="clearPendingLinePay()"
+    >
+      <p class="line-pay-hint">已開啟 LINE App，請在 LINE 完成付款，完成後回到這個頁面。</p>
+      <p class="line-pay-hint line-pay-hint--sub">沒有自動開啟 LINE？可以改用網頁付款。</p>
+      <div class="line-pay-actions">
+        <el-button type="success" size="large" :loading="linePayChecking" @click="checkLinePay(true)">
+          我已完成付款
+        </el-button>
+        <el-button size="large" @click="openLinePayWeb">改用網頁付款</el-button>
+        <el-button size="large" text @click="linePayWaiting = false">關閉</el-button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listReservationsByMember, cancelReservation } from '@/api/reservation'
-import { payByNewebPay, payByLinePay, queryPendingNewebPayTrades, chooseCashPayment } from '@/api/payment'
+import {
+  payByNewebPay, payByLinePay, queryLinePay, getPendingLinePay, clearPendingLinePay,
+  queryPendingNewebPayTrades, chooseCashPayment
+} from '@/api/payment'
 import { useAuthStore } from '@/store/auth'
 
 const router = useRouter()
@@ -184,11 +203,53 @@ async function handlePay(id, method) {
     return
   }
   if (method === 'LINE_PAY') {
-    await payByLinePay(id)
+    if (await payByLinePay(id) === 'app') linePayWaiting.value = true
     return
   }
   await payByNewebPay(id, method)
 }
+
+// 手機開 LINE App 付款：等待視窗與切回頁面時的查詢
+const linePayWaiting = ref(false)
+const linePayChecking = ref(false)
+
+// manual：使用者按「我已完成付款」，查不到結果時要提示；自動查詢則安靜地繼續等
+async function checkLinePay(manual = false) {
+  const pending = getPendingLinePay()
+  if (!pending || linePayChecking.value) return
+  linePayChecking.value = true
+  try {
+    const res = await queryLinePay(pending.paymentId)
+    if (res.paymentStatus === 'PAID') {
+      LINE_PAY_RESULT.success()
+    } else if (res.paymentStatus === 'FAILED') {
+      LINE_PAY_RESULT.cancel()
+    } else {
+      if (manual) ElMessage.info('還沒收到付款結果，請在 LINE 完成付款後再試一次')
+      return
+    }
+    linePayWaiting.value = false
+    clearPendingLinePay()
+    fetchData()
+  } catch {
+    // 查詢失敗（例如網路不穩）就繼續等，使用者可再按一次
+  } finally {
+    linePayChecking.value = false
+  }
+}
+
+function openLinePayWeb() {
+  const pending = getPendingLinePay()
+  clearPendingLinePay()
+  if (pending?.paymentUrl) window.location.href = pending.paymentUrl
+}
+
+// 從 LINE App 切回瀏覽器時自動查一次
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible' && linePayWaiting.value) checkLinePay()
+}
+document.addEventListener('visibilitychange', onVisibilityChange)
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibilityChange))
 
 // 從 LINE Pay 導回：後端已在導回前完成扣款（或標記取消），這裡只顯示結果
 const LINE_PAY_RESULT = {
@@ -208,10 +269,15 @@ onMounted(async () => {
     ElMessage.info('已回到本站，付款結果以下方付款狀態為準')
   }
   if (route.query.payment === 'linepay') {
+    clearPendingLinePay() // 在同一個分頁付完導回，就不用再顯示等待視窗
     const showResult = LINE_PAY_RESULT[route.query.result] || LINE_PAY_RESULT.fail
     showResult()
     // 清掉網址參數，重新整理時才不會再跳一次提示
     router.replace({ path: route.path })
+  } else if (getPendingLinePay()) {
+    // 從預約頁開 LINE App 付款後切過來；若已經付完（例如在 LINE 裡導回過），查詢後就會關掉視窗
+    linePayWaiting.value = true
+    checkLinePay()
   }
   fetchData()
 })
@@ -246,6 +312,22 @@ onMounted(async () => {
 }
 .empty-hint {
   padding: 24px 0;
+}
+.line-pay-hint {
+  margin: 0 0 8px;
+}
+.line-pay-hint--sub {
+  font-size: 13px;
+  color: var(--ink-text-secondary);
+}
+.line-pay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.line-pay-actions .el-button {
+  margin: 0;
 }
 .empty-hint p {
   margin: 0 0 12px;

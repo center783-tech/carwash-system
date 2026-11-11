@@ -1,4 +1,5 @@
 import request from './request'
+import { isInLineApp } from '@/utils/liff'
 
 export function createPayment(reservationId, method) {
   return request.post('/payments', null, { params: { reservationId, method } })
@@ -43,10 +44,59 @@ export function requestLinePay(reservationId) {
   return request.post(`/payments/reservations/${reservationId}/linepay/request`)
 }
 
-/** 建立 LINE Pay 付款並整頁跳轉到 LINE Pay 付款頁；付款完成或取消後會導回 /reservations?payment=linepay&result=... */
-export async function payByLinePay(reservationId) {
+/** 向 LINE Pay 查詢付款結果並同步（已授權但還沒扣款的會補扣） */
+export function queryLinePay(paymentId) {
+  return request.get(`/payments/linepay/query/${paymentId}`)
+}
+
+const LINE_PAY_PENDING_KEY = 'linepay_pending'
+
+// 手機（含 LINE 內建瀏覽器）才開 LINE App；iPadOS 的 User-Agent 會偽裝成 Mac，用觸控點數判斷
+function isMobile() {
+  const ua = navigator.userAgent
+  return isInLineApp() || /Android|iPhone|iPad|iPod/i.test(ua)
+    || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+}
+
+/** 開 LINE App 付款後、還在等結果的付款單 { paymentId, paymentUrl }；沒有回 null */
+export function getPendingLinePay() {
+  try {
+    return JSON.parse(sessionStorage.getItem(LINE_PAY_PENDING_KEY)) || null
+  } catch {
+    return null
+  }
+}
+
+export function clearPendingLinePay() {
+  try {
+    sessionStorage.removeItem(LINE_PAY_PENDING_KEY)
+  } catch {
+    // 無痕模式等狀況存不了，不影響付款
+  }
+}
+
+/**
+ * 建立 LINE Pay 付款：
+ * 手機直接開 LINE App 付款，記下付款單讓「我的預約」顯示等待視窗、切回來時查結果，回傳 'app'；
+ * 電腦整頁跳到 LINE Pay 網頁（QR Code），回傳 'web'。
+ * 付款完成或取消後，LINE Pay 會導回 /reservations?payment=linepay&result=...
+ * beforeOpen：開 App 前要先做的事（例如先切到「我的預約」頁），因為開 App 時目前頁面不會離開
+ */
+export async function payByLinePay(reservationId, beforeOpen) {
   const res = await requestLinePay(reservationId)
-  window.location.href = res.paymentUrl
+  if (!isMobile() || !res.appPaymentUrl) {
+    window.location.href = res.paymentUrl
+    return 'web'
+  }
+  try {
+    sessionStorage.setItem(LINE_PAY_PENDING_KEY,
+      JSON.stringify({ paymentId: res.paymentId, paymentUrl: res.paymentUrl }))
+  } catch {
+    // 存不了只是少了等待視窗，付款結果仍會由 LINE Pay 導回頁顯示
+  }
+  if (beforeOpen) await beforeOpen()
+  window.location.href = res.appPaymentUrl
+  return 'app'
 }
 
 /** 會員選擇現場付現：建立現金付款單（未收款） */

@@ -588,7 +588,8 @@ async function handleSubmit() {
     } else if (payMethod) {
       try {
         if (payMethod === 'LINE_PAY') {
-          await payByLinePay(reservation.id)
+          // 手機會開 LINE App 付款，先切到「我的預約」顯示等待視窗；電腦則整頁跳到 LINE Pay
+          await payByLinePay(reservation.id, () => router.push('/reservations'))
         } else {
           await payByNewebPay(reservation.id, payMethod)
         }
