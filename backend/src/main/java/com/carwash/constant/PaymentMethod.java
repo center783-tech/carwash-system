@@ -4,5 +4,6 @@ public enum PaymentMethod {
     CREDIT_CARD,
     ATM,
     NEWEBPAY,
+    LINE_PAY,
     CASH
 }

@@ -337,7 +337,7 @@ const isPaidConfirmed = (row) => row.status === 'CONFIRMED' && row.paymentStatus
 const rowStatusText = (row) => (isPaidConfirmed(row) ? '已付款' : statusText(row.status))
 const rowStatusTagType = (row) => (isPaidConfirmed(row) ? 'success' : statusTagType(row.status))
 
-const paymentMethodText = { CREDIT_CARD: '信用卡', ATM: 'ATM 轉帳', CASH: '現金', NEWEBPAY: '藍新' }
+const paymentMethodText = { CREDIT_CARD: '信用卡', ATM: 'ATM 轉帳', CASH: '現金', NEWEBPAY: '藍新', LINE_PAY: 'LINE Pay' }
 const paymentTagMap = { PAID: 'success', REFUNDED: 'warning', UNPAID: 'info' }
 const paymentTagType = (s) => paymentTagMap[s] || 'info'
 function paymentText(row) {

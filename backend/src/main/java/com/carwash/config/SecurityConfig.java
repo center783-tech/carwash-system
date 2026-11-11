@@ -54,6 +54,8 @@ public class SecurityConfig {
             "/api/admin/login",
             "/api/payments/newebpay/notify",   // 藍新 NotifyURL，無 JWT，靠 TradeSha 驗證
             "/api/payments/newebpay/return",   // 藍新 ReturnURL，使用者瀏覽器導回
+            "/api/payments/linepay/confirm",   // LINE Pay confirmUrl，使用者瀏覽器導回，靠 orderId + transactionId 比對
+            "/api/payments/linepay/cancel",    // LINE Pay cancelUrl，使用者在付款頁按取消
             "/actuator/health",                // 部署後健康檢查；Nginx 只轉發 /api/，外部連不到
             "/actuator/health/**",
             "/swagger-ui/**",

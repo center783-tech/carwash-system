@@ -190,7 +190,7 @@ const periods = [
   { value: 'MONTH', label: '月', name: '月' },
   { value: 'QUARTER', label: '季', name: '季' }
 ]
-const METHOD_NAMES = { CREDIT_CARD: '信用卡', ATM: 'ATM 轉帳', NEWEBPAY: '藍新金流', CASH: '現金' }
+const METHOD_NAMES = { CREDIT_CARD: '信用卡', ATM: 'ATM 轉帳', NEWEBPAY: '藍新金流', LINE_PAY: 'LINE Pay', CASH: '現金' }
 
 // 不要用 toISOString()：那是 UTC，台灣凌晨會變成前一天
 function localDateString(d = new Date()) {

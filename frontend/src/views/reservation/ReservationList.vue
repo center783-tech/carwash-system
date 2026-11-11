@@ -43,6 +43,9 @@
           <el-button v-if="row.status === 'PENDING'" type="primary" link @click="handlePay(row.id, 'CREDIT_CARD')">
             信用卡付款
           </el-button>
+          <el-button v-if="row.status === 'PENDING'" type="success" link @click="handlePay(row.id, 'LINE_PAY')">
+            LINE Pay 付款
+          </el-button>
           <el-button
               v-if="row.status === 'PENDING' && row.paymentMethod !== 'CASH'"
               type="primary" link @click="handlePay(row.id, 'CASH')"
@@ -74,7 +77,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listReservationsByMember, cancelReservation } from '@/api/reservation'
-import { payByNewebPay, queryPendingNewebPayTrades, chooseCashPayment } from '@/api/payment'
+import { payByNewebPay, payByLinePay, queryPendingNewebPayTrades, chooseCashPayment } from '@/api/payment'
 import { useAuthStore } from '@/store/auth'
 
 const router = useRouter()
@@ -120,7 +123,7 @@ function timeRange(row) {
   return end ? `${start}～${end}` : start
 }
 
-const paymentMethodText = { CREDIT_CARD: '信用卡', ATM: 'ATM 轉帳', CASH: '現金', NEWEBPAY: '藍新' }
+const paymentMethodText = { CREDIT_CARD: '信用卡', ATM: 'ATM 轉帳', CASH: '現金', NEWEBPAY: '藍新', LINE_PAY: 'LINE Pay' }
 const paymentTagMap = { PAID: 'success', REFUNDED: 'warning', UNPAID: 'info' }
 const paymentTagType = (s) => paymentTagMap[s] || 'info'
 function paymentText(row) {
@@ -159,13 +162,17 @@ function goPage(p) {
 
 async function handleCancel(row) {
   const paidByCard = row.paymentStatus === 'PAID' && row.paymentMethod === 'CREDIT_CARD'
-  const paidOther = row.paymentStatus === 'PAID' && !paidByCard
+  const paidByLinePay = row.paymentStatus === 'PAID' && row.paymentMethod === 'LINE_PAY'
+  const paidOther = row.paymentStatus === 'PAID' && !paidByCard && !paidByLinePay
   let message = '確定要取消這筆預約嗎？'
   if (paidByCard) message = '確定要取消這筆預約嗎？取消後會自動退款至原信用卡。'
+  if (paidByLinePay) message = '確定要取消這筆預約嗎？取消後會自動退款至 LINE Pay。'
   if (paidOther) message = '確定要取消這筆預約嗎？此筆款項無法線上退款，請聯絡店家處理退款。'
   await ElMessageBox.confirm(message, '取消預約', { type: 'warning' })
   await cancelReservation(row.id)
-  ElMessage.success(paidByCard ? '已取消預約，款項將退回原信用卡' : '已取消預約')
+  if (paidByCard) ElMessage.success('已取消預約，款項將退回原信用卡')
+  else if (paidByLinePay) ElMessage.success('已取消預約，款項將退回 LINE Pay')
+  else ElMessage.success('已取消預約')
   fetchData()
 }
 
@@ -176,7 +183,18 @@ async function handlePay(id, method) {
     fetchData()
     return
   }
+  if (method === 'LINE_PAY') {
+    await payByLinePay(id)
+    return
+  }
   await payByNewebPay(id, method)
+}
+
+// 從 LINE Pay 導回：後端已在導回前完成扣款（或標記取消），這裡只顯示結果
+const LINE_PAY_RESULT = {
+  success: () => ElMessage.success('LINE Pay 付款成功，預約已確認'),
+  cancel: () => ElMessage.info('已取消 LINE Pay 付款，可再按付款按鈕重新付款'),
+  fail: () => ElMessage.warning('LINE Pay 付款未完成，請確認下方付款狀態，或重新付款')
 }
 
 onMounted(async () => {
@@ -188,6 +206,12 @@ onMounted(async () => {
       // 補查失敗不影響列表顯示
     }
     ElMessage.info('已回到本站，付款結果以下方付款狀態為準')
+  }
+  if (route.query.payment === 'linepay') {
+    const showResult = LINE_PAY_RESULT[route.query.result] || LINE_PAY_RESULT.fail
+    showResult()
+    // 清掉網址參數，重新整理時才不會再跳一次提示
+    router.replace({ path: route.path })
   }
   fetchData()
 })

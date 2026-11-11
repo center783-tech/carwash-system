@@ -1,11 +1,14 @@
 package com.carwash.controller;
 
 import com.carwash.constant.PaymentMethod;
+import com.carwash.controller.dto.LinePayRequestResponse;
+import com.carwash.controller.dto.LinePayStatusResponse;
 import com.carwash.controller.dto.NewebPayPaymentFormResponse;
 import com.carwash.controller.dto.NewebPayTradeQueryResponse;
 import com.carwash.controller.dto.PaymentResponse;
 import com.carwash.response.ApiResponse;
 import com.carwash.security.UserPrincipal;
+import com.carwash.service.LinePayService;
 import com.carwash.service.NewebPayService;
 import com.carwash.service.PaymentService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,6 +32,7 @@ public class PaymentController {
 
     private final PaymentService paymentService;
     private final NewebPayService newebPayService;
+    private final LinePayService linePayService;
 
     /** 付款完成後把使用者導回前端的預約列表 */
     @Value("${app.base-url:http://localhost:5300/carwash}")
@@ -118,6 +122,49 @@ public class PaymentController {
         // 用 303 讓瀏覽器把 POST 改成 GET 再導向
         return ResponseEntity.status(HttpStatus.SEE_OTHER)
                 .header(HttpHeaders.LOCATION, URI.create(appBaseUrl + "/reservations?payment=newebpay").toString())
+                .build();
+    }
+
+    /** 建立 LINE Pay 付款，回傳付款頁網址；前端把瀏覽器導到 paymentUrl（手機可用 appPaymentUrl 開 LINE App） */
+    @PostMapping("/reservations/{reservationId}/linepay/request")
+    public ApiResponse<LinePayRequestResponse> requestLinePay(@PathVariable Long reservationId,
+                                                              @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(linePayService.requestPayment(reservationId, principal.getId()));
+    }
+
+    /**
+     * LINE Pay confirmUrl：使用者授權後瀏覽器被導回（GET，LINE Pay 會帶 transactionId、orderId）。
+     * 在這裡呼叫 Confirm API 完成扣款，再導回前端預約列表。
+     */
+    @GetMapping("/linepay/confirm")
+    public ResponseEntity<Void> confirmLinePay(@RequestParam(required = false) String transactionId,
+                                               @RequestParam(required = false) String orderId) {
+        boolean paid;
+        try {
+            paid = linePayService.confirm(transactionId, orderId);
+        } catch (Exception e) {
+            paid = false; // 連不上 LINE Pay 等狀況也要把使用者導回網站，之後可用查詢 API 補查
+        }
+        return redirectToReservations("linepay&result=" + (paid ? "success" : "fail"));
+    }
+
+    /** LINE Pay cancelUrl：使用者在付款頁按取消（order 是建立付款時自己帶的 orderId） */
+    @GetMapping("/linepay/cancel")
+    public ResponseEntity<Void> cancelLinePay(@RequestParam(required = false) String order) {
+        linePayService.cancel(order);
+        return redirectToReservations("linepay&result=cancel");
+    }
+
+    /** 向 LINE Pay 查詢付款狀態並同步（已授權但沒 Confirm 的會補扣款） */
+    @GetMapping("/linepay/query/{paymentId}")
+    public ApiResponse<LinePayStatusResponse> queryLinePay(@PathVariable Long paymentId,
+                                                           @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(linePayService.queryPaymentStatus(paymentId, principal.getId()));
+    }
+
+    private ResponseEntity<Void> redirectToReservations(String payment) {
+        return ResponseEntity.status(HttpStatus.SEE_OTHER)
+                .header(HttpHeaders.LOCATION, URI.create(appBaseUrl + "/reservations?payment=" + payment).toString())
                 .build();
     }
 }

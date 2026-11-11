@@ -251,6 +251,7 @@
       <p class="pay-dialog__hint">預約已建立。線上付款成功後預約會自動確認；選「稍後再付」可之後到「我的預約」付款。</p>
       <div class="pay-dialog__actions">
         <el-button type="primary" size="large" @click="pickPayMethod('CREDIT_CARD')">信用卡付款</el-button>
+        <el-button type="success" size="large" @click="pickPayMethod('LINE_PAY')">LINE Pay 付款</el-button>
         <el-button size="large" @click="pickPayMethod('CASH')">現場付現</el-button>
         <el-button size="large" text @click="pickPayMethod(null)">稍後再付</el-button>
       </div>
@@ -267,7 +268,7 @@ import { listVehicles, getMember, updateProfile } from '@/api/member'
 import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
 import { listMyCoupons } from '@/api/coupon'
 import { createReservation } from '@/api/reservation'
-import { payByNewebPay, chooseCashPayment } from '@/api/payment'
+import { payByNewebPay, payByLinePay, chooseCashPayment } from '@/api/payment'
 import { getZoneAvailability, getSlotAvailability, listClosedDates, listSessionOverrides } from '@/api/zone'
 import { useAuthStore } from '@/store/auth'
 import VehicleFormDialog from '@/components/VehicleFormDialog.vue'
@@ -505,7 +506,7 @@ async function onVehicleSaved(saved) {
   form.vehicleId = saved?.id ?? vehicles.value.at(-1)?.id ?? null
 }
 
-// 付款方式選擇視窗：回傳 CREDIT_CARD / CASH，或 null（稍後再付）
+// 付款方式選擇視窗：回傳 CREDIT_CARD / LINE_PAY / CASH，或 null（稍後再付）
 const payDialogVisible = ref(false)
 let payResolve = null
 function askPayMethod() {
@@ -586,7 +587,11 @@ async function handleSubmit() {
       }
     } else if (payMethod) {
       try {
-        await payByNewebPay(reservation.id, payMethod)
+        if (payMethod === 'LINE_PAY') {
+          await payByLinePay(reservation.id)
+        } else {
+          await payByNewebPay(reservation.id, payMethod)
+        }
         return
       } catch {
         // 付款表單建立失敗：預約已建立，回預約列表可再按付款按鈕重試

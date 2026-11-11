@@ -115,6 +115,15 @@ newebpay:
   return-url: ${NEWEBPAY_RETURN_URL:http://localhost:8081/api/payments/newebpay/return}
   notify-url: ${NEWEBPAY_NOTIFY_URL:http://localhost:8081/api/payments/newebpay/notify}
 
+# LINE Pay 線上付款 API v3（預設 Sandbox；正式環境改 https://api-pay.line.me 與正式商家的 Channel ID / Secret）
+# confirmUrl / cancelUrl 是「使用者瀏覽器」被導回的網址，不是 LINE Pay 伺服器呼叫，所以本機測試用 localhost 即可
+linepay:
+  channel-id: ${LINEPAY_CHANNEL_ID:}
+  channel-secret: ${LINEPAY_CHANNEL_SECRET:}
+  api-url: ${LINEPAY_API_URL:https://sandbox-api-pay.line.me}
+  confirm-url: ${LINEPAY_CONFIRM_URL:http://localhost:8081/api/payments/linepay/confirm}
+  cancel-url: ${LINEPAY_CANCEL_URL:http://localhost:8081/api/payments/linepay/cancel}
+
 # LINE：登入（LINE Login channel）與機器人（Messaging API channel）是兩個不同的 channel
 line:
   login:

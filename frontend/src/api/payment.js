@@ -38,6 +38,17 @@ export async function payByNewebPay(reservationId, method = 'CREDIT_CARD') {
   form.submit()
 }
 
+/** 建立 LINE Pay 付款，回傳 { paymentId, orderId, transactionId, paymentUrl, appPaymentUrl } */
+export function requestLinePay(reservationId) {
+  return request.post(`/payments/reservations/${reservationId}/linepay/request`)
+}
+
+/** 建立 LINE Pay 付款並整頁跳轉到 LINE Pay 付款頁；付款完成或取消後會導回 /reservations?payment=linepay&result=... */
+export async function payByLinePay(reservationId) {
+  const res = await requestLinePay(reservationId)
+  window.location.href = res.paymentUrl
+}
+
 /** 會員選擇現場付現：建立現金付款單（未收款） */
 export function chooseCashPayment(reservationId) {
   return request.post(`/payments/reservations/${reservationId}/cash`)

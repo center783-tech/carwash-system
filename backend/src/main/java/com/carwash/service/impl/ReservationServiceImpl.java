@@ -10,6 +10,7 @@ import com.carwash.entity.*;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.*;
+import com.carwash.service.LinePayService;
 import com.carwash.service.NewebPayService;
 import com.carwash.service.ReservationMailNotifier;
 import com.carwash.service.ReservationService;
@@ -41,6 +42,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final ClosedDateRepository closedDateRepository;
     private final SessionOverrideRepository sessionOverrideRepository;
     private final NewebPayService newebPayService;
+    private final LinePayService linePayService;
     private final WalkInOrderRepository walkInOrderRepository;
     private final ReservationMailNotifier mailNotifier;
 
@@ -275,7 +277,7 @@ public class ReservationServiceImpl implements ReservationService {
 
     /**
      * 取消預約時處理付款單：
-     * 信用卡已付款 → 線上退款（失敗會丟例外，預約不會被取消）；
+     * 信用卡、LINE Pay 已付款 → 線上退款（失敗會丟例外，預約不會被取消）；
      * 未付款的線上付款單 → 作廢；現場現金／ATM 已付款 → 無法線上退款，保留 PAID 由店家手動處理。
      */
     private void refundOrVoidPayments(Reservation reservation) {
@@ -284,6 +286,10 @@ public class ReservationServiceImpl implements ReservationService {
                     && payment.getPaymentMethod() == PaymentMethod.CREDIT_CARD
                     && PaymentProviders.NEWEBPAY.equals(payment.getProvider())) {
                 newebPayService.refundCreditCard(payment);
+                payment.setPaymentStatus(PaymentStatus.REFUNDED);
+            } else if (payment.getPaymentStatus() == PaymentStatus.PAID
+                    && PaymentProviders.LINE_PAY.equals(payment.getProvider())) {
+                linePayService.refund(payment);
                 payment.setPaymentStatus(PaymentStatus.REFUNDED);
             } else if (payment.getPaymentStatus() == PaymentStatus.UNPAID) {
                 payment.setPaymentStatus(PaymentStatus.FAILED);

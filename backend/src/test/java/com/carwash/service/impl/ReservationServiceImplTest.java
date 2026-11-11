@@ -3,6 +3,7 @@ package com.carwash.service.impl;
 import com.carwash.constant.DiscountType;
 import com.carwash.constant.ReservationStatus;
 import com.carwash.entity.*;
+import com.carwash.service.LinePayService;
 import com.carwash.service.NewebPayService;
 import com.carwash.service.ReservationMailNotifier;
 import com.carwash.exception.BusinessException;
@@ -38,6 +39,7 @@ class ReservationServiceImplTest {
     @Mock private ClosedDateRepository closedDateRepository;
     @Mock private SessionOverrideRepository sessionOverrideRepository;
     @Mock private NewebPayService newebPayService;
+    @Mock private LinePayService linePayService;
     @Mock private WalkInOrderRepository walkInOrderRepository;
     @Mock private ReservationMailNotifier mailNotifier;
 
