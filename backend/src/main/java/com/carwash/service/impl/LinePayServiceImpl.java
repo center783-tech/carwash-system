@@ -19,12 +19,15 @@ import com.carwash.service.ReservationMailNotifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -64,6 +67,10 @@ public class LinePayServiceImpl implements LinePayService {
     private final ReservationRepository reservationRepository;
     private final ReservationMailNotifier mailNotifier;
     private final TransactionTemplate transactionTemplate;
+
+    /** 前端網址（例如 https://gta-ch.edwardforce.tw/carwash）；沒設定 confirmUrl / cancelUrl 時取它的網域組出後端網址 */
+    @Value("${app.base-url:http://localhost:5300/carwash}")
+    private String appBaseUrl;
 
     // ------------------------------------------------------------------ Request
 
@@ -119,8 +126,8 @@ public class LinePayServiceImpl implements LinePayService {
         body.put("packages", List.of(pkg));
         // confirmUrl 會由 LINE Pay 自動加上 transactionId、orderId；cancelUrl 自己帶 order 參數才知道是哪一筆
         body.put("redirectUrls", Map.of(
-                "confirmUrl", props.getConfirmUrl(),
-                "cancelUrl", appendQuery(props.getCancelUrl(), "order", pending.orderId())));
+                "confirmUrl", redirectUrl(props.getConfirmUrl(), "confirm"),
+                "cancelUrl", appendQuery(redirectUrl(props.getCancelUrl(), "cancel"), "order", pending.orderId())));
 
         JsonNode res;
         try {
@@ -364,6 +371,15 @@ public class LinePayServiceImpl implements LinePayService {
             sb.append(ORDER_NO_CHARS.charAt(ThreadLocalRandom.current().nextInt(ORDER_NO_CHARS.length())));
         }
         return sb.toString();
+    }
+
+    /** 有設定就用設定值，否則用前端網址的網域（API 與前端同網域，經 Nginx 或 Vite proxy 轉到後端） */
+    String redirectUrl(String configured, String action) {
+        if (StringUtils.hasText(configured)) {
+            return configured;
+        }
+        URI base = URI.create(appBaseUrl);
+        return base.getScheme() + "://" + base.getRawAuthority() + "/api/payments/linepay/" + action;
     }
 
     private String appendQuery(String url, String key, String value) {

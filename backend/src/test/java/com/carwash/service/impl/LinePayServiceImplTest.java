@@ -134,6 +134,18 @@ class LinePayServiceImplTest {
     }
 
     @Test
+    void redirectUrlFallsBackToAppBaseUrlDomain() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "appBaseUrl",
+                "https://gta-ch.edwardforce.tw/carwash");
+
+        assertThat(service.redirectUrl("", "confirm"))
+                .isEqualTo("https://gta-ch.edwardforce.tw/api/payments/linepay/confirm");
+        assertThat(service.redirectUrl(null, "cancel"))
+                .isEqualTo("https://gta-ch.edwardforce.tw/api/payments/linepay/cancel");
+        assertThat(service.redirectUrl("http://localhost:8081/x", "confirm")).isEqualTo("http://localhost:8081/x");
+    }
+
+    @Test
     void requestPaymentRejectsOtherMembersReservation() {
         Reservation reservation = Reservation.builder().id(1L).member(Member.builder().id(3L).build())
                 .status(ReservationStatus.PENDING).totalAmount(new BigDecimal("500")).build();

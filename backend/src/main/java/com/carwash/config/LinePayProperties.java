@@ -19,9 +19,9 @@ public class LinePayProperties {
     /** API 網址；Sandbox https://sandbox-api-pay.line.me，正式 https://api-pay.line.me */
     private String apiUrl;
 
-    /** 使用者在 LINE Pay 授權付款後，瀏覽器被導回的後端網址（會帶 transactionId、orderId） */
+    /** 使用者在 LINE Pay 授權付款後，瀏覽器被導回的後端網址（會帶 transactionId、orderId）；空白時由 app.base-url 的網域推算 */
     private String confirmUrl;
 
-    /** 使用者在 LINE Pay 付款頁按取消後，瀏覽器被導回的後端網址 */
+    /** 使用者在 LINE Pay 付款頁按取消後，瀏覽器被導回的後端網址；空白時由 app.base-url 的網域推算 */
     private String cancelUrl;
 }
