@@ -11,6 +11,7 @@ class QueueTile extends StatelessWidget {
     this.onAction,
     this.onEdit,
     this.onDelete,
+    this.onPhotos,
   });
 
   final Order order;
@@ -20,6 +21,9 @@ class QueueTile extends StatelessWidget {
   final VoidCallback? onAction;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+
+  /// 洗車前照片；不給時不顯示按鈕。
+  final VoidCallback? onPhotos;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +77,18 @@ class QueueTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onPhotos != null)
+                IconButton(
+                  key: Key('photos-${order.id}'),
+                  tooltip: '洗車前照片',
+                  iconSize: 28,
+                  constraints: const BoxConstraints(
+                    minWidth: 56,
+                    minHeight: 56,
+                  ),
+                  onPressed: onPhotos,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                ),
               if (order.editable && onEdit != null && onDelete != null) ...[
                 IconButton(
                   key: Key('edit-${order.id}'),

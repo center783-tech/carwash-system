@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'api/api_client.dart';
 import 'api/mock_staff_api.dart';
+import 'api/photo_api.dart';
 import 'api/staff_api.dart';
 import 'api/staff_events.dart';
 import 'config.dart';
@@ -43,6 +44,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: auth),
         Provider<ApiClient>.value(value: client),
         Provider<StaffApi>.value(value: staffApi),
+        Provider<PhotoApi>.value(value: PhotoApi(client)),
         Provider<SessionStore>.value(value: store),
       ],
       child: const CarwashStaffApp(),

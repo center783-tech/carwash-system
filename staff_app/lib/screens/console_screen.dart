@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../api/photo_api.dart';
 import '../api/staff_api.dart';
 import '../config.dart';
 import '../models/order.dart';
+import '../models/order_photo.dart';
 import '../models/pricing.dart';
 import '../models/reservation.dart';
 import '../providers/auth_provider.dart';
@@ -14,6 +16,7 @@ import '../providers/console_provider.dart';
 import '../theme.dart';
 import '../widgets/order_edit_dialog.dart';
 import '../widgets/order_form.dart';
+import '../widgets/order_photos_dialog.dart';
 import '../widgets/pin_dialog.dart';
 import '../widgets/queue_tile.dart';
 import '../widgets/reservation_tile.dart';
@@ -147,7 +150,10 @@ class _TopBar extends StatelessWidget {
             ),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => HistoryScreen(api: context.read<StaffApi>()),
+                builder: (_) => HistoryScreen(
+                  api: context.read<StaffApi>(),
+                  operatorId: context.read<ConsoleProvider>().operatorId,
+                ),
               ),
             ),
             icon: const Icon(Icons.history),
@@ -550,6 +556,14 @@ Widget _reservationTile(
       );
       _toast(messenger, err ?? '已收款 ${r.plateNumber}');
     },
+    onPhotos: () => showOrderPhotosDialog(
+      context,
+      api: context.read<PhotoApi>(),
+      type: PhotoOrderType.reservation,
+      orderId: r.id,
+      plateNumber: r.plateNumber,
+      operatorId: c.operatorId,
+    ),
   );
 }
 
@@ -562,6 +576,14 @@ Widget _orderTile(BuildContext context, ConsoleProvider c, Order o) {
       final err = await c.advance(o);
       _toast(messenger, err);
     },
+    onPhotos: () => showOrderPhotosDialog(
+      context,
+      api: context.read<PhotoApi>(),
+      type: PhotoOrderType.walkIn,
+      orderId: o.id,
+      plateNumber: o.plateNumber,
+      operatorId: c.operatorId,
+    ),
     onEdit: () async {
       final r = await showOrderEditDialog(
         context,

@@ -1,23 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../api/api_exception.dart';
+import '../api/photo_api.dart';
 import '../api/staff_api.dart';
 import '../models/daily_summary.dart';
 import '../models/order.dart';
+import '../models/order_photo.dart';
 import '../models/plate.dart';
 import '../models/reservation.dart';
 import '../theme.dart';
+import '../widgets/order_photos_dialog.dart';
 import '../widgets/queue_tile.dart';
 import '../widgets/reservation_tile.dart';
 import '../widgets/summary_bar.dart';
 import '../widgets/tile_list.dart';
 
-/// 歷史訂單：依日期查看現場訂單與線上預約，唯讀。
+/// 歷史訂單：依日期查看現場訂單與線上預約，唯讀（洗車前照片仍可補拍、刪除）。
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key, required this.api});
+  const HistoryScreen({super.key, required this.api, this.operatorId});
 
   final StaffApi api;
+
+  /// 上傳照片時記錄的操作人。
+  final int? operatorId;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -41,6 +48,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
     super.initState();
     _load();
   }
+
+  void _photos(PhotoOrderType type, int id, String plate) =>
+      showOrderPhotosDialog(
+        context,
+        api: context.read<PhotoApi>(),
+        type: type,
+        orderId: id,
+        plateNumber: plate,
+        operatorId: widget.operatorId,
+      );
 
   bool get _isToday => DateUtils.isSameDay(_date, DateTime.now());
 
@@ -179,15 +196,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   emptyText: empty ?? '這天沒有現場訂單',
                   onRefresh: _load,
                   itemCount: orders.length,
-                  itemBuilder: (_, i) => QueueTile(order: orders[i]),
+                  itemBuilder: (_, i) => QueueTile(
+                    order: orders[i],
+                    onPhotos: () => _photos(
+                      PhotoOrderType.walkIn,
+                      orders[i].id,
+                      orders[i].plateNumber,
+                    ),
+                  ),
                 ),
                 TileList(
                   error: _reservationError,
                   emptyText: empty ?? '這天沒有線上預約',
                   onRefresh: _load,
                   itemCount: reservations.length,
-                  itemBuilder: (_, i) =>
-                      ReservationTile(reservation: reservations[i]),
+                  itemBuilder: (_, i) => ReservationTile(
+                    reservation: reservations[i],
+                    onPhotos: () => _photos(
+                      PhotoOrderType.reservation,
+                      reservations[i].id,
+                      reservations[i].plateNumber,
+                    ),
+                  ),
                 ),
               ],
             ),

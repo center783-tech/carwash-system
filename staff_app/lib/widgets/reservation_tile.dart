@@ -11,6 +11,7 @@ class ReservationTile extends StatelessWidget {
     this.busy = false,
     this.onAction,
     this.onCollectCash,
+    this.onPhotos,
   });
 
   final OnlineReservation reservation;
@@ -21,6 +22,9 @@ class ReservationTile extends StatelessWidget {
 
   /// 直接現場收款（待確認的預約也能收）。
   final VoidCallback? onCollectCash;
+
+  /// 洗車前照片；不給時不顯示按鈕。
+  final VoidCallback? onPhotos;
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +80,18 @@ class ReservationTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onPhotos != null)
+                IconButton(
+                  key: Key('reservation-photos-${r.id}'),
+                  tooltip: '洗車前照片',
+                  iconSize: 28,
+                  constraints: const BoxConstraints(
+                    minWidth: 56,
+                    minHeight: 56,
+                  ),
+                  onPressed: onPhotos,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                ),
               const SizedBox(width: 12),
               // 待確認的預約主按鈕是「確認預約」，另外提供直接現場收款。
               if (r.canCollectCash &&

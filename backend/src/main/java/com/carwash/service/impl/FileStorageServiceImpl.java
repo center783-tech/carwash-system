@@ -39,6 +39,11 @@ public class FileStorageServiceImpl implements FileStorageService {
         return upload(FileConstants.BUCKET_MEMBER_AVATARS, file);
     }
 
+    @Override
+    public String uploadOrderPhoto(MultipartFile file) {
+        return upload(FileConstants.BUCKET_ORDER_PHOTOS, file);
+    }
+
     private String upload(String bucket, MultipartFile file) {
         validate(file);
 

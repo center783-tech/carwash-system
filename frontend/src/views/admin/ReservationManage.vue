@@ -86,6 +86,7 @@
           <el-button v-if="row.status === 'CONFIRMED'" link type="success" @click="handleComplete(row)">
             標記完成
           </el-button>
+          <el-button link @click="openPhotos(row)">照片</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -129,6 +130,7 @@
           <el-button v-if="row.status === 'PENDING'" size="small" type="primary" @click="handleConfirm(row.id)">確認</el-button>
           <el-button v-if="canCollectCash(row)" size="small" type="warning" @click="handleCollectCash(row)">現場收款</el-button>
           <el-button v-if="row.status === 'CONFIRMED'" size="small" type="success" @click="handleComplete(row)">標記完成</el-button>
+          <el-button size="small" @click="openPhotos(row)">洗車前照片</el-button>
         </div>
       </div>
     </div>
@@ -189,6 +191,8 @@
         <el-button type="primary" :loading="assigning" @click="handleAssign">儲存</el-button>
       </template>
     </el-dialog>
+
+    <OrderPhotosDialog v-model="photosVisible" type="reservations" :order-id="photosTarget?.id" :title="photosTitle" />
   </div>
   </div>
 </template>
@@ -198,6 +202,7 @@ import { ref, computed, watch, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import DateRangeSelects from '@/components/DateRangeSelects.vue'
+import OrderPhotosDialog from '@/components/OrderPhotosDialog.vue'
 import {
   listReservationsByDateRange, confirmReservation, completeReservation,
   assignEmployee, listAssignableEmployees
@@ -206,6 +211,16 @@ import { collectCashPayment } from '@/api/payment'
 
 const reservations = ref([])
 const loading = ref(false)
+
+// 洗車前照片（車內／車外）
+const photosVisible = ref(false)
+const photosTarget = ref(null)
+const photosTitle = computed(() =>
+  photosTarget.value ? `${orderNo(photosTarget.value)} ${photosTarget.value.plateNumber}` : '')
+function openPhotos(row) {
+  photosTarget.value = row
+  photosVisible.value = true
+}
 
 // 預約編號：星期字母（週一=A、週二=B…週日=G）＋ 當天流水號（001 起，依建立順序）
 const WEEK_LETTERS = ['G', 'A', 'B', 'C', 'D', 'E', 'F'] // Date.getDay(): 0=週日

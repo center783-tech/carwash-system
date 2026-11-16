@@ -15,6 +15,7 @@ public final class FileConstants {
     public static final String BUCKET_SERVICE_IMAGES = "carwash-service-images";
     public static final String BUCKET_REVIEW_IMAGES = "carwash-review-images";
     public static final String BUCKET_MEMBER_AVATARS = "carwash-member-avatars";
+    public static final String BUCKET_ORDER_PHOTOS = "carwash-order-photos";
 
     // ------- 上傳限制 -------
     public static final long MAX_IMAGE_SIZE_BYTES = 5L * 1024 * 1024; // 5MB
@@ -29,4 +30,7 @@ public final class FileConstants {
 
     /** 單一服務項目或單一評價最多允許上傳的圖片數 */
     public static final int MAX_IMAGES_PER_UPLOAD = 5;
+
+    /** 每筆訂單的洗車前照片，車內、車外各自最多幾張 */
+    public static final int MAX_ORDER_PHOTOS_PER_CATEGORY = 10;
 }

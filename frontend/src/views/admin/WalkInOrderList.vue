@@ -82,6 +82,11 @@
       <el-table-column prop="operatorName" label="操作人">
         <template #default="{ row }">{{ row.operatorName || '—' }}</template>
       </el-table-column>
+      <el-table-column label="照片" width="80">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openPhotos(row)">照片</el-button>
+        </template>
+      </el-table-column>
     </el-table>
 
     <!-- 手機版：精簡卡片 -->
@@ -113,10 +118,15 @@
           員工：{{ row.employeeName || '—' }}・操作人：{{ row.operatorName || '—' }}
           <template v-if="row.phone">・{{ row.phone }}</template>
         </div>
+        <div class="rcard-actions">
+          <el-button size="small" @click="openPhotos(row)">洗車前照片</el-button>
+        </div>
       </div>
     </div>
 
     <el-empty v-if="!loading && rows.length === 0" description="這段期間沒有現場訂單" />
+
+    <OrderPhotosDialog v-model="photosVisible" type="walk-in-orders" :order-id="photosTarget?.id" :title="photosTitle" />
   </div>
   </div>
 </template>
@@ -126,9 +136,20 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import DateRangeSelects from '@/components/DateRangeSelects.vue'
+import OrderPhotosDialog from '@/components/OrderPhotosDialog.vue'
 import { listWalkInOrders } from '@/api/admin'
 
 const loading = ref(false)
+
+// 洗車前照片（車內／車外）
+const photosVisible = ref(false)
+const photosTarget = ref(null)
+const photosTitle = computed(() =>
+  photosTarget.value ? `W${photosTarget.value.id} ${photosTarget.value.plateNumber}` : '')
+function openPhotos(row) {
+  photosTarget.value = row
+  photosVisible.value = true
+}
 const all = ref([])
 const keyword = ref('')
 const quickRange = ref('today')
@@ -301,6 +322,7 @@ onMounted(() => {
 .rcard-time { flex: 1; font-size: 13px; color: var(--ink-text-secondary); }
 .rcard-main { margin-top: 6px; font-size: 15px; font-weight: 500; }
 .rcard-sub { margin-top: 2px; font-size: 12px; color: var(--ink-text-secondary); }
+.rcard-actions { margin-top: 8px; display: flex; gap: 8px; }
 @media (max-width: 768px) {
   .desktop-only { display: none; }
   .mobile-only { display: block; }

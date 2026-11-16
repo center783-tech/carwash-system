@@ -13,6 +13,9 @@ public interface FileStorageService {
     /** 上傳會員大頭照 */
     String uploadMemberAvatar(MultipartFile file);
 
+    /** 上傳洗車前照片（車內／車外） */
+    String uploadOrderPhoto(MultipartFile file);
+
     /** 刪除檔案，objectUrl 是 uploadXxx 系列方法回傳的完整 URL */
     void delete(String objectUrl);
 }
