@@ -149,6 +149,12 @@
 			<artifactId>minio</artifactId>
 			<version>8.2.1</version>
 		</dependency>
+		<!-- 敏感詞／髒話偵測（內建中英文詞庫，繁體會轉簡體比對，可略過全形、大小寫、符號穿插） -->
+		<dependency>
+			<groupId>com.github.houbb</groupId>
+			<artifactId>sensitive-word</artifactId>
+			<version>0.29.5</version>
+		</dependency>
 		<!--
 			spring-dotenv：純 Spring Boot 不會自動讀取 .env 檔案，加這個套件後，
 			啟動時會自動把專案根目錄的 .env 內容注入成環境變數，

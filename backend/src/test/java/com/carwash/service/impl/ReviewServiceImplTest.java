@@ -8,10 +8,12 @@ import com.carwash.exception.BusinessException;
 import com.carwash.repository.MemberRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.repository.ReviewRepository;
+import com.carwash.service.ProfanityFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
@@ -27,6 +29,7 @@ class ReviewServiceImplTest {
     @Mock private ReviewRepository reviewRepository;
     @Mock private ReservationRepository reservationRepository;
     @Mock private MemberRepository memberRepository;
+    @Spy private ProfanityFilter profanityFilter = new ProfanityFilter();
 
     @InjectMocks
     private ReviewServiceImpl reviewService;
@@ -77,5 +80,27 @@ class ReviewServiceImplTest {
         assertThatThrownBy(() -> reviewService.create(1L, 1L, 6, "comment", null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("評分須介於");
+    }
+
+    @Test
+    void create_commentWithProfanity_throwsBusinessException() {
+        Reservation reservation = Reservation.builder().id(1L).status(ReservationStatus.COMPLETED).build();
+        when(reservationRepository.findById(1L)).thenReturn(Optional.of(reservation));
+        when(reviewRepository.findByReservationId(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> reviewService.create(1L, 1L, 1, "洗得超爛，幹你娘", null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不當字詞");
+    }
+
+    @Test
+    void profanityFilter_detectsVariants_andIgnoresNormalText() {
+        ProfanityFilter filter = new ProfanityFilter();
+
+        assertThat(filter.contains("fuck")).isTrue();
+        assertThat(filter.contains("ＦＵＣＫ")).isTrue();
+        assertThat(filter.contains("服務很棒，車子洗得很乾淨，下次再來")).isFalse();
+        assertThat(filter.contains(null)).isFalse();
+        assertThat(filter.findAll("")).isEmpty();
     }
 }

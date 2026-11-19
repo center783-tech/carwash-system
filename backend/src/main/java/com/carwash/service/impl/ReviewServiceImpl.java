@@ -9,12 +9,15 @@ import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.MemberRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.repository.ReviewRepository;
+import com.carwash.service.ProfanityFilter;
 import com.carwash.service.ReviewService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +27,7 @@ public class ReviewServiceImpl implements ReviewService {
     private final ReviewRepository reviewRepository;
     private final ReservationRepository reservationRepository;
     private final MemberRepository memberRepository;
+    private final ProfanityFilter profanityFilter;
 
     @Override
     public Review create(Long reservationId, Long memberId, Integer rating, String comment, String imageUrl) {
@@ -37,6 +41,10 @@ public class ReviewServiceImpl implements ReviewService {
         }
         if (rating < 1 || rating > 5) {
             throw new BusinessException("評分須介於 1 到 5 之間");
+        }
+        List<String> badWords = profanityFilter.findAll(comment);
+        if (!badWords.isEmpty()) {
+            throw new BusinessException("留言含有不當字詞（" + String.join("、", badWords) + "），請修改後再送出");
         }
 
         Member member = memberRepository.findById(memberId)
