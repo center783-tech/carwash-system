@@ -53,10 +53,9 @@
           />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="140">
+      <el-table-column label="操作" width="80">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDialog(row)">編輯</el-button>
-          <el-button link type="primary" @click="duplicate(row)">複製</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -224,12 +223,6 @@ function openDialog(row, asBundle = false) {
     })
   }
   dialogVisible.value = true
-}
-
-function duplicate(row) {
-  openDialog(row)
-  editingId.value = null
-  form.name = `${row.name}（複製）`.slice(0, 50)
 }
 
 function toPayload(f) {
