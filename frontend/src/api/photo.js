@@ -18,3 +18,18 @@ export function uploadOrderPhoto(type, orderId, category, file, filename) {
 export function deleteOrderPhoto(photoId) {
   return request.delete(`/staff/photos/${photoId}`)
 }
+
+/** 給會員的留言：{ message, updatedAt }，沒有留言時 message 為 null */
+export function getOrderMessage(type, orderId) {
+  return request.get(`/staff/photos/${type}/${orderId}/message`)
+}
+
+/** 空白代表刪除留言；內容有變更時後端會寄 Email 通知會員 */
+export function saveOrderMessage(type, orderId, message) {
+  return request.put(`/staff/photos/${type}/${orderId}/message`, { message })
+}
+
+/** 會員查看自己預約的照片與店家留言：{ message: { message, updatedAt }, photos } */
+export function getMyReservationPhotos(reservationId) {
+  return request.get(`/reservations/${reservationId}/photos`)
+}

@@ -4,6 +4,7 @@ import com.carwash.controller.dto.CreateReservationRequest;
 import com.carwash.entity.Member;
 import com.carwash.entity.Reservation;
 import com.carwash.security.UserPrincipal;
+import com.carwash.service.OrderPhotoService;
 import com.carwash.service.ReservationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,9 @@ class ReservationControllerTest {
 
     @Mock
     private ReservationService reservationService;
+
+    @Mock
+    private OrderPhotoService photoService;
 
     @InjectMocks
     private ReservationController controller;
@@ -123,5 +127,22 @@ class ReservationControllerTest {
         req.setReservationDate(LocalDate.now().plusDays(3));
         req.setTimeSlotStart(LocalTime.of(10, 0));
         return req;
+    }
+
+    @Test
+    void photos_otherMember_denied() {
+        when(reservationService.getById(10L)).thenReturn(reservationOf(1L));
+
+        assertThatThrownBy(() -> controller.photos(10L, bob)).isInstanceOf(AccessDeniedException.class);
+        verify(photoService, never()).memberView(any());
+    }
+
+    @Test
+    void photos_owner_allowed() {
+        when(reservationService.getById(10L)).thenReturn(reservationOf(1L));
+
+        controller.photos(10L, alice);
+
+        verify(photoService).memberView(10L);
     }
 }

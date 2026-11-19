@@ -66,9 +66,35 @@
           <router-link v-if="row.status === 'COMPLETED'" :to="`/reviews?reservationId=${row.id}`">
             去評價
           </router-link>
+          <el-button v-if="row.hasPhotos || row.staffMessage" type="primary" link @click="openPhotos(row)">
+            {{ row.hasPhotos ? '洗車前照片' : '店家留言' }}
+          </el-button>
+          <div v-if="row.staffMessage" class="staff-message">店家留言：{{ row.staffMessage }}</div>
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 洗車前照片與店家留言（唯讀） -->
+    <el-dialog v-model="photoDialog.visible" :title="photoDialog.title" width="min(760px, 94vw)" top="6vh">
+      <div v-loading="photoDialog.loading">
+        <div v-if="photoDialog.message?.message" class="staff-message-box">
+          <strong>店家留言</strong>
+          <p>{{ photoDialog.message.message }}</p>
+        </div>
+        <section v-for="c in PHOTO_CATEGORIES" :key="c.code" class="photo-section">
+          <strong>{{ c.label }}</strong>
+          <div v-if="photosOf(c.code).length" class="photo-grid">
+            <el-image
+                v-for="(p, i) in photosOf(c.code)" :key="p.id"
+                :src="p.url" fit="cover" class="photo-img"
+                :preview-src-list="photosOf(c.code).map((x) => x.url)"
+                :initial-index="i" preview-teleported
+            />
+          </div>
+          <p v-else class="photo-empty">沒有{{ c.label }}照片</p>
+        </section>
+      </div>
+    </el-dialog>
 
     <!-- 手機開 LINE App 付款後，原本的分頁停在這裡等結果；切回來會自動查詢 -->
     <el-dialog
@@ -93,6 +119,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listReservationsByMember, cancelReservation } from '@/api/reservation'
+import { getMyReservationPhotos } from '@/api/photo'
 import {
   payByNewebPay, payByLinePay, queryLinePay, getPendingLinePay, clearPendingLinePay,
   queryPendingNewebPayTrades, chooseCashPayment
@@ -177,6 +204,30 @@ const totalPages = computed(() => Math.max(Math.ceil(total.value / size.value), 
 function goPage(p) {
   page.value = p
   fetchData()
+}
+
+// 洗車前照片與店家留言
+const PHOTO_CATEGORIES = [
+  { code: 'EXTERIOR', label: '車外' },
+  { code: 'INTERIOR', label: '車內' }
+]
+const photoDialog = ref({ visible: false, loading: false, title: '', message: null, photos: [] })
+const photosOf = (code) => photoDialog.value.photos.filter((p) => p.category === code)
+
+async function openPhotos(row) {
+  photoDialog.value = {
+    visible: true, loading: true, message: null, photos: [],
+    title: `洗車前照片・${row.reservationDate} ${timeRange(row)}`
+  }
+  try {
+    const result = await getMyReservationPhotos(row.id)
+    photoDialog.value.message = result.message
+    photoDialog.value.photos = result.photos
+  } catch {
+    // 錯誤訊息已由 request 攔截器顯示
+  } finally {
+    photoDialog.value.loading = false
+  }
 }
 
 async function handleCancel(row) {
@@ -328,6 +379,42 @@ onMounted(async () => {
 }
 .line-pay-actions .el-button {
   margin: 0;
+}
+.staff-message {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-text-secondary);
+  white-space: pre-wrap;
+}
+.staff-message-box {
+  padding: 12px;
+  margin-bottom: 16px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+}
+.staff-message-box p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+.photo-section + .photo-section {
+  margin-top: 16px;
+}
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.photo-img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 6px;
+  display: block;
+}
+.photo-empty {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-text-secondary);
 }
 .empty-hint p {
   margin: 0 0 12px;

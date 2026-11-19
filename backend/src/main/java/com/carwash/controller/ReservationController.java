@@ -4,12 +4,14 @@ import com.carwash.constant.ReservationStatus;
 import com.carwash.controller.dto.AssignEmployeeRequest;
 import com.carwash.controller.dto.CreateReservationRequest;
 import com.carwash.controller.dto.EmployeeResponse;
+import com.carwash.controller.dto.MemberOrderPhotosResponse;
 import com.carwash.controller.dto.ReservationResponse;
 import com.carwash.entity.Reservation;
 import com.carwash.exception.BusinessException;
 import com.carwash.response.ApiResponse;
 import com.carwash.security.AccessGuard;
 import com.carwash.security.UserPrincipal;
+import com.carwash.service.OrderPhotoService;
 import com.carwash.service.ReservationService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,6 +24,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Tag(name = "預約", description = "核心預約流程：選服務、選時段、選車輛、送出預約、確認/取消/完成")
@@ -31,6 +35,7 @@ import java.util.stream.Collectors;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final OrderPhotoService photoService;
 
     @PostMapping
     public ApiResponse<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest req,
@@ -103,7 +108,22 @@ public class ReservationController {
                                 org.springframework.data.domain.Sort.Order.desc("timeSlotStart"),
                                 org.springframework.data.domain.Sort.Order.desc("id"))))
                 .map(ReservationResponse::from);
+        List<Long> ids = result.getContent().stream().map(ReservationResponse::getId).toList();
+        Map<Long, String> messages = photoService.messagesOfReservations(ids);
+        Set<Long> withPhotos = photoService.reservationsWithPhotos(ids);
+        result.getContent().forEach(r -> {
+            r.setStaffMessage(messages.get(r.getId()));
+            r.setHasPhotos(withPhotos.contains(r.getId()));
+        });
         return ApiResponse.success(result);
+    }
+
+    /** 會員查看自己預約的洗車前照片與店家留言 */
+    @GetMapping("/{id}/photos")
+    public ApiResponse<MemberOrderPhotosResponse> photos(@PathVariable Long id,
+                                                         @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
+        return ApiResponse.success(photoService.memberView(id));
     }
 
     @GetMapping("/by-date-range")

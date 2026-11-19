@@ -23,7 +23,9 @@ public record WalkInOrderAdminResponse(
         BigDecimal payableAmount,
         BigDecimal paidAmount,
         String paymentMethod,
-        LocalDateTime paidAt) {
+        LocalDateTime paidAt,
+        /** 對應到的會員；沒有為 null */
+        Long memberId) {
 
     public static WalkInOrderAdminResponse from(WalkInOrder o, String operatorName) {
         return new WalkInOrderAdminResponse(
@@ -41,6 +43,7 @@ public record WalkInOrderAdminResponse(
                 o.payable(),
                 o.getPaidAmount(),
                 o.getPaymentMethod() != null ? o.getPaymentMethod().name() : null,
-                o.getPaidAt());
+                o.getPaidAt(),
+                o.getMember() != null ? o.getMember().getId() : null);
     }
 }

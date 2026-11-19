@@ -1,11 +1,14 @@
 package com.carwash.controller;
 
 import com.carwash.constant.PhotoCategory;
+import com.carwash.controller.dto.OrderMessageRequest;
+import com.carwash.controller.dto.OrderMessageResponse;
 import com.carwash.controller.dto.OrderPhotoResponse;
 import com.carwash.response.ApiResponse;
 import com.carwash.service.OrderPhotoService;
 import com.carwash.service.OrderPhotoService.OrderType;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -49,6 +52,31 @@ public class OrderPhotoController {
             @RequestParam(required = false) Long operatedByEmployeeId) {
         return ApiResponse.success("上傳成功",
                 photoService.upload(OrderType.WALK_IN, id, category, file, operatedByEmployeeId));
+    }
+
+    /** 給會員的留言：每筆訂單一則，PUT 覆蓋，空白代表刪除 */
+    @GetMapping("/reservations/{id}/message")
+    public ApiResponse<OrderMessageResponse> getReservationMessage(@PathVariable Long id) {
+        return ApiResponse.success(photoService.getMessage(OrderType.RESERVATION, id));
+    }
+
+    @PutMapping("/reservations/{id}/message")
+    public ApiResponse<OrderMessageResponse> saveReservationMessage(@PathVariable Long id,
+                                                                    @Valid @RequestBody OrderMessageRequest req) {
+        return ApiResponse.success("留言已儲存",
+                photoService.saveMessage(OrderType.RESERVATION, id, req.getMessage()));
+    }
+
+    @GetMapping("/walk-in-orders/{id}/message")
+    public ApiResponse<OrderMessageResponse> getWalkInOrderMessage(@PathVariable Long id) {
+        return ApiResponse.success(photoService.getMessage(OrderType.WALK_IN, id));
+    }
+
+    @PutMapping("/walk-in-orders/{id}/message")
+    public ApiResponse<OrderMessageResponse> saveWalkInOrderMessage(@PathVariable Long id,
+                                                                    @Valid @RequestBody OrderMessageRequest req) {
+        return ApiResponse.success("留言已儲存",
+                photoService.saveMessage(OrderType.WALK_IN, id, req.getMessage()));
     }
 
     @DeleteMapping("/{photoId}")

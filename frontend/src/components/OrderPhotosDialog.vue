@@ -8,6 +8,31 @@
       @open="load"
   >
     <div v-loading="loading">
+      <section class="photo-section">
+        <div class="photo-section__head">
+          <strong>給會員的留言</strong>
+          <span v-if="savedMessage.updatedAt" class="photo-meta">更新於 {{ formatTime(savedMessage.updatedAt) }}</span>
+        </div>
+        <el-input
+            v-model="messageDraft"
+            type="textarea"
+            :rows="3"
+            maxlength="500"
+            show-word-limit
+            placeholder="例如：右前門原本就有刮痕，已拍照記錄"
+        />
+        <div class="message-actions">
+          <span class="message-hint">{{ messageHint }}</span>
+          <el-button
+              size="small" type="primary"
+              :loading="savingMessage"
+              :disabled="!messageChanged"
+              @click="saveMessage"
+          >
+            {{ messageDraft.trim() || !savedMessage.message ? '儲存留言' : '刪除留言' }}
+          </el-button>
+        </div>
+      </section>
       <section v-for="c in CATEGORIES" :key="c.code" class="photo-section">
         <div class="photo-section__head">
           <strong>{{ c.label }}（{{ photosOf(c.code).length }}/{{ MAX_PER_CATEGORY }}）</strong>
@@ -45,16 +70,20 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listOrderPhotos, uploadOrderPhoto, deleteOrderPhoto } from '@/api/photo'
+import {
+  listOrderPhotos, uploadOrderPhoto, deleteOrderPhoto, getOrderMessage, saveOrderMessage
+} from '@/api/photo'
 
 // type：'reservations'（線上預約）或 'walk-in-orders'（現場單）
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   type: { type: String, required: true },
   orderId: { type: Number, default: null },
-  title: { type: String, default: '' }
+  title: { type: String, default: '' },
+  // 現場單有沒有對應到會員；沒有的話留言只存在後台，不會通知任何人
+  hasMember: { type: Boolean, default: true }
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -74,18 +103,52 @@ const uploading = reactive({ EXTERIOR: false, INTERIOR: false })
 const fileInput = ref(null)
 let pickingCategory = null
 
+const savedMessage = ref({ message: null, updatedAt: null })
+const messageDraft = ref('')
+const savingMessage = ref(false)
+const messageChanged = computed(() => messageDraft.value.trim() !== (savedMessage.value.message || ''))
+const messageHint = computed(() => {
+  if (props.type === 'reservations') return '儲存後會員可在「我的預約」看到，並寄 Email 通知（會員有填 Email 才寄）'
+  if (props.hasMember) return '儲存後寄 Email 通知會員（會員有填 Email 才寄）'
+  return '這張現場單沒有對應會員，留言只會存在後台'
+})
+
 const photosOf = (code) => photos.value.filter((p) => p.category === code)
 
 async function load() {
   photos.value = []
+  savedMessage.value = { message: null, updatedAt: null }
+  messageDraft.value = ''
   if (props.orderId == null) return
   loading.value = true
   try {
-    photos.value = await listOrderPhotos(props.type, props.orderId)
+    const [list, msg] = await Promise.all([
+      listOrderPhotos(props.type, props.orderId),
+      getOrderMessage(props.type, props.orderId)
+    ])
+    photos.value = list
+    savedMessage.value = msg
+    messageDraft.value = msg.message || ''
   } catch {
     // 錯誤訊息已由 request 攔截器顯示
   } finally {
     loading.value = false
+  }
+}
+
+async function saveMessage() {
+  const orderId = props.orderId
+  savingMessage.value = true
+  try {
+    const msg = await saveOrderMessage(props.type, orderId, messageDraft.value.trim())
+    if (props.orderId !== orderId) return
+    savedMessage.value = msg
+    messageDraft.value = msg.message || ''
+    ElMessage.success(msg.message ? '留言已儲存' : '留言已刪除')
+  } catch {
+    // 錯誤訊息已由 request 攔截器顯示
+  } finally {
+    savingMessage.value = false
   }
 }
 
@@ -205,6 +268,17 @@ function formatTime(t) {
 }
 .photo-meta {
   margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-text-secondary);
+}
+.message-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.message-hint {
   font-size: 12px;
   color: var(--ink-text-secondary);
 }

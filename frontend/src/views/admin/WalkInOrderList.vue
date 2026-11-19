@@ -126,7 +126,10 @@
 
     <el-empty v-if="!loading && rows.length === 0" description="這段期間沒有現場訂單" />
 
-    <OrderPhotosDialog v-model="photosVisible" type="walk-in-orders" :order-id="photosTarget?.id" :title="photosTitle" />
+    <OrderPhotosDialog
+        v-model="photosVisible" type="walk-in-orders"
+        :order-id="photosTarget?.id" :title="photosTitle" :has-member="photosTarget?.memberId != null"
+    />
   </div>
   </div>
 </template>

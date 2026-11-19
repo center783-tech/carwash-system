@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface OrderPhotoRepository extends JpaRepository<OrderPhoto, Long> {
@@ -19,4 +20,8 @@ public interface OrderPhotoRepository extends JpaRepository<OrderPhoto, Long> {
     long countByReservationIdAndCategory(Long reservationId, PhotoCategory category);
 
     long countByWalkInOrderIdAndCategory(Long walkInOrderId, PhotoCategory category);
+
+    /** 這些預約裡有上傳照片的預約 id */
+    @Query("select distinct p.reservationId from OrderPhoto p where p.reservationId in :ids")
+    List<Long> findReservationIdsWithPhotos(@Param("ids") Collection<Long> reservationIds);
 }

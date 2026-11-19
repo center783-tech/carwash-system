@@ -2,19 +2,25 @@ package com.carwash.service.impl;
 
 import com.carwash.constant.FileConstants;
 import com.carwash.constant.PhotoCategory;
+import com.carwash.controller.dto.OrderMessageResponse;
 import com.carwash.controller.dto.OrderPhotoResponse;
+import com.carwash.entity.Member;
+import com.carwash.entity.OrderMessage;
+import com.carwash.entity.Reservation;
 import com.carwash.entity.Employee;
 import com.carwash.entity.OrderPhoto;
 import com.carwash.entity.WalkInOrder;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.EmployeeRepository;
+import com.carwash.repository.OrderMessageRepository;
 import com.carwash.repository.OrderPhotoRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.repository.WalkInOrderRepository;
 import com.carwash.service.FileStorageService;
 import com.carwash.service.OrderPhotoService;
 import com.carwash.service.OrderPhotoService.OrderType;
+import com.carwash.service.ReservationMailNotifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -23,11 +29,17 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -46,6 +58,10 @@ class OrderPhotoServiceTest {
     private EmployeeRepository employeeRepository;
     @Mock
     private FileStorageService fileStorageService;
+    @Mock
+    private OrderMessageRepository messageRepository;
+    @Mock
+    private ReservationMailNotifier mailNotifier;
     @InjectMocks
     private OrderPhotoService service;
 
@@ -125,5 +141,59 @@ class OrderPhotoServiceTest {
         service.delete(7L);
 
         verify(photoRepository).delete(photo);
+    }
+
+    private Reservation reservation(Member member) {
+        return Reservation.builder().id(3L).member(member)
+                .reservationDate(LocalDate.of(2026, 11, 20)).timeSlotStart(LocalTime.of(10, 0)).build();
+    }
+
+    @Test
+    void saveMessageCreatesAndNotifiesMember() {
+        Member member = Member.builder().id(1L).username("alice").email("a@x.tw").build();
+        when(reservationRepository.findById(3L)).thenReturn(Optional.of(reservation(member)));
+        when(messageRepository.findByReservationId(3L)).thenReturn(Optional.empty());
+        when(messageRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        OrderMessageResponse res = service.saveMessage(OrderType.RESERVATION, 3L, "  右前門原本就有刮痕  ");
+
+        ArgumentCaptor<OrderMessage> saved = ArgumentCaptor.forClass(OrderMessage.class);
+        verify(messageRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getReservationId()).isEqualTo(3L);
+        assertThat(saved.getValue().getMessage()).isEqualTo("右前門原本就有刮痕");
+        assertThat(res.message()).isEqualTo("右前門原本就有刮痕");
+        verify(mailNotifier).orderMessage(eq(member), contains("2026/11/20 10:00"), eq("右前門原本就有刮痕"), eq(true));
+    }
+
+    @Test
+    void saveSameMessageDoesNotNotifyAgain() {
+        when(reservationRepository.findById(3L)).thenReturn(Optional.of(reservation(new Member())));
+        when(messageRepository.findByReservationId(3L))
+                .thenReturn(Optional.of(OrderMessage.builder().reservationId(3L).message("已完成").build()));
+
+        service.saveMessage(OrderType.RESERVATION, 3L, "已完成");
+
+        verify(messageRepository, never()).saveAndFlush(any());
+        verify(mailNotifier, never()).orderMessage(any(), anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
+    void saveBlankMessageDeletesExisting() {
+        OrderMessage existing = OrderMessage.builder().walkInOrderId(5L).message("舊留言").build();
+        when(walkInOrderRepository.findByIdAndDeletedFalse(5L)).thenReturn(Optional.of(new WalkInOrder()));
+        when(messageRepository.findByWalkInOrderId(5L)).thenReturn(Optional.of(existing));
+
+        OrderMessageResponse res = service.saveMessage(OrderType.WALK_IN, 5L, "   ");
+
+        verify(messageRepository).delete(existing);
+        assertThat(res.message()).isNull();
+        verify(mailNotifier, never()).orderMessage(any(), anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
+    void saveMessageTooLongRejected() {
+        assertThatThrownBy(() -> service.saveMessage(OrderType.RESERVATION, 3L, "字".repeat(501)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("500");
     }
 }

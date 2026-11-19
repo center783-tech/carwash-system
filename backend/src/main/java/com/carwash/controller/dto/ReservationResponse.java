@@ -41,6 +41,10 @@ public class ReservationResponse {
     private PaymentStatus paymentStatus;
     /** 已付款時的付款方式；未付款但選了現場付現為 CASH，其餘為 NULL */
     private PaymentMethod paymentMethod;
+    /** 店家在洗車前照片的留言；只有「我的預約」列表會填 */
+    private String staffMessage;
+    /** 是否有洗車前照片；只有「我的預約」列表會填 */
+    private boolean hasPhotos;
 
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
@@ -64,7 +68,9 @@ public class ReservationResponse {
                 r.getRemark(),
                 r.getCreatedAt(),
                 summarizePaymentStatus(r),
-                paidMethod(r)
+                paidMethod(r),
+                null,
+                false
         );
     }
 
