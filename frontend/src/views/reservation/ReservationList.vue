@@ -84,12 +84,14 @@
         <section v-for="c in PHOTO_CATEGORIES" :key="c.code" class="photo-section">
           <strong>{{ c.label }}</strong>
           <div v-if="photosOf(c.code).length" class="photo-grid">
-            <el-image
-                v-for="(p, i) in photosOf(c.code)" :key="p.id"
-                :src="p.url" fit="cover" class="photo-img"
-                :preview-src-list="photosOf(c.code).map((x) => x.url)"
-                :initial-index="i" preview-teleported
-            />
+            <div v-for="(p, i) in photosOf(c.code)" :key="p.id" class="photo-item">
+              <el-image
+                  :src="p.url" fit="cover" class="photo-img"
+                  :preview-src-list="photosOf(c.code).map((x) => x.url)"
+                  :initial-index="i" preview-teleported
+              />
+              <span class="photo-label">{{ c.label }}{{ photoLabel(i) }}</span>
+            </div>
           </div>
           <p v-else class="photo-empty">沒有{{ c.label }}照片</p>
         </section>
@@ -120,6 +122,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listReservationsByMember, cancelReservation } from '@/api/reservation'
 import { getMyReservationPhotos } from '@/api/photo'
+import { photoLabel } from '@/utils/photoLabel'
 import {
   payByNewebPay, payByLinePay, queryLinePay, getPendingLinePay, clearPendingLinePay,
   queryPendingNewebPayTrades, chooseCashPayment
@@ -404,6 +407,21 @@ onMounted(async () => {
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   gap: 10px;
   margin-top: 8px;
+}
+.photo-item {
+  position: relative;
+}
+.photo-label {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
 }
 .photo-img {
   width: 100%;

@@ -14,12 +14,13 @@
           <span v-if="savedMessage.updatedAt" class="photo-meta">更新於 {{ formatTime(savedMessage.updatedAt) }}</span>
         </div>
         <el-input
+            ref="messageInput"
             v-model="messageDraft"
             type="textarea"
             :rows="3"
             maxlength="500"
             show-word-limit
-            placeholder="例如：右前門原本就有刮痕，已拍照記錄"
+            placeholder="例如：車外圖2 右前門原本就有刮痕。點照片左上角的圖號可直接加進留言"
         />
         <div class="message-actions">
           <span class="message-hint">{{ messageHint }}</span>
@@ -46,7 +47,7 @@
           </el-button>
         </div>
         <div v-if="photosOf(c.code).length" class="photo-grid">
-          <div v-for="p in photosOf(c.code)" :key="p.id" class="photo-item">
+          <div v-for="(p, i) in photosOf(c.code)" :key="p.id" class="photo-item">
             <el-image
                 :src="p.url"
                 fit="cover"
@@ -55,6 +56,12 @@
                 preview-teleported
                 class="photo-img"
             />
+            <button
+                type="button" class="photo-label" title="點一下把圖號加進留言"
+                @click="insertLabel(c.label + photoLabel(i))"
+            >
+              {{ photoLabel(i) }}
+            </button>
             <el-button class="photo-del" circle size="small" type="danger" @click="remove(p)">✕</el-button>
             <div class="photo-meta">{{ formatTime(p.createdAt) }}<template v-if="p.employeeName">・{{ p.employeeName }}</template></div>
           </div>
@@ -72,6 +79,7 @@
 <script setup>
 import { ref, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { photoLabel } from '@/utils/photoLabel'
 import {
   listOrderPhotos, uploadOrderPhoto, deleteOrderPhoto, getOrderMessage, saveOrderMessage
 } from '@/api/photo'
@@ -106,6 +114,7 @@ let pickingCategory = null
 const savedMessage = ref({ message: null, updatedAt: null })
 const messageDraft = ref('')
 const savingMessage = ref(false)
+const messageInput = ref(null)
 const messageChanged = computed(() => messageDraft.value.trim() !== (savedMessage.value.message || ''))
 const messageHint = computed(() => {
   if (props.type === 'reservations') return '儲存後會員可在「我的預約」看到，並寄 Email 通知（會員有填 Email 才寄）'
@@ -134,6 +143,21 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+/** 把「車外圖2」這類圖號插到留言游標位置（沒有游標就加在最後） */
+function insertLabel(text) {
+  const el = messageInput.value?.textarea
+  const value = messageDraft.value
+  const start = el && document.activeElement === el ? el.selectionStart : value.length
+  const end = el && document.activeElement === el ? el.selectionEnd : value.length
+  const next = (value.slice(0, start) + text + value.slice(end)).slice(0, 500)
+  messageDraft.value = next
+  const caret = Math.min(start + text.length, next.length)
+  requestAnimationFrame(() => {
+    el?.focus()
+    el?.setSelectionRange(caret, caret)
+  })
 }
 
 async function saveMessage() {
@@ -214,7 +238,12 @@ function loadImage(file) {
 async function remove(photo) {
   const label = CATEGORIES.find((c) => c.code === photo.category)?.label || ''
   try {
-    await ElMessageBox.confirm(`確定要刪除這張${label}照片嗎？`, '刪除照片', {
+    const index = photosOf(photo.category).indexOf(photo)
+    const shift = index < photosOf(photo.category).length - 1 && savedMessage.value.message
+      ? `<br>刪除後後面照片的圖號會往前移，請記得檢查留言裡的圖號。`
+      : ''
+    await ElMessageBox.confirm(`確定要刪除${label}${photoLabel(index)}嗎？${shift}`, '刪除照片', {
+      dangerouslyUseHTMLString: true,
       type: 'warning', confirmButtonText: '刪除', cancelButtonText: '取消'
     })
   } catch {
@@ -260,6 +289,22 @@ function formatTime(t) {
   aspect-ratio: 1;
   border-radius: 6px;
   display: block;
+}
+.photo-label {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.photo-label:hover {
+  background: var(--el-color-primary);
 }
 .photo-del {
   position: absolute;
