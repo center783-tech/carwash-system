@@ -1,9 +1,11 @@
 package com.carwash.service.impl;
 
 import com.carwash.constant.RedisKeyConstants;
+import com.carwash.entity.ServiceBundleItem;
 import com.carwash.entity.ServiceItem;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
+import com.carwash.repository.ServiceBundleItemRepository;
 import com.carwash.repository.ServiceItemRepository;
 import com.carwash.service.ServiceItemService;
 import lombok.RequiredArgsConstructor;
@@ -13,8 +15,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.function.Supplier;
@@ -26,23 +35,27 @@ import java.util.function.Supplier;
 public class ServiceItemServiceImpl implements ServiceItemService {
 
     private final ServiceItemRepository serviceItemRepository;
+    private final ServiceBundleItemRepository bundleItemRepository;
     private final RedisTemplate<String, Object> redisTemplate;
 
     @Override
-    public ServiceItem create(ServiceItem serviceItem) {
+    public ServiceItem create(ServiceItem serviceItem, List<Long> bundleItemIds) {
         if (serviceItem.getStatus() == null) {
             serviceItem.setStatus(1);
         }
-        applyBundleRules(serviceItem, null);
+        List<Long> ids = applyBundleRules(serviceItem, null, bundleItemIds);
         ServiceItem saved = serviceItemRepository.save(serviceItem);
+        replaceBundleItems(saved.getId(), ids);
         evictListCaches(saved.getCategory());
         return saved;
     }
 
     @Override
-    public ServiceItem update(Long id, ServiceItem updates) {
+    public ServiceItem update(Long id, ServiceItem updates, List<Long> bundleItemIds) {
         ServiceItem item = getById(id);
         String oldCategory = item.getCategory();
+        Integer oldDuration = item.getDurationMinutes();
+        boolean wasActive = isActive(item);
 
         item.setName(updates.getName());
         item.setDescription(updates.getDescription());
@@ -51,22 +64,41 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         item.setCategory(updates.getCategory());
         item.setImageUrl(updates.getImageUrl());
         item.setBundle(updates.getBundle());
-        item.setBundleItemIds(updates.getBundleItemIds());
         if (updates.getStatus() != null) {
             item.setStatus(updates.getStatus());
         }
-        applyBundleRules(item, id);
+
+        List<ServiceItem> parents = serviceItemRepository.findBundlesContaining(id);
+        if (wasActive && !isActive(item)) {
+            requireNotInActiveBundle(parents);
+        }
+        if (isBundle(item) && !parents.isEmpty()) {
+            throw new BusinessException("此服務已被組合「" + names(parents) + "」包含，不能改成組合");
+        }
+        List<Long> ids = applyBundleRules(item, id, bundleItemIds);
         ServiceItem saved = serviceItemRepository.save(item);
+        replaceBundleItems(id, ids);
 
         // 分類可能被改掉，新舊分類的快取都要清，不然舊分類頁面還會看到已經不屬於這個分類的項目
-        evictListCaches(oldCategory);
-        evictListCaches(saved.getCategory());
+        Set<String> categories = new HashSet<>();
+        categories.add(oldCategory);
+        categories.add(saved.getCategory());
+        // 單項時長改了：包含它的組合時長跟著重算（預約時段長度依組合的時長計算）
+        if (!isBundle(saved) && !Objects.equals(oldDuration, saved.getDurationMinutes())) {
+            for (ServiceItem parent : parents) {
+                parent.setDurationMinutes(totalDuration(serviceItemRepository.findAllById(bundleItemIds(parent))));
+                serviceItemRepository.save(parent);
+                categories.add(parent.getCategory());
+            }
+        }
+        categories.forEach(this::evictListCaches);
         return saved;
     }
 
     @Override
     public void delete(Long id) {
         ServiceItem item = getById(id);
+        requireNotInActiveBundle(serviceItemRepository.findBundlesContaining(id));
         item.setStatus(0); // 軟刪除，避免已被預約引用的資料被實際刪除
         serviceItemRepository.save(item);
         evictListCaches(item.getCategory());
@@ -105,40 +137,49 @@ public class ServiceItemServiceImpl implements ServiceItemService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<Long> bundleItemIds(ServiceItem item) {
-        if (!Integer.valueOf(1).equals(item.getBundle()) || item.getBundleItemIds() == null
-                || item.getBundleItemIds().isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(item.getBundleItemIds().split(","))
-                .map(String::trim)
-                .map(Long::valueOf)
-                .collect(Collectors.toList());
+        return bundleItemIds(List.of(item)).getOrDefault(item.getId(), List.of());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public BigDecimal bundleOriginalPrice(ServiceItem item) {
-        List<Long> ids = bundleItemIds(item);
-        if (ids.isEmpty()) {
-            return null;
+    public Map<Long, List<Long>> bundleItemIds(Collection<ServiceItem> items) {
+        List<Long> bundleIds = items.stream().filter(ServiceItemServiceImpl::isBundle).map(ServiceItem::getId).toList();
+        if (bundleIds.isEmpty()) {
+            return Map.of();
         }
-        return serviceItemRepository.findAllById(ids).stream()
-                .map(ServiceItem::getPrice)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return bundleItemRepository.findByBundleIdInOrderByBundleIdAscSortOrderAsc(bundleIds).stream()
+                .collect(Collectors.groupingBy(ServiceBundleItem::getBundleId, LinkedHashMap::new,
+                        Collectors.mapping(ServiceBundleItem::getItemId, Collectors.toList())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> bundleOriginalPrices(Map<Long, List<Long>> itemIdsByBundle) {
+        Set<Long> allItemIds = itemIdsByBundle.values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        if (allItemIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, BigDecimal> prices = serviceItemRepository.findAllById(allItemIds).stream()
+                .collect(Collectors.toMap(ServiceItem::getId, ServiceItem::getPrice));
+        Map<Long, BigDecimal> result = new HashMap<>();
+        itemIdsByBundle.forEach((bundleId, itemIds) -> result.put(bundleId, itemIds.stream()
+                .map(prices::get).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        return result;
     }
 
     /**
-     * 組合的規則檢查與整理：至少 2 個單項、不可包含組合或自己、單項需存在；
-     * 服務時長由各單項加總（預約時段長度依此計算），非組合則清掉組合欄位。
+     * 組合的規則檢查與整理：至少 2 個單項、不可包含組合或自己、單項需存在；上架中的組合不能包含已下架的單項。
+     * 服務時長由各單項加總（預約時段長度依此計算）。回傳整理後（去重、保留順序）的單項 id；非組合回傳空清單。
      */
-    private void applyBundleRules(ServiceItem item, Long selfId) {
-        if (!Integer.valueOf(1).equals(item.getBundle())) {
+    private List<Long> applyBundleRules(ServiceItem item, Long selfId, List<Long> requestedIds) {
+        if (!isBundle(item)) {
             item.setBundle(0);
-            item.setBundleItemIds(null);
-            return;
+            return List.of();
         }
-        List<Long> ids = bundleItemIds(item).stream().distinct().collect(Collectors.toList());
+        List<Long> ids = requestedIds == null ? List.of()
+                : requestedIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.size() < 2) {
             throw new BusinessException("組合優惠至少要選 2 個服務項目");
         }
@@ -149,11 +190,57 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         if (children.size() != ids.size()) {
             throw new BusinessException("組合內有不存在的服務項目");
         }
-        if (children.stream().anyMatch(c -> Integer.valueOf(1).equals(c.getBundle()))) {
+        if (children.stream().anyMatch(ServiceItemServiceImpl::isBundle)) {
             throw new BusinessException("組合內不能再包含其他組合");
         }
-        item.setBundleItemIds(ids.stream().map(String::valueOf).collect(Collectors.joining(",")));
-        item.setDurationMinutes(children.stream().mapToInt(ServiceItem::getDurationMinutes).sum());
+        List<ServiceItem> inactive = children.stream().filter(c -> !isActive(c)).toList();
+        if (isActive(item) && !inactive.isEmpty()) {
+            throw new BusinessException("組合內的「" + names(inactive) + "」已下架，請先上架或從組合移除");
+        }
+        item.setDurationMinutes(totalDuration(children));
+        return ids;
+    }
+
+    /** 把組合的單項改成 ids（依順序）；只刪掉移除的、新增多的，留下來的只更新順序 */
+    private void replaceBundleItems(Long bundleId, List<Long> ids) {
+        Map<Long, ServiceBundleItem> existing = bundleItemRepository.findByBundleIdOrderBySortOrderAsc(bundleId).stream()
+                .collect(Collectors.toMap(ServiceBundleItem::getItemId, b -> b));
+        List<ServiceBundleItem> rows = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) {
+            ServiceBundleItem row = existing.remove(ids.get(i));
+            if (row == null) {
+                row = new ServiceBundleItem(bundleId, ids.get(i), i + 1);
+            } else {
+                row.setSortOrder(i + 1);
+            }
+            rows.add(row);
+        }
+        bundleItemRepository.deleteAll(existing.values());
+        bundleItemRepository.saveAll(rows);
+    }
+
+    /** 還有上架中的組合包含這個單項時不能下架，否則組合照賣、預約時卻少了一項 */
+    private static void requireNotInActiveBundle(List<ServiceItem> parents) {
+        List<ServiceItem> active = parents.stream().filter(ServiceItemServiceImpl::isActive).toList();
+        if (!active.isEmpty()) {
+            throw new BusinessException("組合「" + names(active) + "」還包含這個服務，請先從組合移除或下架組合");
+        }
+    }
+
+    private static boolean isBundle(ServiceItem item) {
+        return Integer.valueOf(1).equals(item.getBundle());
+    }
+
+    private static boolean isActive(ServiceItem item) {
+        return Integer.valueOf(1).equals(item.getStatus());
+    }
+
+    private static int totalDuration(List<ServiceItem> items) {
+        return items.stream().mapToInt(ServiceItem::getDurationMinutes).sum();
+    }
+
+    private static String names(List<ServiceItem> items) {
+        return items.stream().map(ServiceItem::getName).collect(Collectors.joining("」、「"));
     }
 
     /**

@@ -18,4 +18,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     @Query("SELECT e FROM Employee e JOIN e.serviceItems s WHERE s.id = :serviceId AND e.status = 1")
     List<Employee> findAvailableByServiceId(@Param("serviceId") Long serviceId);
+
+    /** 在職、而且這些服務每一項都會做的員工（組合優惠用；serviceIds 不可重複） */
+    @Query("SELECT e FROM Employee e WHERE e.status = 1 AND "
+            + "(SELECT COUNT(s) FROM Employee e2 JOIN e2.serviceItems s WHERE e2.id = e.id AND s.id IN :serviceIds) = :count")
+    List<Employee> findAvailableByAllServiceIds(@Param("serviceIds") java.util.Collection<Long> serviceIds,
+                                                @Param("count") long count);
 }

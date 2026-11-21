@@ -2,13 +2,18 @@ package com.carwash.service;
 
 import com.carwash.entity.ServiceItem;
 
+import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 public interface ServiceItemService {
 
-    ServiceItem create(ServiceItem serviceItem);
+    /** bundleItemIds：組合包含的單項（依顯示順序）；非組合傳 null 或空清單 */
+    ServiceItem create(ServiceItem serviceItem, List<Long> bundleItemIds);
 
-    ServiceItem update(Long id, ServiceItem updates);
+    /** 下架時若還有上架中的組合包含此項會擋下；單項時長改變時，包含它的組合時長會跟著重算 */
+    ServiceItem update(Long id, ServiceItem updates, List<Long> bundleItemIds);
 
     void delete(Long id);
 
@@ -24,6 +29,9 @@ public interface ServiceItemService {
     /** 組合包含的單項服務 id；非組合回傳空清單 */
     List<Long> bundleItemIds(ServiceItem item);
 
-    /** 組合內各單項目前價格加總；非組合回傳 null */
-    java.math.BigDecimal bundleOriginalPrice(ServiceItem item);
+    /** 多筆服務的組合單項 id（組合 id → 單項 id），一次查完；非組合不會出現在結果裡 */
+    Map<Long, List<Long>> bundleItemIds(Collection<ServiceItem> items);
+
+    /** 各組合內單項目前價格加總（組合 id → 原價），一次查完 */
+    Map<Long, BigDecimal> bundleOriginalPrices(Map<Long, List<Long>> itemIdsByBundle);
 }

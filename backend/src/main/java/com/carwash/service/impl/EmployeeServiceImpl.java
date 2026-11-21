@@ -25,6 +25,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     private final EmployeeRepository employeeRepository;
     private final ServiceItemRepository serviceItemRepository;
+    private final com.carwash.repository.ServiceBundleItemRepository bundleItemRepository;
     private final EmployeeScheduleRepository scheduleRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptService loginAttemptService;
@@ -116,18 +117,12 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional(readOnly = true)
     public List<Employee> findAvailableByService(Long serviceId) {
         ServiceItem item = serviceItemRepository.findById(serviceId).orElse(null);
-        if (item != null && Integer.valueOf(1).equals(item.getBundle()) && item.getBundleItemIds() != null) {
-            // 組合：員工必須會做組合內的每一項服務
-            List<Employee> result = null;
-            for (String id : item.getBundleItemIds().split(",")) {
-                List<Employee> capable = employeeRepository.findAvailableByServiceId(Long.valueOf(id.trim()));
-                if (result == null) {
-                    result = new java.util.ArrayList<>(capable);
-                } else {
-                    result.retainAll(capable);
-                }
-            }
-            return result == null ? List.of() : result;
+        if (item != null && Integer.valueOf(1).equals(item.getBundle())) {
+            // 組合：員工必須會做組合內的每一項服務（一個查詢算完）
+            List<Long> itemIds = bundleItemRepository.findByBundleIdOrderBySortOrderAsc(serviceId).stream()
+                    .map(com.carwash.entity.ServiceBundleItem::getItemId).toList();
+            return itemIds.isEmpty() ? List.of()
+                    : employeeRepository.findAvailableByAllServiceIds(itemIds, itemIds.size());
         }
         return employeeRepository.findAvailableByServiceId(serviceId);
     }

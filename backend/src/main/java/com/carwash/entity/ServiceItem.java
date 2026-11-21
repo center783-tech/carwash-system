@@ -54,14 +54,14 @@ public class ServiceItem {
     @Builder.Default
     private Integer status = 1;
 
-    /** 是否為組合優惠；組合的 price 是優惠價，時長為各單項加總 */
+    /**
+     * 是否為組合優惠；組合的 price 是優惠價，時長為各單項加總。
+     * 組合包含哪些單項存在 service_bundle_items（ServiceBundleItem），不放在這裡，
+     * 因為服務列表會整包存進 Redis 快取，掛關聯集合會在快取時觸發延遲載入。
+     */
     @Column(name = "is_bundle", nullable = false)
     @Builder.Default
     private Integer bundle = 0;
-
-    /** 組合包含的單項服務 id，逗號分隔（例如 "1,3,4"）；非組合為 null */
-    @Column(name = "bundle_item_ids", length = 255)
-    private String bundleItemIds;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
