@@ -64,6 +64,20 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void markPaid_cancelledReservation_staysCancelled() {
+        Reservation reservation = Reservation.builder().id(1L).status(ReservationStatus.CANCELLED).build();
+        Payment payment = Payment.builder()
+                .id(1L).reservation(reservation).paymentStatus(PaymentStatus.UNPAID)
+                .transactionNo("tx-456").build();
+        when(paymentRepository.findByTransactionNo("tx-456")).thenReturn(Optional.of(payment));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        paymentService.markPaid("tx-456");
+
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+    }
+
+    @Test
     void markPaid_transactionNotFound_throwsBusinessException() {
         when(paymentRepository.findByTransactionNo("unknown")).thenReturn(Optional.empty());
 

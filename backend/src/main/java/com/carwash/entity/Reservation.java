@@ -33,6 +33,10 @@ public class Reservation {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 樂觀鎖：兩個人同時修改同一筆時，後存的會失敗（GlobalExceptionHandler 回「資料已被其他人修改」），不會默默蓋掉 */
+    @Version
+    private Long version;
+
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     @ManyToOne(fetch = FetchType.LAZY)

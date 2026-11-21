@@ -57,8 +57,13 @@ public class ReservationServiceImpl implements ReservationService {
         if (member.getPhone() == null || member.getPhone().isBlank()) {
             throw new BusinessException("請先填寫聯絡手機再預約");
         }
-        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+        // 鎖住這台車：同一台車同時送出兩筆預約（連點、多開分頁、不同車位區）時排隊檢查，不會兩筆都通過
+        // 上鎖順序固定為 車輛 → 員工 → 車位區，避免互相等待造成死結
+        Vehicle vehicle = vehicleRepository.findByIdForUpdate(vehicleId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Vehicle", vehicleId));
+        if (vehicle.getMember() == null || !vehicle.getMember().getId().equals(memberId)) {
+            throw new BusinessException("這台車不屬於此會員");
+        }
         if (serviceIds == null || serviceIds.isEmpty()) {
             throw new BusinessException("請選擇服務項目");
         }
@@ -94,13 +99,13 @@ public class ReservationServiceImpl implements ReservationService {
         }
 
         if (employeeId != null) {
-            employee = employeeRepository.findById(employeeId)
+            // 鎖住員工，避免兩筆預約同時指定同一位員工的重疊時段
+            employee = employeeRepository.findByIdForUpdate(employeeId)
                     .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
 
-            boolean conflict = reservationRepository
-                    .existsByEmployeeIdAndReservationDateAndTimeSlotStartAndStatusNot(
-                            employeeId, reservationDate, timeSlotStart, ReservationStatus.CANCELLED);
-            if (conflict) {
+            // 時段重疊就算衝突（不只是開始時間相同），和後台指派員工的判斷一致
+            if (reservationRepository.countEmployeeOverlapping(
+                    employeeId, reservationDate, timeSlotStart, timeSlotEnd, -1L) > 0) {
                 throw new BusinessException("該員工在此時段已有預約");
             }
             if (walkInOrderRepository.countEmployeeActiveOverlapping(
@@ -128,6 +133,9 @@ public class ReservationServiceImpl implements ReservationService {
         if (couponId != null) {
             memberCoupon = memberCouponRepository.findById(couponId)
                     .orElseThrow(() -> ResourceNotFoundException.of("MemberCoupon", couponId));
+            if (memberCoupon.getMember() == null || !memberCoupon.getMember().getId().equals(memberId)) {
+                throw new BusinessException("這不是您的優惠券");
+            }
             if (memberCoupon.getIsUsed() == 1) {
                 throw new BusinessException("此優惠券已被使用");
             }
@@ -142,6 +150,10 @@ public class ReservationServiceImpl implements ReservationService {
                 throw new BusinessException("未達優惠券最低使用金額");
             }
             totalAmount = applyDiscount(totalAmount, coupon);
+            // 條件更新：只有「未使用、沒在現場出示中」才改成已使用；同一張券同時被兩筆預約使用時只有一筆會成功
+            if (memberCouponRepository.markUsedIfAvailable(couponId, LocalDateTime.now()) == 0) {
+                throw new BusinessException("此優惠券已被使用");
+            }
         }
 
         Reservation reservation = Reservation.builder()
@@ -162,14 +174,18 @@ public class ReservationServiceImpl implements ReservationService {
 
         Reservation saved = reservationRepository.save(reservation);
 
-        if (memberCoupon != null) {
-            memberCoupon.setIsUsed(1);
-            memberCoupon.setUsedAt(LocalDateTime.now());
-            memberCouponRepository.save(memberCoupon);
-        }
-
         mailNotifier.reservationCreated(saved);
         return saved;
+    }
+
+    private static String statusText(ReservationStatus status) {
+        return switch (status) {
+            case PENDING -> "待確認";
+            case CONFIRMED -> "已確認";
+            case IN_PROGRESS -> "服務中";
+            case COMPLETED -> "已完成";
+            case CANCELLED -> "已取消";
+        };
     }
 
     private BigDecimal applyDiscount(BigDecimal amount, Coupon coupon) {
@@ -185,6 +201,10 @@ public class ReservationServiceImpl implements ReservationService {
     @Override
     public Reservation confirm(Long reservationId, Long employeeId) {
         Reservation reservation = getById(reservationId);
+        // 只有待確認（或已確認、重新指定員工）可以確認；已取消、服務中、已完成的不能被改回已確認
+        if (reservation.getStatus() != ReservationStatus.PENDING && reservation.getStatus() != ReservationStatus.CONFIRMED) {
+            throw new BusinessException("此預約目前為「" + statusText(reservation.getStatus()) + "」，無法確認，請重新整理");
+        }
         if (employeeId != null) {
             Employee employee = employeeRepository.findById(employeeId)
                     .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
@@ -270,6 +290,9 @@ public class ReservationServiceImpl implements ReservationService {
         if (reservation.getStatus() == ReservationStatus.COMPLETED) {
             throw new BusinessException("已完成的預約無法取消");
         }
+        if (reservation.getStatus() == ReservationStatus.CANCELLED) {
+            return reservation; // 已經取消（例如兩邊同時按取消）：不重複退款
+        }
         refundOrVoidPayments(reservation);
         reservation.setStatus(ReservationStatus.CANCELLED);
         return reservationRepository.save(reservation);
@@ -300,6 +323,12 @@ public class ReservationServiceImpl implements ReservationService {
     @Override
     public Reservation complete(Long reservationId) {
         Reservation reservation = getById(reservationId);
+        if (reservation.getStatus() == ReservationStatus.CANCELLED) {
+            throw new BusinessException("此預約已取消，無法標記完成，請重新整理");
+        }
+        if (reservation.getStatus() == ReservationStatus.COMPLETED) {
+            return reservation;
+        }
         reservation.setStatus(ReservationStatus.COMPLETED);
         return reservationRepository.save(reservation);
     }

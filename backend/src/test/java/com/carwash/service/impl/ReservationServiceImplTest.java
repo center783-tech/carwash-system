@@ -64,7 +64,8 @@ class ReservationServiceImplTest {
         zone = ParkingZone.builder().id(1L).name("A 區").capacity(2).status(1).build();
 
         lenient().when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
-        lenient().when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+        lenient().when(vehicleRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(vehicle));
+        lenient().when(memberCouponRepository.markUsedIfAvailable(anyLong(), any())).thenReturn(1);
         lenient().when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(serviceItem));
         lenient().when(parkingZoneRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(zone));
     }
@@ -287,9 +288,9 @@ class ReservationServiceImplTest {
 
     @Test
     void createReservation_employeeTimeSlotConflict_throwsBusinessException() {
-        when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
-        when(reservationRepository.existsByEmployeeIdAndReservationDateAndTimeSlotStartAndStatusNot(
-                1L, date, startTime, ReservationStatus.CANCELLED)).thenReturn(true);
+        when(employeeRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(employee));
+        // 10:00～10:30 和既有預約重疊（不必開始時間相同）
+        when(reservationRepository.countEmployeeOverlapping(1L, date, startTime, LocalTime.of(10, 30), -1L)).thenReturn(1L);
 
         assertThatThrownBy(() -> reservationService.createReservation(
                 1L, 1L, java.util.List.of(1L), 1L, 1L, date, startTime, null, null))
@@ -305,7 +306,7 @@ class ReservationServiceImplTest {
                 .id(1L).code("SAVE50").discountType(DiscountType.FIXED)
                 .discountValue(new BigDecimal("50")).minAmount(BigDecimal.ZERO)
                 .endDate(LocalDate.of(2099, 1, 1)).status(1).build();
-        MemberCoupon memberCoupon = MemberCoupon.builder().id(10L).coupon(coupon).isUsed(0).build();
+        MemberCoupon memberCoupon = MemberCoupon.builder().id(10L).member(member).coupon(coupon).isUsed(0).build();
 
         when(memberCouponRepository.findById(10L)).thenReturn(Optional.of(memberCoupon));
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -314,7 +315,7 @@ class ReservationServiceImplTest {
                 1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 10L, null);
 
         assertThat(result.getTotalAmount()).isEqualByComparingTo("250"); // 300 - 50
-        verify(memberCouponRepository).save(argThat(mc -> mc.getIsUsed() == 1));
+        verify(memberCouponRepository).markUsedIfAvailable(eq(10L), any());
     }
 
     @Test
@@ -324,7 +325,7 @@ class ReservationServiceImplTest {
                 .id(2L).code("90OFF").discountType(DiscountType.PERCENTAGE)
                 .discountValue(new BigDecimal("90")).minAmount(BigDecimal.ZERO)
                 .endDate(LocalDate.of(2099, 1, 1)).status(1).build();
-        MemberCoupon memberCoupon = MemberCoupon.builder().id(11L).coupon(coupon).isUsed(0).build();
+        MemberCoupon memberCoupon = MemberCoupon.builder().id(11L).member(member).coupon(coupon).isUsed(0).build();
 
         when(memberCouponRepository.findById(11L)).thenReturn(Optional.of(memberCoupon));
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -339,7 +340,7 @@ class ReservationServiceImplTest {
     void createReservation_usedCoupon_throwsBusinessException() {
         Coupon coupon = Coupon.builder().id(3L).discountType(DiscountType.FIXED)
                 .discountValue(BigDecimal.TEN).build();
-        MemberCoupon memberCoupon = MemberCoupon.builder().id(12L).coupon(coupon).isUsed(1).build();
+        MemberCoupon memberCoupon = MemberCoupon.builder().id(12L).member(member).coupon(coupon).isUsed(1).build();
 
         when(memberCouponRepository.findById(12L)).thenReturn(Optional.of(memberCoupon));
 
@@ -347,6 +348,84 @@ class ReservationServiceImplTest {
                 1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 12L, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已被使用");
+    }
+
+    @Test
+    void createReservation_couponTakenConcurrently_throwsAndDoesNotSave() {
+        Coupon coupon = Coupon.builder().id(1L).discountType(DiscountType.FIXED)
+                .discountValue(new BigDecimal("50")).minAmount(BigDecimal.ZERO)
+                .endDate(LocalDate.of(2099, 1, 1)).status(1).build();
+        MemberCoupon memberCoupon = MemberCoupon.builder().id(13L).member(member).coupon(coupon).isUsed(0).build();
+        when(memberCouponRepository.findById(13L)).thenReturn(Optional.of(memberCoupon));
+        // 讀的時候還沒用，條件更新時已被另一筆預約用掉
+        when(memberCouponRepository.markUsedIfAvailable(eq(13L), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 13L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已被使用");
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_otherMembersCoupon_throwsBusinessException() {
+        Member other = Member.builder().id(2L).build();
+        Coupon coupon = Coupon.builder().id(1L).discountType(DiscountType.FIXED).discountValue(BigDecimal.TEN).build();
+        MemberCoupon memberCoupon = MemberCoupon.builder().id(14L).member(other).coupon(coupon).isUsed(0).build();
+        when(memberCouponRepository.findById(14L)).thenReturn(Optional.of(memberCoupon));
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 14L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不是您的優惠券");
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_otherMembersVehicle_throwsBusinessException() {
+        Vehicle othersCar = Vehicle.builder().id(2L).member(Member.builder().id(2L).build()).plateNumber("XYZ-9999").build();
+        when(vehicleRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(othersCar));
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 2L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不屬於此會員");
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void confirm_cancelledReservation_throwsAndKeepsCancelled() {
+        Reservation r = Reservation.builder().id(5L).member(member).status(ReservationStatus.CANCELLED).build();
+        when(reservationRepository.findById(5L)).thenReturn(Optional.of(r));
+
+        assertThatThrownBy(() -> reservationService.confirm(5L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已取消");
+        assertThat(r.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void complete_cancelledReservation_throwsBusinessException() {
+        Reservation r = Reservation.builder().id(5L).member(member).status(ReservationStatus.CANCELLED).build();
+        when(reservationRepository.findById(5L)).thenReturn(Optional.of(r));
+
+        assertThatThrownBy(() -> reservationService.complete(5L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("已取消");
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void cancel_alreadyCancelled_doesNotRefundAgain() {
+        Reservation r = Reservation.builder().id(5L).member(member).status(ReservationStatus.CANCELLED).build();
+        when(reservationRepository.findById(5L)).thenReturn(Optional.of(r));
+
+        Reservation result = reservationService.cancel(5L);
+
+        assertThat(result.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+        verify(reservationRepository, never()).save(any());
+        verifyNoInteractions(newebPayService, linePayService);
     }
 
     @Test

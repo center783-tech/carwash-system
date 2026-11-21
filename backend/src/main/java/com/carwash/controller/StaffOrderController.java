@@ -8,6 +8,7 @@ import com.carwash.service.StaffOrderService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
@@ -44,7 +45,15 @@ public class StaffOrderController {
     /** 車位已滿或員工正在忙時回 409，確認後帶 force=true 重送；同一個 clientRequestId 只會建立一次 */
     @PostMapping
     public ApiResponse<StaffOrderResponse> create(@Valid @RequestBody StaffOrderRequests.Create req) {
-        return ApiResponse.success("建立訂單成功", staffOrderService.create(req));
+        try {
+            return ApiResponse.success("建立訂單成功", staffOrderService.create(req));
+        } catch (DataIntegrityViolationException e) {
+            // 同一個 clientRequestId 的兩個請求同時到：另一個已經建好，UNIQUE 擋下這個；回傳已建立的那張
+            // （要在 service 的交易外查，原本的交易已經回滾）
+            return staffOrderService.findByClientRequestId(req.clientRequestId())
+                    .map(order -> ApiResponse.success("建立訂單成功", order))
+                    .orElseThrow(() -> e);
+        }
     }
 
     @PatchMapping("/{id}")

@@ -32,6 +32,10 @@ public class WalkInOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 樂觀鎖：兩個人同時修改同一筆時，後存的會失敗（GlobalExceptionHandler 回「資料已被其他人修改」），不會默默蓋掉 */
+    @Version
+    private Long version;
+
     @Column(name = "plate_number", nullable = false, length = 20)
     private String plateNumber;
 

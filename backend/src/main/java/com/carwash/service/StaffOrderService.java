@@ -110,6 +110,13 @@ public class StaffOrderService {
         return new StaffAvailabilityResponse(start, end, zones, busy);
     }
 
+    /** 用平板單號找已建立的現場單；同一單號同時送達、UNIQUE 擋下第二筆時，controller 用來回傳第一筆 */
+    @Transactional(readOnly = true)
+    public java.util.Optional<StaffOrderResponse> findByClientRequestId(String clientRequestId) {
+        String id = blankToNull(clientRequestId);
+        return id == null ? java.util.Optional.empty() : orderRepository.findByClientRequestId(id).map(StaffOrderResponse::from);
+    }
+
     public StaffOrderResponse create(StaffOrderRequests.Create req) {
         // 同一張平板單號重送（例如離線補送、逾時重試）直接回傳原本那張，不重複建單
         String clientRequestId = blankToNull(req.clientRequestId());

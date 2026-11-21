@@ -97,10 +97,10 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setPaidAt(LocalDateTime.now());
 
         Reservation reservation = payment.getReservation();
-        boolean wasPending = reservation.getStatus() == ReservationStatus.PENDING;
-        reservation.setStatus(ReservationStatus.CONFIRMED);
-        reservationRepository.save(reservation);
-        if (wasPending) {
+        // 只有待確認才改成已確認；已取消、服務中、已完成的預約不會被付款通知改回已確認
+        if (reservation.getStatus() == ReservationStatus.PENDING) {
+            reservation.setStatus(ReservationStatus.CONFIRMED);
+            reservationRepository.save(reservation);
             mailNotifier.reservationConfirmed(reservation);
         }
 
