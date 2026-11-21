@@ -87,6 +87,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/services/**").permitAll()
                         // 首頁天氣要顯示哪個縣市，未登入的訪客也要能讀
                         .requestMatchers(HttpMethod.GET, "/api/settings/weather").permitAll()
+                        // 公開評價（帳號半隱藏），未登入也能看
+                        .requestMatchers(HttpMethod.GET, "/api/reviews/public", "/api/reviews/public/summary").permitAll()
                         // 手動標記付款成功/失敗只有後台能用，避免會員自己把付款單改成已付款
                         .requestMatchers("/api/payments/callback/**").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.POST, "/api/payments/reservations/*/cash/collect").hasAnyRole("ADMIN", "STAFF")

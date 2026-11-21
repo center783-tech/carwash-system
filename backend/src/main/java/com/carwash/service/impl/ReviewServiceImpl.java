@@ -1,6 +1,7 @@
 package com.carwash.service.impl;
 
 import com.carwash.constant.ReservationStatus;
+import com.carwash.controller.dto.PublicReviewSummaryResponse;
 import com.carwash.entity.Member;
 import com.carwash.entity.Reservation;
 import com.carwash.entity.Review;
@@ -17,7 +18,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +39,10 @@ public class ReviewServiceImpl implements ReviewService {
     public Review create(Long reservationId, Long memberId, Integer rating, String comment, String imageUrl) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Reservation", reservationId));
+        // 每筆評價都綁定一筆訂單，只能評價自己的訂單
+        if (reservation.getMember() == null || !reservation.getMember().getId().equals(memberId)) {
+            throw new BusinessException("只能評價自己的預約");
+        }
         if (reservation.getStatus() != ReservationStatus.COMPLETED) {
             throw new BusinessException("只有已完成的預約才能評價");
         }
@@ -64,5 +74,38 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public Page<Review> listByMember(Long memberId, Pageable pageable) {
         return reviewRepository.findByMemberId(memberId, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Review> listPublic(Pageable pageable) {
+        return reviewRepository.findAllWithDetails(pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PublicReviewSummaryResponse publicSummary() {
+        Map<Integer, Long> counts = new LinkedHashMap<>();
+        for (int star = 5; star >= 1; star--) {
+            counts.put(star, 0L);
+        }
+        long total = 0;
+        long sum = 0;
+        for (ReviewRepository.RatingCount rc : reviewRepository.countByRating()) {
+            counts.put(rc.getRating(), rc.getCount());
+            total += rc.getCount();
+            sum += rc.getRating() * rc.getCount();
+        }
+        double average = total == 0 ? 0 : Math.round(sum * 10.0 / total) / 10.0;
+        return new PublicReviewSummaryResponse(total, average, counts);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> reviewedReservationIds(Collection<Long> reservationIds) {
+        if (reservationIds == null || reservationIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(reviewRepository.findReviewedReservationIds(reservationIds));
     }
 }

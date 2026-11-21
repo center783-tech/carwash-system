@@ -1,5 +1,7 @@
 package com.carwash.controller;
 
+import com.carwash.controller.dto.PublicReviewResponse;
+import com.carwash.controller.dto.PublicReviewSummaryResponse;
 import com.carwash.controller.dto.ReviewRequest;
 import com.carwash.controller.dto.ReviewResponse;
 import com.carwash.response.ApiResponse;
@@ -11,14 +13,18 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "評價", description = "已完成預約的評分與留言")
+@Tag(name = "評價", description = "已完成預約的評分與留言（每筆訂單一則）")
 @RestController
 @RequestMapping("/api/reviews")
 @RequiredArgsConstructor
 public class ReviewController {
+
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+    private static final int MAX_PAGE_SIZE = 50;
 
     private final ReviewService reviewService;
 
@@ -38,8 +44,28 @@ public class ReviewController {
                                                            @AuthenticationPrincipal UserPrincipal principal) {
         AccessGuard.requireSelfOrStaff(memberId, principal);
         Page<ReviewResponse> result = reviewService
-                .listByMember(memberId, PageRequest.of(page, size))
+                .listByMember(memberId, PageRequest.of(Math.max(page, 0), clampSize(size), NEWEST_FIRST))
                 .map(ReviewResponse::from);
         return ApiResponse.success(result);
+    }
+
+    /** 公開評價列表，不用登入；會員帳號半隱藏 */
+    @GetMapping("/public")
+    public ApiResponse<Page<PublicReviewResponse>> listPublic(@RequestParam(defaultValue = "0") int page,
+                                                              @RequestParam(defaultValue = "10") int size) {
+        Page<PublicReviewResponse> result = reviewService
+                .listPublic(PageRequest.of(Math.max(page, 0), clampSize(size), NEWEST_FIRST))
+                .map(PublicReviewResponse::from);
+        return ApiResponse.success(result);
+    }
+
+    /** 公開評價的平均分數與各星等數量，不用登入 */
+    @GetMapping("/public/summary")
+    public ApiResponse<PublicReviewSummaryResponse> publicSummary() {
+        return ApiResponse.success(reviewService.publicSummary());
+    }
+
+    private static int clampSize(int size) {
+        return Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
     }
 }

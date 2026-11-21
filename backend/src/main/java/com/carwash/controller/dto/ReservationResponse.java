@@ -45,6 +45,8 @@ public class ReservationResponse {
     private String staffMessage;
     /** 是否有洗車前照片；只有「我的預約」列表會填 */
     private boolean hasPhotos;
+    /** 這筆預約是否已評價；只有「我的預約」列表與單筆查詢會填 */
+    private boolean reviewed;
 
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
@@ -70,6 +72,7 @@ public class ReservationResponse {
                 summarizePaymentStatus(r),
                 paidMethod(r),
                 null,
+                false,
                 false
         );
     }

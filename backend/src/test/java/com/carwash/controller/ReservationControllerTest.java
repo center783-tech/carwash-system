@@ -6,6 +6,7 @@ import com.carwash.entity.Reservation;
 import com.carwash.security.UserPrincipal;
 import com.carwash.service.OrderPhotoService;
 import com.carwash.service.ReservationService;
+import com.carwash.service.ReviewService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +33,9 @@ class ReservationControllerTest {
 
     @Mock
     private OrderPhotoService photoService;
+
+    @Mock
+    private ReviewService reviewService;
 
     @InjectMocks
     private ReservationController controller;

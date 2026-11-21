@@ -63,9 +63,12 @@
           >
             取消預約
           </el-button>
-          <router-link v-if="row.status === 'COMPLETED'" :to="`/reviews?reservationId=${row.id}`">
-            去評價
-          </router-link>
+          <template v-if="row.status === 'COMPLETED'">
+            <el-button v-if="row.reviewed" type="success" link @click="router.push('/reviews')">已評價</el-button>
+            <el-button v-else type="warning" link @click="router.push(`/reviews?reservationId=${row.id}`)">
+              評價這筆訂單
+            </el-button>
+          </template>
           <el-button v-if="row.hasPhotos || row.staffMessage" type="primary" link @click="openPhotos(row)">
             {{ row.hasPhotos ? '洗車前照片' : '店家留言' }}
           </el-button>

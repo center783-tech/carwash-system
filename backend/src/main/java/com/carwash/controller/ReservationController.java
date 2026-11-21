@@ -13,6 +13,7 @@ import com.carwash.security.AccessGuard;
 import com.carwash.security.UserPrincipal;
 import com.carwash.service.OrderPhotoService;
 import com.carwash.service.ReservationService;
+import com.carwash.service.ReviewService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ public class ReservationController {
 
     private final ReservationService reservationService;
     private final OrderPhotoService photoService;
+    private final ReviewService reviewService;
 
     @PostMapping
     public ApiResponse<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest req,
@@ -59,7 +61,9 @@ public class ReservationController {
                                                      @AuthenticationPrincipal UserPrincipal principal) {
         Reservation reservation = reservationService.getById(id);
         AccessGuard.requireSelfOrStaff(reservation.getMember().getId(), principal);
-        return ApiResponse.success(ReservationResponse.from(reservation));
+        ReservationResponse response = ReservationResponse.from(reservation);
+        response.setReviewed(!reviewService.reviewedReservationIds(List.of(id)).isEmpty());
+        return ApiResponse.success(response);
     }
 
     @PutMapping("/{id}/confirm")
@@ -111,9 +115,11 @@ public class ReservationController {
         List<Long> ids = result.getContent().stream().map(ReservationResponse::getId).toList();
         Map<Long, String> messages = photoService.messagesOfReservations(ids);
         Set<Long> withPhotos = photoService.reservationsWithPhotos(ids);
+        Set<Long> reviewed = reviewService.reviewedReservationIds(ids);
         result.getContent().forEach(r -> {
             r.setStaffMessage(messages.get(r.getId()));
             r.setHasPhotos(withPhotos.contains(r.getId()));
+            r.setReviewed(reviewed.contains(r.getId()));
         });
         return ApiResponse.success(result);
     }

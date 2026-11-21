@@ -24,6 +24,8 @@
           <router-link v-if="authStore.isLoggedIn" to="/reservations">我的預約</router-link>
           <router-link v-if="authStore.isLoggedIn" to="/vehicles">我的車輛</router-link>
           <router-link v-if="authStore.isLoggedIn" to="/coupons">優惠券</router-link>
+          <router-link to="/customer-reviews">顧客評價</router-link>
+          <router-link v-if="authStore.isLoggedIn" to="/reviews">我的評價</router-link>
           <router-link to="/#about">關於我們</router-link>
           <router-link v-if="authStore.isLoggedIn" to="/profile">個人資料</router-link>
         </nav>

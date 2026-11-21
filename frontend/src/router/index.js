@@ -95,6 +95,12 @@ const routes = [
     component: () => import('@/views/review/ReviewList.vue'),
     meta: { requiresAuth: true }
   },
+  {
+    // 公開評價，不用登入；會員帳號半隱藏
+    path: '/customer-reviews',
+    name: 'PublicReviews',
+    component: () => import('@/views/review/PublicReviews.vue')
+  },
 
   // ------- 後台管理端（都有自己的導覽列，不顯示會員端 NavBar） -------
   {
