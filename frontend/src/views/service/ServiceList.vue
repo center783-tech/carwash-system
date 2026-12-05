@@ -58,19 +58,22 @@ services.value = await listServices()<template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { listServices } from '@/api/service'
 import ServiceIcon from '@/components/ServiceIcon.vue'
 
 const router = useRouter()
+const route = useRoute()
 const services = ref([])
-const category = ref('')
+// 首頁手風琴會帶 ?category=洗車 進來，預先選好分類
+const category = ref(['洗車', '美容', '保養'].includes(route.query.category) ? route.query.category : '')
 const loading = ref(false)
 
 async function fetchServices() {
   loading.value = true
   try {
-    services.value = await listServices(category.value || undefined)
+    // 一次抓全部，分類只在畫面上篩選，切換分類時才看得到其他項目
+    services.value = await listServices()
   } finally {
     loading.value = false
   }
