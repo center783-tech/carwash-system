@@ -32,7 +32,9 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: 5300,
       allowedHosts: [
-        'gta-ch.edwardforce.tw'
+        'gta-ch.edwardforce.tw',
+        '.ngrok-free.app', // 本機用 ngrok 對外測試（開頭的點代表所有子網域）
+        '.ngrok-free.dev'
       ],
       hmr,
 
@@ -40,6 +42,12 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: 'http://localhost:8081',
           changeOrigin: true
+        },
+        // 上傳的圖片：/files/{bucket}/{檔名} → 本機 MinIO（和 Docker 版 Nginx 的 /files/ 一樣）
+        '/files': {
+          target: 'http://localhost:9000',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/files/, '')
         }
       }
     }
