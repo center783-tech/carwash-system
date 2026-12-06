@@ -35,8 +35,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
 
             try {
-                UserDetails userDetails = userDetailsService.loadByUsernameAndRole(
-                        jwtTokenProvider.getUsername(token), jwtTokenProvider.getRole(token));
+                UserDetails userDetails = userDetailsService.loadByIdAndRole(
+                        jwtTokenProvider.getUserId(token), jwtTokenProvider.getRole(token));
 
                 // token 還沒過期，但帳號可能已被停用或刪除：此時不建立認證，讓後面回 401
                 if (userDetails.isEnabled()) {

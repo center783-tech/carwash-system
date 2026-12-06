@@ -26,7 +26,12 @@ public class Member {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 50)
+    /** 所屬分店（預設 1 = 總店） */
+    @Column(name = "branch_id", nullable = false)
+    @Builder.Default
+    private Long branchId = 1L;
+
+    @Column(nullable = false, length = 50)
     private String username;
 
     @ToString.Exclude
@@ -34,7 +39,7 @@ public class Member {
     private String password;
 
     /** LINE 自動建立的會員沒有 Email，為 null */
-    @Column(unique = true, length = 100)
+    @Column(length = 100)
     private String email;
 
     /** LINE 自動建立的會員沒有手機，為 null */
@@ -49,11 +54,11 @@ public class Member {
     private String avatarUrl;
 
     /** 綁定的 LINE userId（LINE 登入用），未綁定為 null */
-    @Column(name = "line_user_id", unique = true, length = 64)
+    @Column(name = "line_user_id", length = 64)
     private String lineUserId;
 
     /** 綁定的 Google 帳號 ID（ID token 的 sub，Google 登入用），未使用為 null */
-    @Column(name = "google_sub", unique = true, length = 64)
+    @Column(name = "google_sub", length = 64)
     private String googleSub;
 
     @Column(nullable = false)

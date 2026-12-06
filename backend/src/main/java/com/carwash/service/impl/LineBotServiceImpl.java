@@ -172,7 +172,7 @@ public class LineBotServiceImpl implements LineBotService {
 
         sb.append("\n目前提供的服務項目：\n");
         try {
-            for (ServiceItem s : serviceItemService.listActive()) {
+            for (ServiceItem s : serviceItemService.listActive(com.carwash.entity.Branch.DEFAULT_ID)) {
                 sb.append("- ").append(s.getName())
                         .append(Integer.valueOf(1).equals(s.getBundle()) ? "（組合優惠）" : "")
                         .append("：NT$").append(s.getPrice().stripTrailingZeros().toPlainString())

@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.constant.ReportPeriod;
 import com.carwash.controller.dto.RevenueReportResponse;
 import com.carwash.response.ApiResponse;
@@ -26,7 +29,11 @@ public class AdminReportController {
     @GetMapping("/revenue")
     public ApiResponse<RevenueReportResponse> revenue(
             @RequestParam ReportPeriod period,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return ApiResponse.success(reportService.revenueReport(period, date != null ? date : LocalDate.now()));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) Long branchId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        // 總部不帶 branchId = 合併全部分店；店長固定自己的分店
+        return ApiResponse.success(reportService.revenueReport(AccessGuard.scopeBranch(principal, branchId), period,
+                date != null ? date : LocalDate.now()));
     }
 }

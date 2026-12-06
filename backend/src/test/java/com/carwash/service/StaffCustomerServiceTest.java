@@ -44,28 +44,28 @@ class StaffCustomerServiceTest {
     @Test
     void plateMatchIgnoresDashAndCase() {
         Vehicle v = Vehicle.builder().id(1L).plateNumber("abc1234").member(amy).build();
-        when(vehicleRepository.findActiveByNormalizedPlate("ABC1234")).thenReturn(List.of(v));
+        when(vehicleRepository.findActiveByNormalizedPlate(1L, "ABC1234")).thenReturn(List.of(v));
 
-        assertThat(service.findMember("ABC-1234", null)).contains(amy);
+        assertThat(service.findMember(1L, "ABC-1234", null)).contains(amy);
     }
 
     @Test
     void fallsBackToPhoneWhenPlateUnknown() {
-        when(vehicleRepository.findActiveByNormalizedPlate("XYZ9999")).thenReturn(List.of());
-        when(memberRepository.findFirstByPhoneOrderByIdAsc("0912345678")).thenReturn(Optional.of(amy));
+        when(vehicleRepository.findActiveByNormalizedPlate(1L, "XYZ9999")).thenReturn(List.of());
+        when(memberRepository.findFirstByBranchIdAndPhoneOrderByIdAsc(1L, "0912345678")).thenReturn(Optional.of(amy));
 
-        assertThat(service.findMember("XYZ-9999", " 0912345678 ")).contains(amy);
+        assertThat(service.findMember(1L, "XYZ-9999", " 0912345678 ")).contains(amy);
     }
 
     @Test
     void lookupCountsWalkInVisitsForNonMember() {
-        when(vehicleRepository.findActiveByNormalizedPlate("NEW1234")).thenReturn(List.of());
+        when(vehicleRepository.findActiveByNormalizedPlate(1L, "NEW1234")).thenReturn(List.of());
         WalkInOrder last = WalkInOrder.builder().id(3L).plateNumber("NEW-1234")
                 .services(new ArrayList<>(List.of(ServiceItem.builder().id(1L).name("洗車").price(BigDecimal.TEN).build())))
                 .originalAmount(BigDecimal.TEN).orderDate(LocalDate.now().minusDays(3)).orderTime(LocalTime.NOON).build();
-        when(walkInOrderRepository.findHistoryByPlate("NEW-1234")).thenReturn(List.of(last, last));
+        when(walkInOrderRepository.findHistoryByPlate(1L, "NEW-1234")).thenReturn(List.of(last, last));
 
-        var res = service.lookup("new-1234", null);
+        var res = service.lookup(1L, "new-1234", null);
 
         assertThat(res.memberId()).isNull();
         assertThat(res.visitCount()).isEqualTo(2);
@@ -75,14 +75,14 @@ class StaffCustomerServiceTest {
 
     @Test
     void lookupReturnsMemberInfo() {
-        when(vehicleRepository.findActiveByNormalizedPlate("ABC1234")).thenReturn(List.of(
+        when(vehicleRepository.findActiveByNormalizedPlate(1L, "ABC1234")).thenReturn(List.of(
                 Vehicle.builder().id(1L).plateNumber("ABC-1234").member(amy).build()));
-        when(walkInOrderRepository.findHistoryByPlate("ABC-1234")).thenReturn(List.of());
+        when(walkInOrderRepository.findHistoryByPlate(1L, "ABC-1234")).thenReturn(List.of());
         when(reservationRepository.findByMemberIdAndStatusOrderByReservationDateDesc(7L, ReservationStatus.COMPLETED))
                 .thenReturn(List.of());
         when(memberCouponRepository.findByMemberIdAndIsUsed(7L, 0)).thenReturn(List.of());
 
-        var res = service.lookup("ABC-1234", null);
+        var res = service.lookup(1L, "ABC-1234", null);
 
         assertThat(res.memberId()).isEqualTo(7L);
         assertThat(res.memberName()).isEqualTo("王小美");
@@ -92,6 +92,6 @@ class StaffCustomerServiceTest {
 
     @Test
     void lookupNeedsPlateOrPhone() {
-        assertThatThrownBy(() -> service.lookup(" ", null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.lookup(1L, " ", null)).isInstanceOf(BusinessException.class);
     }
 }

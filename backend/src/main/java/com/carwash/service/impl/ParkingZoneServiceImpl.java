@@ -39,19 +39,27 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ParkingZone> listAll() {
-        return parkingZoneRepository.findAll().stream()
+    public ParkingZone getById(Long id) {
+        return parkingZoneRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("ParkingZone", id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ParkingZone> listAll(Long branchId) {
+        return (branchId == null ? parkingZoneRepository.findAll() : parkingZoneRepository.findByBranchId(branchId)).stream()
                 .sorted(Comparator.comparing(ParkingZone::getId))
                 .toList();
     }
 
     @Override
-    public ParkingZone create(String name, int capacity, Integer status) {
+    public ParkingZone create(Long branchId, String name, int capacity, Integer status) {
         String trimmed = name.trim();
-        if (parkingZoneRepository.existsByName(trimmed)) {
+        if (parkingZoneRepository.existsByBranchIdAndName(branchId, trimmed)) {
             throw new BusinessException("已有同名的車位區");
         }
         return parkingZoneRepository.save(ParkingZone.builder()
+                .branchId(branchId)
                 .name(trimmed)
                 .capacity(capacity)
                 .status(status == null ? 1 : status)
@@ -63,7 +71,7 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
         ParkingZone zone = parkingZoneRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("ParkingZone", id));
         String trimmed = name.trim();
-        if (parkingZoneRepository.existsByNameAndIdNot(trimmed, id)) {
+        if (parkingZoneRepository.existsByBranchIdAndNameAndIdNot(zone.getBranchId(), trimmed, id)) {
             throw new BusinessException("已有同名的車位區");
         }
         zone.setName(trimmed);
@@ -75,9 +83,10 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
     }
 
     /** 一筆預約選多項服務時，所需時間是各項服務時長加總 */
-    private int totalDuration(List<Long> serviceIds) {
+    private int totalDuration(Long branchId, List<Long> serviceIds) {
         return serviceIds.stream().distinct()
                 .map(id -> serviceItemRepository.findById(id)
+                        .filter(s -> branchId.equals(s.getBranchId()))
                         .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", id)))
                 .mapToInt(ServiceItem::getDurationMinutes)
                 .sum();
@@ -85,10 +94,10 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ZoneAvailabilityResponse> availability(LocalDate date, LocalTime start, List<Long> serviceIds) {
-        LocalTime end = start.plusMinutes(totalDuration(serviceIds));
+    public List<ZoneAvailabilityResponse> availability(Long branchId, LocalDate date, LocalTime start, List<Long> serviceIds) {
+        LocalTime end = start.plusMinutes(totalDuration(branchId, serviceIds));
 
-        return parkingZoneRepository.findByStatusOrderByIdAsc(1).stream()
+        return parkingZoneRepository.findByBranchIdAndStatusOrderByIdAsc(branchId, 1).stream()
                 .map(zone -> {
                     long used = usedSeats(zone.getId(), date, start, end);
                     int available = (int) Math.max(zone.getCapacity() - used, 0);
@@ -99,11 +108,11 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SlotAvailabilityResponse> slotAvailability(LocalDate date, List<Long> serviceIds) {
-        int duration = totalDuration(serviceIds);
-        List<ParkingZone> zones = parkingZoneRepository.findByStatusOrderByIdAsc(1);
+    public List<SlotAvailabilityResponse> slotAvailability(Long branchId, LocalDate date, List<Long> serviceIds) {
+        int duration = totalDuration(branchId, serviceIds);
+        List<ParkingZone> zones = parkingZoneRepository.findByBranchIdAndStatusOrderByIdAsc(branchId, 1);
 
-        var overrides = sessionOverrideRepository.overridesFor(date);
+        var overrides = sessionOverrideRepository.overridesFor(branchId, date);
 
         // 只列出「做得完」的時段：沒營業的班別、午休，以及做完會超過該班下班時間的時段都不會出現
         List<SlotAvailabilityResponse> slots = new ArrayList<>();

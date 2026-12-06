@@ -25,6 +25,6 @@ public class AdminController {
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
         Admin admin = adminService.login(req.getUsername(), req.getPassword());
         String token = jwtTokenProvider.generateToken(UserPrincipal.fromAdmin(admin));
-        return ApiResponse.success(LoginResponse.of(token, admin.getId(), admin.getUsername(), admin.getRole().name()));
+        return ApiResponse.success(LoginResponse.of(token, admin.getId(), admin.getUsername(), admin.getRole().name(), admin.getBranchId()));
     }
 }

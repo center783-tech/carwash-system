@@ -1,5 +1,9 @@
 package com.carwash.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.controller.dto.MemberResponse;
 import com.carwash.repository.MemberRepository;
 import com.carwash.response.ApiResponse;
@@ -22,8 +26,10 @@ public class AdminMemberController {
     public ApiResponse<Page<MemberResponse>> list(
             @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long branchId,
+            @AuthenticationPrincipal UserPrincipal principal) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by("id").descending());
-        return ApiResponse.success(memberRepository.search(keyword.trim(), pageable).map(MemberResponse::from));
+        return ApiResponse.success(memberRepository.search(keyword.trim(), AccessGuard.scopeBranch(principal, branchId), pageable).map(MemberResponse::from));
     }
 }

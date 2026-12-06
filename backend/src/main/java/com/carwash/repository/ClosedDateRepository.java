@@ -8,7 +8,9 @@ import java.util.List;
 
 public interface ClosedDateRepository extends JpaRepository<ClosedDate, Long> {
 
-    boolean existsByClosedDate(LocalDate closedDate);
+    boolean existsByBranchIdAndClosedDate(Long branchId, LocalDate closedDate);
+
+    List<ClosedDate> findByBranchIdAndClosedDateGreaterThanEqualOrderByClosedDateAsc(Long branchId, LocalDate from);
 
     List<ClosedDate> findByClosedDateGreaterThanEqualOrderByClosedDateAsc(LocalDate from);
 }

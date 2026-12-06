@@ -21,25 +21,28 @@ public class UserPrincipal implements UserDetails {
     private final Long id;
     private final String username;
     private final String password;
-    private final String role;   // MEMBER / ADMIN / STAFF
+    private final String role;   // MEMBER / ADMIN / MANAGER / STAFF
     private final Integer status; // 1:啟用 0:停用
+    /** 所屬分店；總部 ADMIN 為 null（可看全部分店） */
+    private final Long branchId;
 
-    private UserPrincipal(Long id, String username, String password, String role, Integer status) {
+    private UserPrincipal(Long id, String username, String password, String role, Integer status, Long branchId) {
         this.id = id;
         this.username = username;
         this.password = password;
         this.role = role;
         this.status = status;
+        this.branchId = branchId;
     }
 
     public static UserPrincipal fromMember(Member member) {
         return new UserPrincipal(member.getId(), member.getUsername(), member.getPassword(),
-                "MEMBER", member.getStatus());
+                "MEMBER", member.getStatus(), member.getBranchId());
     }
 
     public static UserPrincipal fromAdmin(Admin admin) {
         return new UserPrincipal(admin.getId(), admin.getUsername(), admin.getPassword(),
-                admin.getRole().name(), admin.getStatus());
+                admin.getRole().name(), admin.getStatus(), admin.getBranchId());
     }
 
     @Override

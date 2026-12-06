@@ -12,11 +12,13 @@ import java.util.Optional;
 
 public interface ParkingZoneRepository extends JpaRepository<ParkingZone, Long> {
 
-    List<ParkingZone> findByStatusOrderByIdAsc(Integer status);
+    List<ParkingZone> findByBranchIdAndStatusOrderByIdAsc(Long branchId, Integer status);
 
-    boolean existsByName(String name);
+    List<ParkingZone> findByBranchId(Long branchId);
 
-    boolean existsByNameAndIdNot(String name, Long id);
+    boolean existsByBranchIdAndName(Long branchId, String name);
+
+    boolean existsByBranchIdAndNameAndIdNot(Long branchId, String name, Long id);
 
     /** 建立預約時先鎖住該區，避免兩個人同時搶最後一個車位 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

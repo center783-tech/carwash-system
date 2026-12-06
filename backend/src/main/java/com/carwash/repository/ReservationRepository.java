@@ -79,21 +79,32 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     Page<Reservation> findByMemberIdAndStatusIn(Long memberId, java.util.Collection<ReservationStatus> statuses, Pageable pageable);
 
-    List<Reservation> findByReservationDate(LocalDate reservationDate);
+    @Query("select r from Reservation r where r.reservationDate = :date and (:branchId is null or r.branchId = :branchId)")
+    List<Reservation> findByDate(@Param("date") LocalDate date, @Param("branchId") Long branchId);
 
     /** 依日期範圍查詢（含頭尾兩天），給後台查詢用 */
-    List<Reservation> findByReservationDateBetween(LocalDate startDate, LocalDate endDate);
+    @Query("select r from Reservation r where r.reservationDate between :startDate and :endDate "
+            + "and (:branchId is null or r.branchId = :branchId)")
+    List<Reservation> findByDateRange(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate,
+                                      @Param("branchId") Long branchId);
 
     /** 報表用：日期範圍（含頭尾）內的預約數 */
-    long countByReservationDateBetween(LocalDate startDate, LocalDate endDate);
+    @Query("select count(r) from Reservation r where r.reservationDate between :start and :end "
+            + "and (:branchId is null or r.branchId = :branchId)")
+    long countInRange(@Param("start") LocalDate start, @Param("end") LocalDate end, @Param("branchId") Long branchId);
 
-    long countByReservationDateBetweenAndStatus(LocalDate startDate, LocalDate endDate, ReservationStatus status);
+    @Query("select count(r) from Reservation r where r.reservationDate between :start and :end and r.status = :status "
+            + "and (:branchId is null or r.branchId = :branchId)")
+    long countInRangeByStatus(@Param("start") LocalDate start, @Param("end") LocalDate end,
+                              @Param("status") ReservationStatus status, @Param("branchId") Long branchId);
 
     /** 報表明細用：日期範圍（含頭尾）內的全部預約，一併載入會員、車輛、員工、優惠券避免 N+1 */
     @Query("select r from Reservation r join fetch r.member join fetch r.vehicle "
             + "left join fetch r.employee left join fetch r.coupon "
-            + "where r.reservationDate >= :from and r.reservationDate <= :to")
-    List<Reservation> findWithDetailsBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+            + "where r.reservationDate >= :from and r.reservationDate <= :to "
+            + "and (:branchId is null or r.branchId = :branchId)")
+    List<Reservation> findWithDetailsBetween(@Param("from") LocalDate from, @Param("to") LocalDate to,
+                                             @Param("branchId") Long branchId);
 
     List<Reservation> findByEmployeeIdAndReservationDate(Long employeeId, LocalDate reservationDate);
 

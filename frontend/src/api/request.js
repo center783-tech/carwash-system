@@ -2,6 +2,7 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { useAuthStore, useAdminAuthStore, isAdminPath } from '@/store/auth'
 import router from '@/router'
+import { getAdminBranchId, getMemberBranchId } from '@/utils/branchContext'
 
 const request = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -17,11 +18,45 @@ function currentAuthStore() {
   return onAdminPage() ? useAdminAuthStore() : useAuthStore()
 }
 
-// 每個請求自動帶上 Authorization header
+// 建立資料時，這些端點的 body 要帶分店（後端 DTO 有 branchId 欄位；其他 DTO 不認識這個欄位會被拒絕，所以只限這幾個）
+const BODY_BRANCH_URLS = [
+  /^\/services$/,
+  /^\/employees$/,
+  /^\/coupons$/,
+  /^\/admin\/zones$/,
+  /^\/admin\/closed-dates(\/batch)?$/,
+  /^\/admin\/session-overrides\/batch$/,
+  /^\/admin\/settings\/weather$/
+]
+
+// 會員端：註冊、登入、忘記帳號／密碼、LIFF 登入的 body 要帶選的分店（會員帳號每間分店各自獨立）
+const MEMBER_BODY_BRANCH_URLS = [
+  /^\/members\/(register|login|forgot-username|forgot-password)$/,
+  /^\/members\/line\/liff-login$/
+]
+
+// 每個請求自動帶上 Authorization header 與目前的分店
 request.interceptors.request.use((config) => {
   const authStore = currentAuthStore()
   if (authStore.token) {
     config.headers.Authorization = `Bearer ${authStore.token}`
+  }
+
+  // 分店：後台只有總部會選（店長與店員後端固定成自己的分店）；會員端用登入／註冊時選的分店。
+  // 用 query 帶，後端不需要的端點會直接忽略；明確指定 branchId 的請求不覆蓋
+  const url = config.url || ''
+  const admin = onAdminPage()
+  const branchId = admin ? (authStore.role === 'ADMIN' ? getAdminBranchId() : null) : getMemberBranchId()
+  if (branchId != null && !/^\/admin\/(login|branches)/.test(url)) {
+    config.params = { branchId, ...(config.params || {}) }
+    const method = (config.method || '').toLowerCase()
+    const body = config.data
+    const urls = admin ? BODY_BRANCH_URLS : MEMBER_BODY_BRANCH_URLS
+    if ((method === 'post' || method === 'put') && body && typeof body === 'object'
+        && !(body instanceof FormData) && body.branchId === undefined
+        && urls.some((re) => re.test(url))) {
+      config.data = { ...body, branchId }
+    }
   }
   return config
 })

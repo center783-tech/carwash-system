@@ -35,6 +35,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ReservationController {
 
+    private final com.carwash.security.MemberAccess memberAccess;
+
     private final ReservationService reservationService;
     private final OrderPhotoService photoService;
     private final ReviewService reviewService;
@@ -60,28 +62,39 @@ public class ReservationController {
     public ApiResponse<ReservationResponse> getById(@PathVariable Long id,
                                                      @AuthenticationPrincipal UserPrincipal principal) {
         Reservation reservation = reservationService.getById(id);
-        AccessGuard.requireSelfOrStaff(reservation.getMember().getId(), principal);
+        memberAccess.requireSelfOrStaff(reservation.getMember().getId(), principal);
         ReservationResponse response = ReservationResponse.from(reservation);
         response.setReviewed(!reviewService.reviewedReservationIds(List.of(id)).isEmpty());
         return ApiResponse.success(response);
     }
 
+    /** 後台只能操作自己分店的預約（總部不受限） */
+    private void guardBranch(Long reservationId, UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, reservationService.getById(reservationId).getBranchId());
+    }
+
     @PutMapping("/{id}/confirm")
     public ApiResponse<ReservationResponse> confirm(@PathVariable Long id,
-                                                      @RequestParam(required = false) Long employeeId) {
+                                                      @RequestParam(required = false) Long employeeId,
+                                                      @AuthenticationPrincipal UserPrincipal principal) {
+        guardBranch(id, principal);
         return ApiResponse.success("預約已確認", ReservationResponse.from(reservationService.confirm(id, employeeId)));
     }
 
     @PutMapping("/{id}/assign")
     public ApiResponse<ReservationResponse> assignEmployee(@PathVariable Long id,
-                                                             @RequestBody AssignEmployeeRequest req) {
+                                                             @RequestBody AssignEmployeeRequest req,
+                                                             @AuthenticationPrincipal UserPrincipal principal) {
+        guardBranch(id, principal);
         Reservation reservation = reservationService.assignEmployee(id, req.getEmployeeId());
         return ApiResponse.success(req.getEmployeeId() == null ? "已取消指派" : "指派員工成功",
                 ReservationResponse.from(reservation));
     }
 
     @GetMapping("/{id}/assignable-employees")
-    public ApiResponse<List<EmployeeResponse>> assignableEmployees(@PathVariable Long id) {
+    public ApiResponse<List<EmployeeResponse>> assignableEmployees(@PathVariable Long id,
+                                                                   @AuthenticationPrincipal UserPrincipal principal) {
+        guardBranch(id, principal);
         return ApiResponse.success(reservationService.listAssignableEmployees(id).stream()
                 .map(EmployeeResponse::from).collect(Collectors.toList()));
     }
@@ -89,12 +102,14 @@ public class ReservationController {
     @PutMapping("/{id}/cancel")
     public ApiResponse<ReservationResponse> cancel(@PathVariable Long id,
                                                     @AuthenticationPrincipal UserPrincipal principal) {
-        AccessGuard.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
+        memberAccess.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
         return ApiResponse.success("預約已取消", ReservationResponse.from(reservationService.cancel(id)));
     }
 
     @PutMapping("/{id}/complete")
-    public ApiResponse<ReservationResponse> complete(@PathVariable Long id) {
+    public ApiResponse<ReservationResponse> complete(@PathVariable Long id,
+                                                     @AuthenticationPrincipal UserPrincipal principal) {
+        guardBranch(id, principal);
         return ApiResponse.success("預約已完成", ReservationResponse.from(reservationService.complete(id)));
     }
 
@@ -104,7 +119,7 @@ public class ReservationController {
                                                                 @RequestParam(defaultValue = "10") int size,
                                                                 @RequestParam(required = false) List<ReservationStatus> statuses,
                                                                 @AuthenticationPrincipal UserPrincipal principal) {
-        AccessGuard.requireSelfOrStaff(memberId, principal);
+        memberAccess.requireSelfOrStaff(memberId, principal);
         Page<ReservationResponse> result = reservationService
                 .listByMember(memberId, statuses, PageRequest.of(page, size,
                         org.springframework.data.domain.Sort.by(
@@ -128,15 +143,18 @@ public class ReservationController {
     @GetMapping("/{id}/photos")
     public ApiResponse<MemberOrderPhotosResponse> photos(@PathVariable Long id,
                                                          @AuthenticationPrincipal UserPrincipal principal) {
-        AccessGuard.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
+        memberAccess.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
         return ApiResponse.success(photoService.memberView(id));
     }
 
     @GetMapping("/by-date-range")
     public ApiResponse<List<ReservationResponse>> listByDateRange(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
-        return ApiResponse.success(reservationService.listByDateRange(startDate, endDate).stream()
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) Long branchId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(reservationService
+                .listByDateRange(AccessGuard.scopeBranch(principal, branchId), startDate, endDate).stream()
                 .map(ReservationResponse::from).collect(Collectors.toList()));
     }
 }

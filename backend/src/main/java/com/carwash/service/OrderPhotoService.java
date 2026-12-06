@@ -187,6 +187,26 @@ public class OrderPhotoService {
                 : messageRepository.findByWalkInOrderId(orderId)).orElse(null);
     }
 
+    /** 訂單所屬分店；後台照片相關 API 用來檢查店長只能操作自己分店的訂單 */
+    @Transactional(readOnly = true)
+    public Long branchOf(OrderType type, Long orderId) {
+        if (type == OrderType.RESERVATION) {
+            return reservationRepository.findById(orderId)
+                    .orElseThrow(() -> new ResourceNotFoundException("找不到訂單")).getBranchId();
+        }
+        return walkInOrderRepository.findByIdAndDeletedFalse(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("找不到訂單")).getBranchId();
+    }
+
+    @Transactional(readOnly = true)
+    public Long branchOfPhoto(Long photoId) {
+        OrderPhoto photo = photoRepository.findById(photoId)
+                .orElseThrow(() -> new ResourceNotFoundException("找不到照片"));
+        return photo.getReservationId() != null
+                ? branchOf(OrderType.RESERVATION, photo.getReservationId())
+                : branchOf(OrderType.WALK_IN, photo.getWalkInOrderId());
+    }
+
     private void ensureOrderExists(OrderType type, Long orderId) {
         boolean exists = type == OrderType.RESERVATION
                 ? reservationRepository.existsById(orderId)

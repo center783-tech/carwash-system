@@ -32,6 +32,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CouponController {
 
+    private final com.carwash.security.MemberAccess memberAccess;
+
     private final CouponService couponService;
     private final MailService mailService;
 
@@ -40,8 +42,10 @@ public class CouponController {
     private String appBaseUrl;
 
     @PostMapping
-    public ApiResponse<CouponResponse> create(@Valid @RequestBody CouponRequest req) {
+    public ApiResponse<CouponResponse> create(@Valid @RequestBody CouponRequest req,
+                                              @AuthenticationPrincipal UserPrincipal principal) {
         Coupon coupon = Coupon.builder()
+                .branchId(AccessGuard.writeBranch(principal, req.getBranchId()))
                 .code(req.getCode())
                 .discountType(req.getDiscountType())
                 .discountValue(req.getDiscountValue())
@@ -54,14 +58,16 @@ public class CouponController {
     }
 
     @GetMapping
-    public ApiResponse<List<CouponResponse>> listActive() {
-        return ApiResponse.success(couponService.listActive().stream()
+    public ApiResponse<List<CouponResponse>> listActive(@RequestParam(required = false) Long branchId,
+                                                        @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(couponService.listActive(AccessGuard.viewBranch(principal, branchId)).stream()
                 .map(CouponResponse::from).collect(Collectors.toList()));
     }
 
     @PostMapping("/{couponId}/issue")
-    public ApiResponse<MemberCouponResponse> issueToMember(@PathVariable Long couponId, @RequestParam Long memberId) {
-        MemberCoupon memberCoupon = couponService.issueToMember(memberId, couponId);
+    public ApiResponse<MemberCouponResponse> issueToMember(@PathVariable Long couponId, @RequestParam Long memberId,
+                                                           @AuthenticationPrincipal UserPrincipal principal) {
+        MemberCoupon memberCoupon = couponService.issueToMember(memberId, couponId, AccessGuard.scopeBranch(principal, null));
         MemberCouponResponse response = MemberCouponResponse.from(memberCoupon);
         response.setEmailSent(notifyMember(memberCoupon));
         return ApiResponse.success("發放成功", response);
@@ -70,11 +76,13 @@ public class CouponController {
     /** 後台勾選多位會員一次發放；某位會員寄信失敗不影響其他人，結果回報成功與寄信失敗人數 */
     @PostMapping("/{couponId}/issue-batch")
     public ApiResponse<CouponBatchIssueResponse> issueToMembers(
-            @PathVariable Long couponId, @Valid @RequestBody CouponBatchIssueRequest req) {
+            @PathVariable Long couponId, @Valid @RequestBody CouponBatchIssueRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        Long branchScope = AccessGuard.scopeBranch(principal, null);
         int issued = 0;
         int emailFailed = 0;
         for (Long memberId : req.getMemberIds().stream().distinct().toList()) {
-            MemberCoupon memberCoupon = couponService.issueToMember(memberId, couponId);
+            MemberCoupon memberCoupon = couponService.issueToMember(memberId, couponId, branchScope);
             issued++;
             if (!notifyMember(memberCoupon)) emailFailed++;
         }
@@ -133,7 +141,7 @@ public class CouponController {
     @GetMapping("/member/{memberId}")
     public ApiResponse<List<MemberCouponResponse>> listMemberCoupons(@PathVariable Long memberId,
                                                                      @AuthenticationPrincipal UserPrincipal principal) {
-        AccessGuard.requireSelfOrStaff(memberId, principal);
+        memberAccess.requireSelfOrStaff(memberId, principal);
         return ApiResponse.success(couponService.listMemberCoupons(memberId).stream()
                 .map(MemberCouponResponse::from).collect(Collectors.toList()));
     }

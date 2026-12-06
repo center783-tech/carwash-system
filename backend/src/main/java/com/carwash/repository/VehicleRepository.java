@@ -21,6 +21,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
 
     /** 現場用車牌找會員的車：忽略大小寫與連字號，只找未刪除的 */
     @org.springframework.data.jpa.repository.Query("select v from Vehicle v join fetch v.member "
-            + "where v.deleted = 0 and upper(replace(v.plateNumber, '-', '')) = :plate order by v.id")
-    List<Vehicle> findActiveByNormalizedPlate(@org.springframework.data.repository.query.Param("plate") String plate);
+            + "where v.deleted = 0 and v.member.branchId = :branchId "
+            + "and upper(replace(v.plateNumber, '-', '')) = :plate order by v.id")
+    List<Vehicle> findActiveByNormalizedPlate(@org.springframework.data.repository.query.Param("branchId") Long branchId,
+                                              @org.springframework.data.repository.query.Param("plate") String plate);
 }

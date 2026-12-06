@@ -121,8 +121,8 @@ import { getWeatherSetting, updateWeatherSetting } from '@/api/settings'
 import { ElMessage } from 'element-plus'
 
 const authStore = useAdminAuthStore()
-// 營收報表後端只開放 ADMIN，STAFF 看不到營收卡片
-const isAdminRole = computed(() => authStore.role === 'ADMIN')
+// 營收報表後端只開放總部與店長，STAFF 看不到營收卡片
+const isAdminRole = computed(() => authStore.canManage)
 
 const statusMap = {
   PENDING: { text: '待確認', type: 'info' },

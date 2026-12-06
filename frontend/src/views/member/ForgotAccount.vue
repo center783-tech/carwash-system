@@ -5,6 +5,7 @@
       <h2>{{ isPassword ? '忘記密碼' : '忘記帳號' }}</h2>
 
       <template v-if="!sent">
+        <BranchSelect />
         <p class="hint">
           請輸入註冊時使用的 Email，我們會寄一封信給您，
           {{ isPassword ? '點開信中的連結即可設定新密碼。' : '點開信中的連結即可查看您的帳號。' }}
@@ -34,6 +35,7 @@
 </template>
 
 <script setup>
+import BranchSelect from '@/components/BranchSelect.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'

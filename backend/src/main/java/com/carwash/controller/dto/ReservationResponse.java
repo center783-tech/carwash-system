@@ -47,6 +47,8 @@ public class ReservationResponse {
     private boolean hasPhotos;
     /** 這筆預約是否已評價；只有「我的預約」列表與單筆查詢會填 */
     private boolean reviewed;
+    private Long branchId;
+    private String branchName;
 
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
@@ -73,7 +75,9 @@ public class ReservationResponse {
                 paidMethod(r),
                 null,
                 false,
-                false
+                false,
+                r.getBranchId(),
+                r.getBranch() != null ? r.getBranch().getName() : null
         );
     }
 

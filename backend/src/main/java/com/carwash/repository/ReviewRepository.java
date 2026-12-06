@@ -21,16 +21,16 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     /** 公開評價列表：會員、預約、主要服務一起撈，避免每筆各查一次 */
     @EntityGraph(attributePaths = {"member", "reservation", "reservation.serviceItem"})
-    @Query("SELECT r FROM Review r")
-    Page<Review> findAllWithDetails(Pageable pageable);
+    @Query("SELECT r FROM Review r WHERE r.member.branchId = :branchId")
+    Page<Review> findAllWithDetails(@Param("branchId") Long branchId, Pageable pageable);
 
     /** 這些預約中已經評價過的預約 id（「我的預約」列表批次判斷用） */
     @Query("SELECT r.reservation.id FROM Review r WHERE r.reservation.id IN :reservationIds")
     List<Long> findReviewedReservationIds(@Param("reservationIds") Collection<Long> reservationIds);
 
     /** 各星等的評價數 */
-    @Query("SELECT r.rating AS rating, COUNT(r) AS count FROM Review r GROUP BY r.rating")
-    List<RatingCount> countByRating();
+    @Query("SELECT r.rating AS rating, COUNT(r) AS count FROM Review r WHERE r.member.branchId = :branchId GROUP BY r.rating")
+    List<RatingCount> countByRating(@Param("branchId") Long branchId);
 
     interface RatingCount {
         Integer getRating();

@@ -343,7 +343,8 @@ const DETAIL_COLUMNS = [
   { header: '付款時間', width: 17 },
   { header: '優惠券', width: 12 },
   { header: '金流交易序號', width: 20 },
-  { header: '備註', width: 30 }
+  { header: '備註', width: 30 },
+  { header: '分店', width: 12 }
 ]
 const MONEY_COLS = [10, 11, 12] // 原價、折扣、實收（1 起算）
 const STATUS_NAMES = { PAID: '已付款', REFUNDED: '已退款' }
@@ -380,7 +381,8 @@ function addDetailSheet(wb, details) {
       d.paidAt ? d.paidAt.slice(0, 16).replace('T', ' ') : '',
       d.couponCode || '',
       d.tradeNo || '',
-      d.remark || ''
+      d.remark || '',
+      d.branchName || ''
     ])
     row.eachCell({ includeEmpty: true }, (cell, col) => {
       cell.border = BORDER

@@ -5,6 +5,8 @@ import com.carwash.entity.Member;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.MemberRepository;
+import com.carwash.entity.Branch;
+import com.carwash.service.BranchService;
 import com.carwash.service.LoginAttemptService;
 import com.carwash.service.MailService;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +51,9 @@ class MemberServiceImplTest {
     @Mock
     private LoginAttemptService loginAttemptService;
 
+    @Mock
+    private BranchService branchService;
+
     @InjectMocks
     private MemberServiceImpl memberService;
 
@@ -56,6 +61,7 @@ class MemberServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(branchService.requireActive(any())).thenReturn(Branch.builder().id(1L).build());
         sampleMember = Member.builder()
                 .id(1L)
                 .username("testuser")
@@ -75,8 +81,8 @@ class MemberServiceImplTest {
                 .phone("0900000000")
                 .build();
 
-        when(memberRepository.existsByUsername("newuser")).thenReturn(false);
-        when(memberRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(memberRepository.existsByBranchIdAndUsername(1L, "newuser")).thenReturn(false);
+        when(memberRepository.existsByBranchIdAndEmail(1L, "new@example.com")).thenReturn(false);
         when(passwordEncoder.encode("rawPassword123")).thenReturn("encoded");
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -101,8 +107,8 @@ class MemberServiceImplTest {
     @Test
     void register_invalidPhone_throwsBusinessException() {
         Member newMember = Member.builder().username("newuser").email("new@example.com").phone("12345").build();
-        when(memberRepository.existsByUsername("newuser")).thenReturn(false);
-        when(memberRepository.existsByEmail("new@example.com")).thenReturn(false);
+        when(memberRepository.existsByBranchIdAndUsername(1L, "newuser")).thenReturn(false);
+        when(memberRepository.existsByBranchIdAndEmail(1L, "new@example.com")).thenReturn(false);
 
         assertThatThrownBy(() -> memberService.register(newMember))
                 .isInstanceOf(BusinessException.class)
@@ -113,7 +119,7 @@ class MemberServiceImplTest {
     @Test
     void register_duplicateUsername_throwsBusinessException() {
         Member newMember = Member.builder().username("testuser").email("x@example.com").build();
-        when(memberRepository.existsByUsername("testuser")).thenReturn(true);
+        when(memberRepository.existsByBranchIdAndUsername(1L, "testuser")).thenReturn(true);
 
         assertThatThrownBy(() -> memberService.register(newMember))
                 .isInstanceOf(BusinessException.class)
@@ -125,8 +131,8 @@ class MemberServiceImplTest {
     @Test
     void register_duplicateEmail_throwsBusinessException() {
         Member newMember = Member.builder().username("uniqueuser").email("test@example.com").build();
-        when(memberRepository.existsByUsername("uniqueuser")).thenReturn(false);
-        when(memberRepository.existsByEmail("test@example.com")).thenReturn(true);
+        when(memberRepository.existsByBranchIdAndUsername(1L, "uniqueuser")).thenReturn(false);
+        when(memberRepository.existsByBranchIdAndEmail(1L, "test@example.com")).thenReturn(true);
 
         assertThatThrownBy(() -> memberService.register(newMember))
                 .isInstanceOf(BusinessException.class)
@@ -135,42 +141,42 @@ class MemberServiceImplTest {
 
     @Test
     void login_success() {
-        when(memberRepository.findByUsername("testuser")).thenReturn(Optional.of(sampleMember));
+        when(memberRepository.findByBranchIdAndUsername(1L, "testuser")).thenReturn(Optional.of(sampleMember));
         when(passwordEncoder.matches("rawPassword", "encoded-password")).thenReturn(true);
 
-        Member result = memberService.login("testuser", "rawPassword");
+        Member result = memberService.login(1L, "testuser", "rawPassword");
 
         assertThat(result.getUsername()).isEqualTo("testuser");
-        verify(loginAttemptService).reset(LoginAttemptService.SCOPE_MEMBER, "testuser");
+        verify(loginAttemptService).reset(LoginAttemptService.memberScope(1L), "testuser");
     }
 
     @Test
     void login_wrongPassword_throwsBusinessException() {
-        when(memberRepository.findByUsername("testuser")).thenReturn(Optional.of(sampleMember));
+        when(memberRepository.findByBranchIdAndUsername(1L, "testuser")).thenReturn(Optional.of(sampleMember));
         when(passwordEncoder.matches("wrongPassword", "encoded-password")).thenReturn(false);
 
-        assertThatThrownBy(() -> memberService.login("testuser", "wrongPassword"))
+        assertThatThrownBy(() -> memberService.login(1L, "testuser", "wrongPassword"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("帳號或密碼錯誤");
-        verify(loginAttemptService).recordFailure(LoginAttemptService.SCOPE_MEMBER, "testuser");
+        verify(loginAttemptService).recordFailure(LoginAttemptService.memberScope(1L), "testuser");
     }
 
     @Test
     void login_unknownUser_recordsFailure() {
-        when(memberRepository.findByUsername("ghost")).thenReturn(Optional.empty());
+        when(memberRepository.findByBranchIdAndUsername(1L, "ghost")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> memberService.login("ghost", "whatever"))
+        assertThatThrownBy(() -> memberService.login(1L, "ghost", "whatever"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("帳號或密碼錯誤");
-        verify(loginAttemptService).recordFailure(LoginAttemptService.SCOPE_MEMBER, "ghost");
+        verify(loginAttemptService).recordFailure(LoginAttemptService.memberScope(1L), "ghost");
     }
 
     @Test
     void login_locked_rejectedBeforeCheckingPassword() {
         doThrow(new BusinessException("登入失敗次數過多"))
-                .when(loginAttemptService).checkNotLocked(LoginAttemptService.SCOPE_MEMBER, "testuser");
+                .when(loginAttemptService).checkNotLocked(LoginAttemptService.memberScope(1L), "testuser");
 
-        assertThatThrownBy(() -> memberService.login("testuser", "rawPassword"))
+        assertThatThrownBy(() -> memberService.login(1L, "testuser", "rawPassword"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("登入失敗次數過多");
         verifyNoInteractions(memberRepository, passwordEncoder);
@@ -179,10 +185,10 @@ class MemberServiceImplTest {
     @Test
     void login_disabledAccount_throwsBusinessException() {
         sampleMember.setStatus(0);
-        when(memberRepository.findByUsername("testuser")).thenReturn(Optional.of(sampleMember));
+        when(memberRepository.findByBranchIdAndUsername(1L, "testuser")).thenReturn(Optional.of(sampleMember));
         when(passwordEncoder.matches("rawPassword", "encoded-password")).thenReturn(true);
 
-        assertThatThrownBy(() -> memberService.login("testuser", "rawPassword"))
+        assertThatThrownBy(() -> memberService.login(1L, "testuser", "rawPassword"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已被停用");
     }

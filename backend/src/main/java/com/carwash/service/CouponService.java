@@ -9,10 +9,14 @@ public interface CouponService {
 
     Coupon create(Coupon coupon);
 
-    List<Coupon> listActive();
+    /** branchId 為 null 列出全部分店（只有總部會傳 null） */
+    List<Coupon> listActive(Long branchId);
+
+    Coupon getById(Long id);
 
     /** 後台發放優惠券給會員 */
-    MemberCoupon issueToMember(Long memberId, Long couponId);
+    /** 優惠券只能發給同一分店的會員；branchScope 不為 null 時，優惠券也必須屬於該分店（店長只能發自己分店的券） */
+    MemberCoupon issueToMember(Long memberId, Long couponId, Long branchScope);
 
     List<MemberCoupon> listMemberCoupons(Long memberId);
 

@@ -38,6 +38,7 @@ public class SecurityConfig {
 
     /** 不需要登入即可存取的公開端點 */
     private static final String[] PUBLIC_ENDPOINTS = {
+            "/api/branches",                   // 會員註冊、登入、預約前先選分店
             "/api/members/register",
             "/api/members/login",
             "/api/members/forgot-username",
@@ -82,7 +83,7 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         // 後台服務清單含已下架項目，必須放在下面公開的 GET /api/services/** 之前
-                        .requestMatchers(HttpMethod.GET, "/api/services/admin/**").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/services/admin/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         // 服務項目清單開放未登入瀏覽（洗車服務瀏覽功能）
                         .requestMatchers(HttpMethod.GET, "/api/services/**").permitAll()
                         // 首頁天氣要顯示哪個縣市，未登入的訪客也要能讀
@@ -90,34 +91,36 @@ public class SecurityConfig {
                         // 公開評價（帳號半隱藏），未登入也能看
                         .requestMatchers(HttpMethod.GET, "/api/reviews/public", "/api/reviews/public/summary").permitAll()
                         // 手動標記付款成功/失敗只有後台能用，避免會員自己把付款單改成已付款
-                        .requestMatchers("/api/payments/callback/**").hasAnyRole("ADMIN", "STAFF")
-                        .requestMatchers(HttpMethod.POST, "/api/payments/reservations/*/cash/collect").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers("/api/payments/callback/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/payments/reservations/*/cash/collect").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         // 後台管理相關端點僅限 ADMIN / STAFF
                         // 營收報表涉及財務數字，只開放給 ADMIN，STAFF 不行（必須放在 /api/admin/** 之前）
-                        .requestMatchers("/api/admin/reports/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/reports/**").hasAnyRole("ADMIN", "MANAGER")
                         // 帳號管理（建立後台帳號）只有 ADMIN
-                        .requestMatchers("/api/admin/accounts/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/accounts/**").hasAnyRole("ADMIN", "MANAGER")
+                        // 分店的新增／修改只有總部 ADMIN（公開的分店列表是 GET /api/branches，放在下面）
+                        .requestMatchers("/api/admin/branches/**").hasRole("ADMIN")
                         // EMPLOYEE（一般員工）只開放查看總班表，其他後台端點一律不行
-                        .requestMatchers(HttpMethod.GET, "/api/admin/schedules", "/api/closed-dates").hasAnyRole("ADMIN", "STAFF", "EMPLOYEE", "MEMBER")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/schedules", "/api/closed-dates").hasAnyRole("ADMIN", "MANAGER", "STAFF", "EMPLOYEE", "MEMBER")
                         // 操作台 PIN 碼只有 ADMIN 能設定，否則平板登入的 STAFF 帳號可以改掉別人的 PIN（必須放在 /api/employees/** 之前）
-                        .requestMatchers(HttpMethod.PUT, "/api/employees/*/pin").hasRole("ADMIN")
-                        .requestMatchers("/api/admin/**", "/api/employees/**").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.PUT, "/api/employees/*/pin").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers("/api/admin/**", "/api/employees/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         // 現場操作台（現場訂單與收款）僅限後台；否則會被下面的 anyRequest() 放行給 MEMBER
-                        .requestMatchers("/api/staff/**").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers("/api/staff/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         // 預約的確認／完成是後台作業；跨會員的日期區間查詢會洩漏所有人的預約
-                        .requestMatchers(HttpMethod.PUT, "/api/reservations/*/confirm", "/api/reservations/*/complete", "/api/reservations/*/assign").hasAnyRole("ADMIN", "STAFF")
-                        .requestMatchers(HttpMethod.GET, "/api/reservations/by-date-range", "/api/reservations/*/assignable-employees").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.PUT, "/api/reservations/*/confirm", "/api/reservations/*/complete", "/api/reservations/*/assign").hasAnyRole("ADMIN", "MANAGER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/reservations/by-date-range", "/api/reservations/*/assignable-employees").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         // 建立優惠券與發放只有後台能做，否則會員可以自己印券、發券給自己
-                        .requestMatchers(HttpMethod.POST, "/api/coupons", "/api/coupons/*/issue", "/api/coupons/*/issue-batch").hasAnyRole("ADMIN", "STAFF")
-                        .requestMatchers(HttpMethod.POST, "/api/services/**").hasAnyRole("ADMIN", "STAFF")
-                        .requestMatchers(HttpMethod.PUT, "/api/services/**").hasAnyRole("ADMIN", "STAFF")
-                        .requestMatchers(HttpMethod.DELETE, "/api/services/**").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/coupons", "/api/coupons/*/issue", "/api/coupons/*/issue-batch").hasAnyRole("ADMIN", "MANAGER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/services/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
+                        .requestMatchers(HttpMethod.PUT, "/api/services/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
+                        .requestMatchers(HttpMethod.DELETE, "/api/services/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         // 服務項目封面圖只有後台可以上傳；評價附圖/會員大頭照登入即可，走下面的 anyRequest()
-                        .requestMatchers(HttpMethod.POST, "/api/files/service-images").hasAnyRole("ADMIN", "STAFF")
-                        .requestMatchers("/api/coupons/**").hasAnyRole("ADMIN", "STAFF", "MEMBER")
+                        .requestMatchers(HttpMethod.POST, "/api/files/service-images").hasAnyRole("ADMIN", "MANAGER", "STAFF")
+                        .requestMatchers("/api/coupons/**").hasAnyRole("ADMIN", "MANAGER", "STAFF", "MEMBER")
                         // 其餘會員相關端點（預約、付款、評價、車輛）；明確排除 EMPLOYEE，
                         // 否則一般員工的 id 會被會員端 API 當成 memberId 使用
-                        .anyRequest().hasAnyRole("ADMIN", "STAFF", "MEMBER"))
+                        .anyRequest().hasAnyRole("ADMIN", "MANAGER", "STAFF", "MEMBER"))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

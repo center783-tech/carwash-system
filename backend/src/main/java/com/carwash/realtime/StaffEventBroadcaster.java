@@ -29,28 +29,36 @@ public class StaffEventBroadcaster {
 
     private static final String TX_RESOURCE_KEY = StaffEventBroadcaster.class.getName() + ".pending";
 
-    private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+    /** 一條連線屬於哪間分店；branchId 為 null 的連線收到全部分店的事件 */
+    private record Subscriber(SseEmitter emitter, Long branchId) {
+    }
+
+    private record Change(Long branchId, String type) {
+    }
+
+    private final List<Subscriber> subscribers = new CopyOnWriteArrayList<>();
 
     public StaffEventBroadcaster() {
         StaffChangeListener.setBroadcaster(this);
     }
 
-    public SseEmitter subscribe() {
+    public SseEmitter subscribe(Long branchId) {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
-        emitter.onCompletion(() -> emitters.remove(emitter));
+        Subscriber subscriber = new Subscriber(emitter, branchId);
+        emitter.onCompletion(() -> subscribers.remove(subscriber));
         emitter.onTimeout(() -> {
-            emitters.remove(emitter);
+            subscribers.remove(subscriber);
             emitter.complete();
         });
-        emitter.onError(e -> emitters.remove(emitter));
-        emitters.add(emitter);
+        emitter.onError(e -> subscribers.remove(subscriber));
+        subscribers.add(subscriber);
         // 連上就先送一筆，平板以此確認推播可用，並立刻同步一次資料
-        send(emitter, SseEmitter.event().name("ready").data("ok", MediaType.TEXT_PLAIN));
+        send(subscriber, SseEmitter.event().name("ready").data("ok", MediaType.TEXT_PLAIN));
         return emitter;
     }
 
     public int connectionCount() {
-        return emitters.size();
+        return subscribers.size();
     }
 
     /**
@@ -58,51 +66,55 @@ public class StaffEventBroadcaster {
      * 沒有交易時直接推播。
      */
     @SuppressWarnings("unchecked")
-    public void publishAfterCommit(String type) {
+    public void publishAfterCommit(Long branchId, String type) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            broadcast(type);
+            broadcast(branchId, type);
             return;
         }
-        Set<String> pending = (Set<String>) TransactionSynchronizationManager.getResource(TX_RESOURCE_KEY);
+        Set<Change> pending = (Set<Change>) TransactionSynchronizationManager.getResource(TX_RESOURCE_KEY);
         if (pending == null) {
-            Set<String> types = new LinkedHashSet<>();
+            Set<Change> types = new LinkedHashSet<>();
             TransactionSynchronizationManager.bindResource(TX_RESOURCE_KEY, types);
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
                     TransactionSynchronizationManager.unbindResourceIfPossible(TX_RESOURCE_KEY);
                     if (status == STATUS_COMMITTED) {
-                        types.forEach(StaffEventBroadcaster.this::broadcast);
+                        types.forEach(c -> StaffEventBroadcaster.this.broadcast(c.branchId(), c.type()));
                     }
                 }
             });
             pending = types;
         }
-        pending.add(type);
+        pending.add(new Change(branchId, type));
     }
 
-    public void broadcast(String type) {
-        for (SseEmitter emitter : emitters) {
-            send(emitter, SseEmitter.event().name("change").data(type, MediaType.TEXT_PLAIN));
+    /** 只通知這間分店的平板，以及不限分店的連線（總部） */
+    public void broadcast(Long branchId, String type) {
+        for (Subscriber s : subscribers) {
+            if (s.branchId() == null || s.branchId().equals(branchId)) {
+                send(s, SseEmitter.event().name("change").data(type, MediaType.TEXT_PLAIN));
+            }
         }
     }
 
     /** 每 25 秒送一筆註解當心跳，避免 Nginx（預設 60 秒）或行動網路把閒置連線切斷 */
     @Scheduled(fixedRate = 25_000)
     public void heartbeat() {
-        for (SseEmitter emitter : emitters) {
-            send(emitter, SseEmitter.event().comment("ping"));
+        for (Subscriber s : subscribers) {
+            send(s, SseEmitter.event().comment("ping"));
         }
     }
 
-    private void send(SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+    private void send(Subscriber subscriber, SseEmitter.SseEventBuilder event) {
+        SseEmitter emitter = subscriber.emitter();
         try {
             synchronized (emitter) {
                 emitter.send(event);
             }
         } catch (IOException | IllegalStateException e) {
             // 平板斷線或連線已結束：移除即可，平板會自己重連
-            emitters.remove(emitter);
+            subscribers.remove(subscriber);
             log.debug("移除已斷線的推播連線：{}", e.getMessage());
         }
     }

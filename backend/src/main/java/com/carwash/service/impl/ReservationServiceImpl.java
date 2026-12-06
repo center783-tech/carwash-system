@@ -40,6 +40,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final MemberCouponRepository memberCouponRepository;
     private final ParkingZoneRepository parkingZoneRepository;
     private final ClosedDateRepository closedDateRepository;
+    private final com.carwash.repository.BranchRepository branchRepository;
     private final SessionOverrideRepository sessionOverrideRepository;
     private final NewebPayService newebPayService;
     private final LinePayService linePayService;
@@ -68,8 +69,10 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BusinessException("請選擇服務項目");
         }
         // 依選取順序去重：第一個是主要服務（使用者按「立即預約」的那一項）
+        Long branchId = member.getBranchId();
         List<ServiceItem> services = serviceIds.stream().distinct()
                 .map(id -> serviceItemRepository.findById(id)
+                        .filter(s -> branchId.equals(s.getBranchId()))
                         .orElseThrow(() -> ResourceNotFoundException.of("ServiceItem", id)))
                 .toList();
         ServiceItem serviceItem = services.get(0);
@@ -81,12 +84,12 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BusinessException("預約時段須在 12 小時後，請選擇更晚的日期或時段");
         }
 
-        if (closedDateRepository.existsByClosedDate(reservationDate)) {
+        if (closedDateRepository.existsByBranchIdAndClosedDate(member.getBranchId(), reservationDate)) {
             throw new BusinessException("該日為休息日，不開放預約，請改選其他日期");
         }
 
         // 服務必須整段落在當天有營業的班別內（不能跨午休、超過下班，也不能落在休息的班別）
-        if (!BusinessHours.fits(sessionOverrideRepository.overridesFor(reservationDate), timeSlotStart, durationMinutes)) {
+        if (!BusinessHours.fits(sessionOverrideRepository.overridesFor(member.getBranchId(), reservationDate), timeSlotStart, durationMinutes)) {
             throw new BusinessException("此時段無法預約（該班別休息，或服務時間超過下班／午休時間），請改選其他時段");
         }
 
@@ -101,6 +104,7 @@ public class ReservationServiceImpl implements ReservationService {
         if (employeeId != null) {
             // 鎖住員工，避免兩筆預約同時指定同一位員工的重疊時段
             employee = employeeRepository.findByIdForUpdate(employeeId)
+                    .filter(e -> branchId.equals(e.getBranchId()))
                     .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
 
             // 時段重疊就算衝突（不只是開始時間相同），和後台指派員工的判斷一致
@@ -116,6 +120,7 @@ public class ReservationServiceImpl implements ReservationService {
 
         // 車位檢查：先鎖住該區（避免同時搶最後一個車位），再確認啟用中且此時段還有空位
         ParkingZone zone = parkingZoneRepository.findByIdForUpdate(zoneId)
+                .filter(z -> branchId.equals(z.getBranchId()))
                 .orElseThrow(() -> ResourceNotFoundException.of("ParkingZone", zoneId));
         if (zone.getStatus() == null || zone.getStatus() != 1) {
             throw new BusinessException("此車位區目前未開放預約");
@@ -162,6 +167,8 @@ public class ReservationServiceImpl implements ReservationService {
                 .serviceItem(serviceItem)
                 .services(new java.util.ArrayList<>(services))
                 .employee(employee)
+                .branchId(branchId)
+                .branch(branchRepository.getReferenceById(branchId))
                 .zone(zone)
                 .reservationDate(reservationDate)
                 .timeSlotStart(timeSlotStart)
@@ -207,6 +214,7 @@ public class ReservationServiceImpl implements ReservationService {
         }
         if (employeeId != null) {
             Employee employee = employeeRepository.findById(employeeId)
+                    .filter(e -> reservation.getBranchId().equals(e.getBranchId()))
                     .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
             reservation.setEmployee(employee);
         }
@@ -227,6 +235,7 @@ public class ReservationServiceImpl implements ReservationService {
             reservation.setEmployee(null);
         } else {
             Employee employee = employeeRepository.findById(employeeId)
+                    .filter(e -> reservation.getBranchId().equals(e.getBranchId()))
                     .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
             String reason = unassignableReason(reservation, employee);
             if (reason != null) {
@@ -242,7 +251,7 @@ public class ReservationServiceImpl implements ReservationService {
     public List<Employee> listAssignableEmployees(Long reservationId) {
         Reservation reservation = getById(reservationId);
         requireAssignable(reservation);
-        return employeeRepository.findByStatus(1).stream()
+        return employeeRepository.findByBranchIdAndStatus(reservation.getBranchId(), 1).stream()
                 .filter(e -> unassignableReason(reservation, e) == null)
                 .toList();
     }
@@ -357,16 +366,16 @@ public class ReservationServiceImpl implements ReservationService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Reservation> listByDate(LocalDate date) {
-        return reservationRepository.findByReservationDate(date);
+    public List<Reservation> listByDate(Long branchId, LocalDate date) {
+        return reservationRepository.findByDate(date, branchId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Reservation> listByDateRange(LocalDate startDate, LocalDate endDate) {
+    public List<Reservation> listByDateRange(Long branchId, LocalDate startDate, LocalDate endDate) {
         if (startDate.isAfter(endDate)) {
             throw new BusinessException("開始日期不能晚於結束日期");
         }
-        return reservationRepository.findByReservationDateBetween(startDate, endDate);
+        return reservationRepository.findByDateRange(startDate, endDate, branchId);
     }
 }

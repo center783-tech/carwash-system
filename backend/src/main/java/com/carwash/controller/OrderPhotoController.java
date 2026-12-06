@@ -10,6 +10,9 @@ import com.carwash.service.OrderPhotoService.OrderType;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -24,12 +27,16 @@ public class OrderPhotoController {
     private final OrderPhotoService photoService;
 
     @GetMapping("/reservations/{id}")
-    public ApiResponse<List<OrderPhotoResponse>> listForReservation(@PathVariable Long id) {
+    public ApiResponse<List<OrderPhotoResponse>> listForReservation(@PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.RESERVATION, id));
         return ApiResponse.success(photoService.list(OrderType.RESERVATION, id));
     }
 
     @GetMapping("/walk-in-orders/{id}")
-    public ApiResponse<List<OrderPhotoResponse>> listForWalkInOrder(@PathVariable Long id) {
+    public ApiResponse<List<OrderPhotoResponse>> listForWalkInOrder(@PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.WALK_IN, id));
         return ApiResponse.success(photoService.list(OrderType.WALK_IN, id));
     }
 
@@ -39,7 +46,9 @@ public class OrderPhotoController {
             @PathVariable Long id,
             @RequestParam PhotoCategory category,
             @RequestParam("file") MultipartFile file,
-            @RequestParam(required = false) Long operatedByEmployeeId) {
+            @RequestParam(required = false) Long operatedByEmployeeId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.RESERVATION, id));
         return ApiResponse.success("上傳成功",
                 photoService.upload(OrderType.RESERVATION, id, category, file, operatedByEmployeeId));
     }
@@ -49,38 +58,50 @@ public class OrderPhotoController {
             @PathVariable Long id,
             @RequestParam PhotoCategory category,
             @RequestParam("file") MultipartFile file,
-            @RequestParam(required = false) Long operatedByEmployeeId) {
+            @RequestParam(required = false) Long operatedByEmployeeId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.WALK_IN, id));
         return ApiResponse.success("上傳成功",
                 photoService.upload(OrderType.WALK_IN, id, category, file, operatedByEmployeeId));
     }
 
     /** 給會員的留言：每筆訂單一則，PUT 覆蓋，空白代表刪除 */
     @GetMapping("/reservations/{id}/message")
-    public ApiResponse<OrderMessageResponse> getReservationMessage(@PathVariable Long id) {
+    public ApiResponse<OrderMessageResponse> getReservationMessage(@PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.RESERVATION, id));
         return ApiResponse.success(photoService.getMessage(OrderType.RESERVATION, id));
     }
 
     @PutMapping("/reservations/{id}/message")
     public ApiResponse<OrderMessageResponse> saveReservationMessage(@PathVariable Long id,
-                                                                    @Valid @RequestBody OrderMessageRequest req) {
+                                                                    @Valid @RequestBody OrderMessageRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.RESERVATION, id));
         return ApiResponse.success("留言已儲存",
                 photoService.saveMessage(OrderType.RESERVATION, id, req.getMessage()));
     }
 
     @GetMapping("/walk-in-orders/{id}/message")
-    public ApiResponse<OrderMessageResponse> getWalkInOrderMessage(@PathVariable Long id) {
+    public ApiResponse<OrderMessageResponse> getWalkInOrderMessage(@PathVariable Long id,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.WALK_IN, id));
         return ApiResponse.success(photoService.getMessage(OrderType.WALK_IN, id));
     }
 
     @PutMapping("/walk-in-orders/{id}/message")
     public ApiResponse<OrderMessageResponse> saveWalkInOrderMessage(@PathVariable Long id,
-                                                                    @Valid @RequestBody OrderMessageRequest req) {
+                                                                    @Valid @RequestBody OrderMessageRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOf(OrderType.WALK_IN, id));
         return ApiResponse.success("留言已儲存",
                 photoService.saveMessage(OrderType.WALK_IN, id, req.getMessage()));
     }
 
     @DeleteMapping("/{photoId}")
-    public ApiResponse<Void> delete(@PathVariable Long photoId) {
+    public ApiResponse<Void> delete(@PathVariable Long photoId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, photoService.branchOfPhoto(photoId));
         photoService.delete(photoId);
         return ApiResponse.success("照片已刪除", null);
     }

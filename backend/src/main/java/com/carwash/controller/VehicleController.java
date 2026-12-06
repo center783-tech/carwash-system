@@ -22,6 +22,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class VehicleController {
 
+    private final com.carwash.security.MemberAccess memberAccess;
+
     private final VehicleService vehicleService;
 
     @PostMapping
@@ -41,7 +43,7 @@ public class VehicleController {
     @GetMapping
     public ApiResponse<List<VehicleResponse>> list(@PathVariable Long memberId,
                                            @AuthenticationPrincipal UserPrincipal principal) {
-        AccessGuard.requireSelfOrStaff(memberId, principal);
+        memberAccess.requireSelfOrStaff(memberId, principal);
         List<VehicleResponse> result = vehicleService.listByMember(memberId).stream()
                 .map(VehicleResponse::from)
                 .collect(Collectors.toList());

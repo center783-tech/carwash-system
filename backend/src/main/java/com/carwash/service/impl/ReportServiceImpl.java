@@ -51,26 +51,27 @@ public class ReportServiceImpl implements ReportService {
     private final PaymentRepository paymentRepository;
     private final ReservationRepository reservationRepository;
     private final WalkInOrderRepository walkInOrderRepository;
+    private final com.carwash.repository.BranchRepository branchRepository;
 
     @Override
-    public RevenueReportResponse revenueReport(ReportPeriod period, LocalDate date) {
+    public RevenueReportResponse revenueReport(Long branchId, ReportPeriod period, LocalDate date) {
         LocalDate start = startOf(period, date);
         LocalDate endExclusive = plus(period, start, 1);
         LocalDate endInclusive = endExclusive.minusDays(1);
         LocalDate prevStart = plus(period, start, -1);
 
         List<Payment> settled = paymentRepository.findSettledBetween(
-                List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED), start, endExclusive);
+                List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED), start, endExclusive, branchId);
         List<Payment> paid = settled.stream().filter(p -> p.getPaymentStatus() == PaymentStatus.PAID).toList();
         List<Payment> refunded = settled.stream().filter(p -> p.getPaymentStatus() == PaymentStatus.REFUNDED).toList();
 
         // 營收 = 預約的已付款付款單 + 現場訂單（現場操作台，一律現金）
-        List<WalkInOrder> walkIns = walkInOrderRepository.findPaidBetween(start, endExclusive);
+        List<WalkInOrder> walkIns = walkInOrderRepository.findPaidBetween(start, endExclusive, branchId);
         List<Entry> entries = entries(paid, walkIns);
         BigDecimal revenue = sumEntries(entries);
         BigDecimal previousRevenue = sumEntries(entries(
-                paymentRepository.findSettledBetween(List.of(PaymentStatus.PAID), prevStart, start),
-                walkInOrderRepository.findPaidBetween(prevStart, start)));
+                paymentRepository.findSettledBetween(List.of(PaymentStatus.PAID), prevStart, start, branchId),
+                walkInOrderRepository.findPaidBetween(prevStart, start, branchId)));
 
         Summary summary = new Summary(
                 revenue,
@@ -82,13 +83,13 @@ public class ReportServiceImpl implements ReportService {
                 growthRate(revenue, previousRevenue));
 
         ReservationStats reservations = new ReservationStats(
-                reservationRepository.countByReservationDateBetween(start, endInclusive),
-                reservationRepository.countByReservationDateBetweenAndStatus(start, endInclusive, ReservationStatus.COMPLETED),
-                reservationRepository.countByReservationDateBetweenAndStatus(start, endInclusive, ReservationStatus.CANCELLED));
+                reservationRepository.countInRange(start, endInclusive, branchId),
+                reservationRepository.countInRangeByStatus(start, endInclusive, ReservationStatus.COMPLETED, branchId),
+                reservationRepository.countInRangeByStatus(start, endInclusive, ReservationStatus.CANCELLED, branchId));
 
         return new RevenueReportResponse(period, start, endInclusive, summary, reservations,
                 trend(period, start, endInclusive, entries), byMethod(entries), byService(entries),
-                bySource(entries), details(settled, walkIns, orderNos(start, endInclusive)));
+                bySource(entries), details(settled, walkIns, orderNos(branchId, start, endInclusive)));
     }
 
     /** 營收明細的共同格式，讓預約付款與現場訂單可以一起彙總 */
@@ -140,13 +141,15 @@ public class ReportServiceImpl implements ReportService {
      * 預約編號：星期字母＋當天流水號（001 起，依建立順序），和後台預約管理頁面的算法一致。
      * 用 fetch join 把區間內預約的會員、車輛等一次載入，後面組明細時不會一筆一筆查。
      */
-    private Map<Long, String> orderNos(LocalDate start, LocalDate endInclusive) {
-        Map<LocalDate, List<Reservation>> byDate = new HashMap<>();
-        for (Reservation r : reservationRepository.findWithDetailsBetween(start, endInclusive)) {
-            byDate.computeIfAbsent(r.getReservationDate(), d -> new ArrayList<>()).add(r);
+    private Map<Long, String> orderNos(Long branchId, LocalDate start, LocalDate endInclusive) {
+        // 流水號每間分店各自從 001 起算（和各分店後台預約管理頁面一致）
+        Map<String, List<Reservation>> byDate = new HashMap<>();
+        for (Reservation r : reservationRepository.findWithDetailsBetween(start, endInclusive, branchId)) {
+            byDate.computeIfAbsent(r.getBranchId() + "|" + r.getReservationDate(), d -> new ArrayList<>()).add(r);
         }
         Map<Long, String> map = new HashMap<>();
-        byDate.forEach((date, group) -> {
+        byDate.forEach((key, group) -> {
+            LocalDate date = group.get(0).getReservationDate();
             String letter = WEEK_LETTERS[date.getDayOfWeek().getValue() - 1];
             List<Reservation> sorted = group.stream().sorted(Comparator.comparing(Reservation::getId)).toList();
             for (int i = 0; i < sorted.size(); i++) {
@@ -156,7 +159,9 @@ public class ReportServiceImpl implements ReportService {
         return map;
     }
 
-    private static List<DetailRow> details(List<Payment> settled, List<WalkInOrder> walkIns, Map<Long, String> orderNos) {
+    private List<DetailRow> details(List<Payment> settled, List<WalkInOrder> walkIns, Map<Long, String> orderNos) {
+        Map<Long, String> branchNames = new HashMap<>();
+        branchRepository.findAll().forEach(b -> branchNames.put(b.getId(), b.getName()));
         List<DetailRow> rows = new ArrayList<>();
         for (Payment p : settled) {
             Reservation r = p.getReservation();
@@ -182,7 +187,8 @@ public class ReportServiceImpl implements ReportService {
                     p.getPaidAt(),
                     r.getCoupon() != null ? r.getCoupon().getCode() : null,
                     p.getMerchantOrderNo(),
-                    r.getRemark()));
+                    r.getRemark(),
+                    branchNames.get(r.getBranchId())));
         }
         for (WalkInOrder o : walkIns) {
             rows.add(new DetailRow(
@@ -203,7 +209,8 @@ public class ReportServiceImpl implements ReportService {
                     o.getPaidAt(),
                     null,
                     null,
-                    null));
+                    null,
+                    branchNames.get(o.getBranchId())));
         }
         rows.sort(Comparator.comparing(DetailRow::serviceDate)
                 .thenComparing(DetailRow::serviceTime)

@@ -11,7 +11,7 @@ import com.carwash.entity.Member;
 public interface GoogleLoginService {
 
     /** 產生 Google 授權頁網址，state / nonce 存 Redis 防 CSRF 與重放 */
-    String buildAuthorizeUrl();
+    String buildAuthorizeUrl(Long branchId);
 
     /** 用授權碼登入，回傳對應的會員（第一次登入會自動建立） */
     Member login(String code, String state);

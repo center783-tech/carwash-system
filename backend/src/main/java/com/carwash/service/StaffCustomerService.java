@@ -37,30 +37,30 @@ public class StaffCustomerService {
     private final MemberCouponRepository memberCouponRepository;
 
     /** 先用車牌找會員的車，找不到再用電話找會員 */
-    public Optional<Member> findMember(String plate, String phone) {
+    public Optional<Member> findMember(Long branchId, String plate, String phone) {
         String normalized = normalizePlate(plate);
         if (normalized != null) {
-            List<Vehicle> vehicles = vehicleRepository.findActiveByNormalizedPlate(normalized);
+            List<Vehicle> vehicles = vehicleRepository.findActiveByNormalizedPlate(branchId, normalized);
             if (!vehicles.isEmpty()) {
                 return Optional.of(vehicles.get(0).getMember());
             }
         }
         String p = blankToNull(phone);
         if (p != null) {
-            return memberRepository.findFirstByPhoneOrderByIdAsc(p);
+            return memberRepository.findFirstByBranchIdAndPhoneOrderByIdAsc(branchId, p);
         }
         return Optional.empty();
     }
 
-    public CustomerLookupResponse lookup(String plate, String phone) {
+    public CustomerLookupResponse lookup(Long branchId, String plate, String phone) {
         if (blankToNull(plate) == null && blankToNull(phone) == null) {
             throw new BusinessException("請輸入車牌或電話");
         }
-        Member member = findMember(plate, phone).orElse(null);
+        Member member = findMember(branchId, plate, phone).orElse(null);
 
         List<WalkInOrder> walkIns = blankToNull(plate) == null
                 ? List.of()
-                : walkInOrderRepository.findHistoryByPlate(plate.trim().toUpperCase());
+                : walkInOrderRepository.findHistoryByPlate(branchId, plate.trim().toUpperCase());
         List<Reservation> completed = member == null
                 ? List.of()
                 : reservationRepository.findByMemberIdAndStatusOrderByReservationDateDesc(

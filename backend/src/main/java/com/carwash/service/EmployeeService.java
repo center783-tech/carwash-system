@@ -28,5 +28,6 @@ public interface EmployeeService {
     /** 多項服務：員工必須每一項都會做 */
     List<Employee> findAvailableByServices(java.util.List<Long> serviceIds);
 
-    List<Employee> findAll();
+    /** branchId 為 null 列出全部分店（只有總部會傳 null） */
+    List<Employee> findAll(Long branchId);
 }

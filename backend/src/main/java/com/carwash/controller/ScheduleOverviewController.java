@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.controller.dto.EmployeeScheduleResponse;
 import com.carwash.exception.BusinessException;
 import com.carwash.repository.EmployeeScheduleRepository;
@@ -30,14 +33,16 @@ public class ScheduleOverviewController {
     @Transactional(readOnly = true)
     public ApiResponse<List<EmployeeScheduleResponse>> overview(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long branchId,
+            @AuthenticationPrincipal UserPrincipal principal) {
         if (to.isBefore(from)) {
             throw new BusinessException("結束日期不能早於開始日期");
         }
         if (ChronoUnit.DAYS.between(from, to) > MAX_DAYS) {
             throw new BusinessException("一次最多查詢 " + MAX_DAYS + " 天");
         }
-        return ApiResponse.success(scheduleRepository.findActiveByWorkDateBetween(from, to).stream()
+        return ApiResponse.success(scheduleRepository.findActiveByWorkDateBetween(from, to, AccessGuard.scopeBranch(principal, branchId)).stream()
                 .map(EmployeeScheduleResponse::from).toList());
     }
 }

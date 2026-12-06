@@ -15,10 +15,10 @@ public interface ReviewService {
     Page<Review> listByMember(Long memberId, Pageable pageable);
 
     /** 所有人都看得到的評價列表 */
-    Page<Review> listPublic(Pageable pageable);
+    Page<Review> listPublic(Long branchId, Pageable pageable);
 
     /** 公開評價的平均分數與各星等數量 */
-    PublicReviewSummaryResponse publicSummary();
+    PublicReviewSummaryResponse publicSummary(Long branchId);
 
     /** 這些預約中已經評價過的預約 id */
     Set<Long> reviewedReservationIds(Collection<Long> reservationIds);

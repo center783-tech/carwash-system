@@ -78,20 +78,20 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<Review> listPublic(Pageable pageable) {
-        return reviewRepository.findAllWithDetails(pageable);
+    public Page<Review> listPublic(Long branchId, Pageable pageable) {
+        return reviewRepository.findAllWithDetails(branchId, pageable);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PublicReviewSummaryResponse publicSummary() {
+    public PublicReviewSummaryResponse publicSummary(Long branchId) {
         Map<Integer, Long> counts = new LinkedHashMap<>();
         for (int star = 5; star >= 1; star--) {
             counts.put(star, 0L);
         }
         long total = 0;
         long sum = 0;
-        for (ReviewRepository.RatingCount rc : reviewRepository.countByRating()) {
+        for (ReviewRepository.RatingCount rc : reviewRepository.countByRating(branchId)) {
             counts.put(rc.getRating(), rc.getCount());
             total += rc.getCount();
             sum += rc.getRating() * rc.getCount();

@@ -3,6 +3,8 @@
     <el-card class="auth-card">
       <router-link to="/" class="auth-brand">洗享快</router-link>
       <h2>會員註冊</h2>
+      <BranchSelect />
+      <p class="field-rule" style="margin: -8px 0 12px">會員帳號每間分店各自獨立，同一個 Email 可以在不同分店各註冊一次。</p>
       <el-form :model="form" label-position="top" @submit.prevent="handleRegister">
         <el-form-item label="帳號">
           <el-input v-model="form.username" placeholder="4~50 字元" maxlength="50" />
@@ -35,6 +37,7 @@
 </template>
 
 <script setup>
+import BranchSelect from '@/components/BranchSelect.vue'
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'

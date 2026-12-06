@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.constant.AdminRole;
+import com.carwash.security.AccessGuard;
+import org.springframework.security.access.AccessDeniedException;
 import com.carwash.controller.dto.AccountResponse;
 import com.carwash.controller.dto.CreateAccountRequest;
 import com.carwash.controller.dto.EmployeeStatusRequest;
@@ -23,20 +26,31 @@ public class AdminAccountController {
     private final AdminService adminService;
 
     @GetMapping
-    public ApiResponse<List<AccountResponse>> list() {
-        return ApiResponse.success(adminService.listAccounts().stream().map(AccountResponse::from).toList());
+    public ApiResponse<List<AccountResponse>> list(@RequestParam(required = false) Long branchId,
+                                                   @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(adminService.listAccounts(AccessGuard.scopeBranch(principal, branchId)).stream().map(AccountResponse::from).toList());
     }
 
     @PostMapping
-    public ApiResponse<AccountResponse> create(@Valid @RequestBody CreateAccountRequest req) {
+    public ApiResponse<AccountResponse> create(@Valid @RequestBody CreateAccountRequest req,
+                                                 @AuthenticationPrincipal UserPrincipal principal) {
+        Long branchId = req.getBranchId();
+        if (!AccessGuard.isHeadquarters(principal)) {
+            // 店長只能替自己的分店建立店員與一般員工，不能建立店長或總部帳號
+            if (req.getRole() == AdminRole.ADMIN || req.getRole() == AdminRole.MANAGER) {
+                throw new AccessDeniedException("店長只能建立店員與一般員工帳號");
+            }
+            branchId = principal.getBranchId();
+        }
         return ApiResponse.success("帳號建立成功",
-                AccountResponse.from(adminService.createAccount(req.getUsername(), req.getPassword(), req.getRole())));
+                AccountResponse.from(adminService.createAccount(req.getUsername(), req.getPassword(), req.getRole(), branchId)));
     }
 
     @PutMapping("/{id}/status")
     public ApiResponse<AccountResponse> updateStatus(@PathVariable Long id,
                                                        @Valid @RequestBody EmployeeStatusRequest req,
                                                        @AuthenticationPrincipal UserPrincipal principal) {
-        return ApiResponse.success(AccountResponse.from(adminService.updateStatus(id, req.getStatus(), principal.getId())));
+        return ApiResponse.success(AccountResponse.from(adminService.updateStatus(id, req.getStatus(), principal.getId(),
+                AccessGuard.scopeBranch(principal, null))));
     }
 }

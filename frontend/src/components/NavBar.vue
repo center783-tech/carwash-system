@@ -4,6 +4,7 @@
 
     <div class="nav__spacer" />
 
+    <BranchSelect compact :locked="authStore.isLoggedIn" reload class="nav__branch" />
     <span v-if="authStore.isLoggedIn" class="nav__user">{{ authStore.username }}</span>
     <button v-if="authStore.isLoggedIn" type="button" class="nav__logout" @click="handleLogout">登出</button>
     <button v-else type="button" class="nav__login" @click="go('/login')">立即登入</button>
@@ -49,6 +50,7 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import { useAlignNavWithPage } from '@/composables/useAlignNavWithPage'
+import BranchSelect from '@/components/BranchSelect.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()

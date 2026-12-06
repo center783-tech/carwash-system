@@ -6,14 +6,14 @@ package com.carwash.service;
  */
 public interface AccountRecoveryService {
 
-    /** 寄出「查詢帳號」連結；Email 未註冊時靜默略過，避免被用來探測哪些 Email 已註冊 */
-    void sendUsernameLink(String email);
+    /** 寄出「查詢帳號」連結；該分店的 Email 未註冊時靜默略過，避免被用來探測哪些 Email 已註冊 */
+    void sendUsernameLink(Long branchId, String email);
 
     /** 憑連結 token 取得帳號，token 只能用一次 */
     String consumeUsernameToken(String token);
 
     /** 寄出「重設密碼」連結；Email 未註冊時靜默略過 */
-    void sendPasswordResetLink(String email);
+    void sendPasswordResetLink(Long branchId, String email);
 
     /** 憑連結 token 設定新密碼，token 只能用一次 */
     void resetPassword(String token, String newPassword);

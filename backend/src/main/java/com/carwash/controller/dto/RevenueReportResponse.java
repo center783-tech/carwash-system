@@ -83,6 +83,7 @@ public record RevenueReportResponse(
             LocalDateTime paidAt,
             String couponCode,
             String tradeNo,
-            String remark) {
+            String remark,
+            String branchName) {
     }
 }

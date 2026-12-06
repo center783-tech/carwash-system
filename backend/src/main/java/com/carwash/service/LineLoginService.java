@@ -11,7 +11,7 @@ import com.carwash.entity.Member;
 public interface LineLoginService {
 
     /** 產生 LINE 授權頁網址，state / nonce 存 Redis 防 CSRF 與重放 */
-    String buildAuthorizeUrl();
+    String buildAuthorizeUrl(Long branchId);
 
     /** 用授權碼登入，回傳對應的會員（第一次登入會自動建立） */
     Member login(String code, String state);
@@ -20,5 +20,5 @@ public interface LineLoginService {
     String getLiffId();
 
     /** LIFF 登入：前端用 liff.getIDToken() 取得 ID token，後端驗證後回傳會員（第一次登入會自動建立） */
-    Member loginWithLiff(String idToken);
+    Member loginWithLiff(String idToken, Long branchId);
 }

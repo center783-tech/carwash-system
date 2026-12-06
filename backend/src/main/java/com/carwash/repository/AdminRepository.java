@@ -8,4 +8,6 @@ import java.util.Optional;
 public interface AdminRepository extends JpaRepository<Admin, Long> {
 
     Optional<Admin> findByUsername(String username);
+
+    java.util.List<Admin> findByBranchId(Long branchId);
 }

@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.controller.dto.SessionOverrideBatchRequest;
 import com.carwash.entity.SessionOverride;
 import com.carwash.exception.ResourceNotFoundException;
@@ -24,16 +27,20 @@ public class SessionOverrideController {
 
     /** 會員預約：今天起和預設不同的班別設定（登入即可） */
     @GetMapping("/api/session-overrides")
-    public ApiResponse<List<SessionOverride>> upcoming() {
-        return ApiResponse.success(
-                sessionOverrideRepository.findByOverrideDateGreaterThanEqualOrderByOverrideDateAscPeriodAsc(LocalDate.now()));
+    public ApiResponse<List<SessionOverride>> upcoming(@RequestParam(required = false) Long branchId,
+                                                       @AuthenticationPrincipal UserPrincipal principal) {
+        Long branch = AccessGuard.viewBranch(principal, branchId);
+        return ApiResponse.success(branch == null
+                ? sessionOverrideRepository.findByOverrideDateGreaterThanEqualOrderByOverrideDateAscPeriodAsc(LocalDate.now())
+                : sessionOverrideRepository.findByBranchIdAndOverrideDateGreaterThanEqualOrderByOverrideDateAscPeriodAsc(branch, LocalDate.now()));
     }
 
     // 以下僅限後台（SecurityConfig 的 /api/admin/** 規則）
 
     @GetMapping("/api/admin/session-overrides")
-    public ApiResponse<List<SessionOverride>> listUpcoming() {
-        return upcoming();
+    public ApiResponse<List<SessionOverride>> listUpcoming(@RequestParam(required = false) Long branchId,
+                                                           @AuthenticationPrincipal UserPrincipal principal) {
+        return upcoming(branchId, principal);
     }
 
     /**
@@ -42,16 +49,18 @@ public class SessionOverrideController {
      */
     @PostMapping("/api/admin/session-overrides/batch")
     @Transactional
-    public ApiResponse<List<SessionOverride>> saveBatch(@Valid @RequestBody SessionOverrideBatchRequest req) {
+    public ApiResponse<List<SessionOverride>> saveBatch(@Valid @RequestBody SessionOverrideBatchRequest req,
+                                                        @AuthenticationPrincipal UserPrincipal principal) {
+        Long branchId = AccessGuard.writeBranch(principal, req.getBranchId());
         boolean backToDefault = req.getOpen() == req.getPeriod().defaultOpen();
         List<SessionOverride> saved = req.getDates().stream().distinct().map(d -> {
-            var existing = sessionOverrideRepository.findByOverrideDateAndPeriod(d, req.getPeriod());
+            var existing = sessionOverrideRepository.findByBranchIdAndOverrideDateAndPeriod(branchId, d, req.getPeriod());
             if (backToDefault) {
                 existing.ifPresent(sessionOverrideRepository::delete);
                 return null;
             }
             SessionOverride o = existing.orElseGet(() ->
-                    SessionOverride.builder().overrideDate(d).period(req.getPeriod()).build());
+                    SessionOverride.builder().branchId(branchId).overrideDate(d).period(req.getPeriod()).build());
             o.setOpen(req.getOpen());
             return sessionOverrideRepository.save(o);
         }).filter(Objects::nonNull).toList();
@@ -59,11 +68,11 @@ public class SessionOverrideController {
     }
 
     @DeleteMapping("/api/admin/session-overrides/{id}")
-    public ApiResponse<Void> delete(@PathVariable Long id) {
-        if (!sessionOverrideRepository.existsById(id)) {
-            throw ResourceNotFoundException.of("SessionOverride", id);
-        }
-        sessionOverrideRepository.deleteById(id);
+    public ApiResponse<Void> delete(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        SessionOverride override = sessionOverrideRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("SessionOverride", id));
+        AccessGuard.requireBranch(principal, override.getBranchId());
+        sessionOverrideRepository.delete(override);
         return ApiResponse.success("已恢復預設", null);
     }
 }

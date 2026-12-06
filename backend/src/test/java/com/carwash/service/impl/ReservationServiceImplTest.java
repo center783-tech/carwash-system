@@ -29,6 +29,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceImplTest {
 
+    @Mock
+    private com.carwash.repository.BranchRepository branchRepository;
+
     @Mock private ReservationRepository reservationRepository;
     @Mock private MemberRepository memberRepository;
     @Mock private VehicleRepository vehicleRepository;
@@ -125,6 +128,54 @@ class ReservationServiceImplTest {
     }
 
     @Test
+    void createReservation_recordsMemberBranch() {
+        member.setBranchId(2L);
+        serviceItem.setBranchId(2L);
+        zone.setBranchId(2L);
+        when(closedDateRepository.existsByBranchIdAndClosedDate(2L, date)).thenReturn(false);
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Reservation result = reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null);
+
+        assertThat(result.getBranchId()).isEqualTo(2L);
+    }
+
+    @Test
+    void createReservation_serviceOfAnotherBranch_rejected() {
+        member.setBranchId(2L);   // 服務項目是總店（預設分店 1）的，會員是分店 2 的
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
+                .isInstanceOf(com.carwash.exception.ResourceNotFoundException.class);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_zoneOfAnotherBranch_rejected() {
+        member.setBranchId(2L);
+        serviceItem.setBranchId(2L);   // 服務與會員同店，但車位區屬於總店
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
+                .isInstanceOf(com.carwash.exception.ResourceNotFoundException.class);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_employeeOfAnotherBranch_rejected() {
+        member.setBranchId(2L);
+        serviceItem.setBranchId(2L);
+        zone.setBranchId(2L);
+        when(employeeRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(employee));   // 員工屬於總店
+
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), 1L, 1L, date, startTime, null, null))
+                .isInstanceOf(com.carwash.exception.ResourceNotFoundException.class);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
     void createReservation_memberWithoutPhone_throwsBusinessException() {
         member.setPhone(null); // LINE 登入建立的會員
 
@@ -187,7 +238,7 @@ class ReservationServiceImplTest {
 
     @Test
     void createReservation_closedDate_throwsBusinessException() {
-        when(closedDateRepository.existsByClosedDate(date)).thenReturn(true);
+        when(closedDateRepository.existsByBranchIdAndClosedDate(1L, date)).thenReturn(true);
 
         assertThatThrownBy(() -> reservationService.createReservation(
                 1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, null, null))
@@ -227,7 +278,7 @@ class ReservationServiceImplTest {
 
     @Test
     void createReservation_eveningOpened_success() {
-        when(sessionOverrideRepository.overridesFor(date)).thenReturn(
+        when(sessionOverrideRepository.overridesFor(1L, date)).thenReturn(
                 java.util.Map.of(com.carwash.constant.ShiftPeriod.EVENING, true));
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -239,7 +290,7 @@ class ReservationServiceImplTest {
 
     @Test
     void createReservation_morningOff_throwsBusinessException() {
-        when(sessionOverrideRepository.overridesFor(date)).thenReturn(
+        when(sessionOverrideRepository.overridesFor(1L, date)).thenReturn(
                 java.util.Map.of(com.carwash.constant.ShiftPeriod.MORNING, false));
 
         assertThatThrownBy(() -> reservationService.createReservation(

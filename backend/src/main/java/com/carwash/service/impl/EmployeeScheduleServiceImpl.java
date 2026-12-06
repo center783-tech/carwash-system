@@ -30,7 +30,7 @@ public class EmployeeScheduleServiceImpl implements EmployeeScheduleService {
     public EmployeeSchedule create(Long employeeId, EmployeeSchedule schedule) {
         Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
-        assertNotClosed(schedule.getWorkDate());
+        assertNotClosed(employee.getBranchId(), schedule.getWorkDate());
         schedule.setEmployee(employee);
         schedule.setStatus(1);
         return scheduleRepository.save(schedule);
@@ -72,7 +72,7 @@ public class EmployeeScheduleServiceImpl implements EmployeeScheduleService {
         Employee employee = employeeRepository.findById(employeeId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
         List<LocalDate> closed = workDates.stream().distinct().sorted()
-                .filter(closedDateRepository::existsByClosedDate).toList();
+                .filter(d -> closedDateRepository.existsByBranchIdAndClosedDate(employee.getBranchId(), d)).toList();
         if (!closed.isEmpty()) {
             throw new BusinessException("以下日期是休息日，不能排班：" + closed.stream().map(LocalDate::toString)
                     .collect(java.util.stream.Collectors.joining("、")));
@@ -86,8 +86,15 @@ public class EmployeeScheduleServiceImpl implements EmployeeScheduleService {
         return created;
     }
 
-    private void assertNotClosed(LocalDate date) {
-        if (closedDateRepository.existsByClosedDate(date)) {
+    @Override
+    @Transactional(readOnly = true)
+    public EmployeeSchedule getById(Long scheduleId) {
+        return scheduleRepository.findById(scheduleId)
+                .orElseThrow(() -> ResourceNotFoundException.of("EmployeeSchedule", scheduleId));
+    }
+
+    private void assertNotClosed(Long branchId, LocalDate date) {
+        if (closedDateRepository.existsByBranchIdAndClosedDate(branchId, date)) {
             throw new BusinessException(date + " 是休息日，不能排班");
         }
     }

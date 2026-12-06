@@ -59,6 +59,46 @@ class ServiceItemServiceImplTest {
     }
 
     @Test
+    void copyFromBranch_copiesSinglesThenRemapsBundleContents() {
+        wash.setBranchId(1L);
+        wax.setBranchId(1L);
+        combo.setBranchId(1L);
+        when(serviceItemRepository.findByBranchId(2L)).thenReturn(List.of());
+        when(serviceItemRepository.findByBranchId(1L)).thenReturn(List.of(wash, wax, combo));
+        when(bundleItemRepository.findByBundleIdOrderBySortOrderAsc(10L)).thenReturn(List.of(
+                new com.carwash.entity.ServiceBundleItem(10L, 1L, 1), new com.carwash.entity.ServiceBundleItem(10L, 2L, 2)));
+        java.util.concurrent.atomic.AtomicLong next = new java.util.concurrent.atomic.AtomicLong(100);
+        when(serviceItemRepository.save(any(ServiceItem.class))).thenAnswer(inv -> {
+            ServiceItem item = inv.getArgument(0);
+            item.setId(next.getAndIncrement());
+            return item;
+        });
+
+        int count = service.copyFromBranch(1L, 2L);
+
+        assertThat(count).isEqualTo(3);
+        var saved = org.mockito.Mockito.mockingDetails(serviceItemRepository).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("save")).map(i -> (ServiceItem) i.getArgument(0)).toList();
+        assertThat(saved).hasSize(3).allMatch(i -> Long.valueOf(2L).equals(i.getBranchId()));
+        // 組合建在單項之後，內容指到新分店的單項（100、101），不是原本總店的 1、2
+        verify(bundleItemRepository).saveAll(argThat(list -> {
+            var items = new java.util.ArrayList<com.carwash.entity.ServiceBundleItem>();
+            list.forEach(items::add);
+            return items.size() == 2 && items.get(0).getBundleId() == 102L
+                    && items.get(0).getItemId() == 100L && items.get(1).getItemId() == 101L;
+        }));
+    }
+
+    @Test
+    void copyFromBranch_targetAlreadyHasServices_blocked() {
+        when(serviceItemRepository.findByBranchId(2L)).thenReturn(List.of(wash));
+
+        assertThatThrownBy(() -> service.copyFromBranch(1L, 2L))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("已經有服務項目");
+        assertThatThrownBy(() -> service.copyFromBranch(1L, 1L)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void delete_itemInActiveBundle_blocked() {
         when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash));
         when(serviceItemRepository.findBundlesContaining(1L)).thenReturn(List.of(combo));

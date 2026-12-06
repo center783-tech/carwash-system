@@ -60,27 +60,28 @@ public class StaffOrderService {
     private static final long OFFLINE_MAX_HOURS = 24;
 
     @Transactional(readOnly = true)
-    public List<StaffOrderResponse> listToday() {
-        return listByDate(LocalDate.now());
+    public List<StaffOrderResponse> listToday(Long branchId) {
+        return listByDate(branchId, LocalDate.now());
     }
 
     /** 指定日期未刪除的現場訂單（操作台查歷史訂單用） */
     @Transactional(readOnly = true)
-    public List<StaffOrderResponse> listByDate(LocalDate date) {
-        return orderRepository.findActiveByDate(date).stream()
+    public List<StaffOrderResponse> listByDate(Long branchId, LocalDate date) {
+        return orderRepository.findActiveByDate(branchId, date).stream()
                 .map(StaffOrderResponse::from).toList();
     }
 
     /** 後台列表：日期區間（含兩端）內未刪除的現場訂單，區間最多一年 */
     @Transactional(readOnly = true)
-    public List<WalkInOrderAdminResponse> listBetween(LocalDate start, LocalDate end) {
+    /** branchId 為 null 查全部分店（只有總部會傳 null） */
+    public List<WalkInOrderAdminResponse> listBetween(Long branchId, LocalDate start, LocalDate end) {
         if (end.isBefore(start)) {
             throw new BusinessException("結束日期不能早於開始日期");
         }
         if (start.plusYears(1).isBefore(end)) {
             throw new BusinessException("查詢區間最多一年");
         }
-        List<WalkInOrder> orders = orderRepository.findActiveBetween(start, end);
+        List<WalkInOrder> orders = orderRepository.findActiveBetween(start, end, branchId);
         Map<Long, String> operators = new HashMap<>();
         employeeRepository.findAllById(orders.stream()
                         .map(WalkInOrder::getOperatedByEmployeeId).filter(Objects::nonNull).distinct().toList())
@@ -92,18 +93,18 @@ public class StaffOrderService {
 
     /** 開單前查詢：從現在開始做這些服務，各停車區剩幾個車位、哪些員工這段時間有工作 */
     @Transactional(readOnly = true)
-    public StaffAvailabilityResponse availability(List<Long> serviceIds) {
-        List<ServiceItem> services = findServices(serviceIds == null ? List.of() : serviceIds);
+    public StaffAvailabilityResponse availability(Long branchId, List<Long> serviceIds) {
+        List<ServiceItem> services = findServices(branchId, serviceIds == null ? List.of() : serviceIds);
         LocalDateTime now = LocalDateTime.now();
         LocalDate date = now.toLocalDate();
         LocalTime start = now.toLocalTime().withNano(0);
         LocalTime end = endOf(start, totalMinutes(services));
 
-        List<ZoneAvailabilityResponse> zones = parkingZoneRepository.findByStatusOrderByIdAsc(1).stream()
+        List<ZoneAvailabilityResponse> zones = parkingZoneRepository.findByBranchIdAndStatusOrderByIdAsc(branchId, 1).stream()
                 .map(z -> new ZoneAvailabilityResponse(z.getId(), z.getName(), z.getCapacity(),
                         (int) Math.max(z.getCapacity() - usedByWalkIn(z.getId(), date, start, end, -1L), 0)))
                 .toList();
-        List<Long> busy = employeeRepository.findByStatus(1).stream()
+        List<Long> busy = employeeRepository.findByBranchIdAndStatus(branchId, 1).stream()
                 .map(Employee::getId)
                 .filter(id -> employeeBusy(id, date, start, end, -1L))
                 .toList();
@@ -117,18 +118,21 @@ public class StaffOrderService {
         return id == null ? java.util.Optional.empty() : orderRepository.findByClientRequestId(id).map(StaffOrderResponse::from);
     }
 
-    public StaffOrderResponse create(StaffOrderRequests.Create req) {
+    public StaffOrderResponse create(Long branchId, StaffOrderRequests.Create req) {
         // 同一張平板單號重送（例如離線補送、逾時重試）直接回傳原本那張，不重複建單
         String clientRequestId = blankToNull(req.clientRequestId());
         if (clientRequestId != null) {
             var existing = orderRepository.findByClientRequestId(clientRequestId);
+            if (existing.isPresent() && !branchId.equals(existing.get().getBranchId())) {
+                throw new BusinessException("此單號已在其他分店使用");
+            }
             if (existing.isPresent()) {
                 return StaffOrderResponse.from(existing.get());
             }
         }
 
-        requireOperator(req.operatedByEmployeeId());
-        List<ServiceItem> services = findServices(req.serviceIds());
+        requireOperator(branchId, req.operatedByEmployeeId());
+        List<ServiceItem> services = findServices(branchId, req.serviceIds());
         BigDecimal discount = req.discountAmount() != null ? req.discountAmount() : BigDecimal.ZERO;
 
         LocalDateTime orderedAt = resolveOrderedAt(req.orderedAt());
@@ -137,8 +141,8 @@ public class StaffOrderService {
         LocalTime end = endOf(start, totalMinutes(services));
 
         List<String> warnings = new ArrayList<>();
-        ParkingZone zone = pickZone(req.zoneId(), date, start, end, -1L, warnings);
-        Employee employee = findEmployee(req.employeeId());
+        ParkingZone zone = pickZone(branchId, req.zoneId(), date, start, end, -1L, warnings);
+        Employee employee = findEmployee(branchId, req.employeeId());
         if (employee != null && employeeBusy(employee.getId(), date, start, end, -1L)) {
             warnings.add(employee.getName() + "在 " + HH_MM.format(end) + " 前已有預約或其他現場單");
         }
@@ -149,9 +153,10 @@ public class StaffOrderService {
         String plate = normalizePlate(req.plateNumber());
         String phone = blankToNull(req.phone());
         WalkInOrder order = WalkInOrder.builder()
+                .branchId(branchId)
                 .plateNumber(plate)
                 .phone(phone)
-                .member(resolveMember(req.memberId(), plate, phone))
+                .member(resolveMember(branchId, req.memberId(), plate, phone))
                 .services(services)
                 .employee(employee)
                 .zone(zone)
@@ -166,17 +171,17 @@ public class StaffOrderService {
         return StaffOrderResponse.from(orderRepository.save(order));
     }
 
-    public StaffOrderResponse update(Long id, StaffOrderRequests.Update req) {
-        requireOperator(req.operatedByEmployeeId());
-        WalkInOrder order = find(id);
+    public StaffOrderResponse update(Long branchId, Long id, StaffOrderRequests.Update req) {
+        requireOperator(branchId, req.operatedByEmployeeId());
+        WalkInOrder order = find(branchId, id);
         requireEditable(order);
-        List<ServiceItem> services = findServices(req.serviceIds());
+        List<ServiceItem> services = findServices(branchId, req.serviceIds());
         BigDecimal total = totalOf(services);
         if (order.getPaidAt() != null && total.compareTo(order.getOriginalAmount()) != 0) {
             throw new BusinessException("訂單已收款，不能改成不同價格的服務項目");
         }
         LocalTime end = endOf(order.getOrderTime(), totalMinutes(services));
-        Employee employee = findEmployee(req.employeeId());
+        Employee employee = findEmployee(branchId, req.employeeId());
         Long currentEmployeeId = order.getEmployee() != null ? order.getEmployee().getId() : null;
         if (employee != null && !employee.getId().equals(currentEmployeeId) && !req.forced()
                 && employeeBusy(employee.getId(), order.getOrderDate(), order.getOrderTime(), end, order.getId())) {
@@ -187,7 +192,7 @@ public class StaffOrderService {
         String plate = normalizePlate(req.plateNumber());
         if (!plate.equals(order.getPlateNumber())) {
             // 車牌改了就重新對應會員
-            order.setMember(customerService.findMember(plate, order.getPhone()).orElse(null));
+            order.setMember(customerService.findMember(branchId, plate, order.getPhone()).orElse(null));
         }
         order.setPlateNumber(plate);
         order.setServices(services);
@@ -198,9 +203,9 @@ public class StaffOrderService {
         return StaffOrderResponse.from(order);
     }
 
-    public StaffOrderResponse changeStatus(Long id, StaffOrderRequests.ChangeStatus req) {
-        requireOperator(req.operatedByEmployeeId());
-        WalkInOrder order = find(id);
+    public StaffOrderResponse changeStatus(Long branchId, Long id, StaffOrderRequests.ChangeStatus req) {
+        requireOperator(branchId, req.operatedByEmployeeId());
+        WalkInOrder order = find(branchId, id);
         WalkInOrderStatus current = order.getStatus();
         WalkInOrderStatus target = req.status();
         if (target.ordinal() != current.ordinal() + 1) {
@@ -214,12 +219,12 @@ public class StaffOrderService {
         return StaffOrderResponse.from(order);
     }
 
-    public StaffOrderResponse pay(Long id, StaffOrderRequests.Pay req) {
-        requireOperator(req.operatedByEmployeeId());
+    public StaffOrderResponse pay(Long branchId, Long id, StaffOrderRequests.Pay req) {
+        requireOperator(branchId, req.operatedByEmployeeId());
         if (req.method() != PaymentMethod.CASH) {
             throw new BusinessException("現場僅收現金");
         }
-        WalkInOrder order = find(id);
+        WalkInOrder order = find(branchId, id);
         if (order.getPaidAt() != null) {
             throw new BusinessException("訂單已收款");
         }
@@ -233,9 +238,9 @@ public class StaffOrderService {
         return StaffOrderResponse.from(order);
     }
 
-    public void delete(Long id, Long operatorId) {
-        requireOperator(operatorId);
-        WalkInOrder order = find(id);
+    public void delete(Long branchId, Long id, Long operatorId) {
+        requireOperator(branchId, operatorId);
+        WalkInOrder order = find(branchId, id);
         requireEditable(order);
         order.setDeleted(true);
         order.setOperatedByEmployeeId(operatorId);
@@ -248,10 +253,11 @@ public class StaffOrderService {
      * 有指定就用指定的；沒指定就依序找還有空位的區。
      * 都滿了加一筆警告（現場確認後仍可建立，此時挑最不擠的區）；完全沒有啟用的停車區則不佔名額。
      */
-    private ParkingZone pickZone(Long zoneId, LocalDate date, LocalTime start, LocalTime end,
+    private ParkingZone pickZone(Long branchId, Long zoneId, LocalDate date, LocalTime start, LocalTime end,
                                  Long excludeId, List<String> warnings) {
         if (zoneId != null) {
             ParkingZone zone = parkingZoneRepository.findByIdForUpdate(zoneId)
+                    .filter(z -> branchId.equals(z.getBranchId()))
                     .orElseThrow(() -> ResourceNotFoundException.of("停車區", zoneId));
             if (zone.getStatus() == null || zone.getStatus() != 1) {
                 throw new BusinessException("此停車區目前未啟用");
@@ -264,7 +270,7 @@ public class StaffOrderService {
             return zone;
         }
 
-        List<ParkingZone> zones = parkingZoneRepository.findByStatusOrderByIdAsc(1);
+        List<ParkingZone> zones = parkingZoneRepository.findByBranchIdAndStatusOrderByIdAsc(branchId, 1);
         if (zones.isEmpty()) {
             return null;
         }
@@ -298,12 +304,13 @@ public class StaffOrderService {
     }
 
     /** 平板有指定會員就用指定的，否則依車牌／電話自動對應（對不到就是 null） */
-    private Member resolveMember(Long memberId, String plate, String phone) {
+    private Member resolveMember(Long branchId, Long memberId, String plate, String phone) {
         if (memberId != null) {
             return memberRepository.findById(memberId)
+                    .filter(m -> branchId.equals(m.getBranchId()))
                     .orElseThrow(() -> ResourceNotFoundException.of("會員", memberId));
         }
-        return customerService.findMember(plate, phone).orElse(null);
+        return customerService.findMember(branchId, plate, phone).orElse(null);
     }
 
     /** 一般開單用現在時間；離線暫存補送時用平板記錄的開單時間（不能是未來，也不能超過 24 小時前） */
@@ -336,8 +343,9 @@ public class StaffOrderService {
         return end;
     }
 
-    private WalkInOrder find(Long id) {
+    private WalkInOrder find(Long branchId, Long id) {
         return orderRepository.findByIdAndDeletedFalse(id)
+                .filter(o -> branchId.equals(o.getBranchId()))
                 .orElseThrow(() -> ResourceNotFoundException.of("現場訂單", id));
     }
 
@@ -348,9 +356,10 @@ public class StaffOrderService {
     }
 
     /** 去除重複後依 id 排序，任何一項不存在就整筆拒絕 */
-    private List<ServiceItem> findServices(List<Long> ids) {
+    private List<ServiceItem> findServices(Long branchId, List<Long> ids) {
         return ids.stream().distinct().sorted()
                 .map(id -> serviceItemRepository.findById(id)
+                        .filter(s -> branchId.equals(s.getBranchId()))
                         .orElseThrow(() -> ResourceNotFoundException.of("服務項目", id)))
                 .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
     }
@@ -359,16 +368,17 @@ public class StaffOrderService {
         return services.stream().map(ServiceItem::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private Employee findEmployee(Long id) {
+    private Employee findEmployee(Long branchId, Long id) {
         if (id == null) {
             return null;
         }
         return employeeRepository.findById(id)
+                .filter(e -> branchId.equals(e.getBranchId()))
                 .orElseThrow(() -> ResourceNotFoundException.of("員工", id));
     }
 
-    private void requireOperator(Long id) {
-        if (!employeeRepository.existsById(id)) {
+    private void requireOperator(Long branchId, Long id) {
+        if (!employeeRepository.existsByIdAndBranchId(id, branchId)) {
             throw new BusinessException("操作人不存在");
         }
     }

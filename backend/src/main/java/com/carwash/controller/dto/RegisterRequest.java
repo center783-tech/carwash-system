@@ -26,4 +26,7 @@ public class RegisterRequest {
     private String phone;
 
     private String realName;
+
+    /** 註冊的分店；沒帶視為總店（舊版前端） */
+    private Long branchId;
 }

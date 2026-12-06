@@ -27,6 +27,11 @@ public class Employee {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 所屬分店（預設 1 = 總店） */
+    @Column(name = "branch_id", nullable = false)
+    @Builder.Default
+    private Long branchId = 1L;
+
     @Column(nullable = false, length = 50)
     private String name;
 

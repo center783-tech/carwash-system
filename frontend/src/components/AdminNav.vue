@@ -4,6 +4,20 @@
 
     <div class="admin-nav__spacer" />
 
+    <!-- 總部可切換分店（換了整頁重新載入，各頁資料都會依新的分店重抓）；店長與店員固定自己的分店 -->
+    <el-select
+      v-if="authStore.isHeadquarters && branches.length"
+      :model-value="selectedBranch"
+      class="admin-nav__branch"
+      size="large"
+      aria-label="切換分店"
+      @change="changeBranch"
+    >
+      <el-option :value="0" label="全部分店" />
+      <el-option v-for="b in branches" :key="b.id" :value="b.id" :label="b.name" />
+    </el-select>
+    <span v-else-if="ownBranchName" class="admin-nav__user">{{ ownBranchName }}</span>
+
     <span v-if="authStore.username" class="admin-nav__user">{{ authStore.username }}</span>
     <button type="button" class="admin-nav__logout" @click="handleLogout">登出</button>
     <button type="button" class="admin-nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
@@ -27,8 +41,9 @@
             <router-link to="/admin/zones">車位管理</router-link>
             <router-link to="/admin/closed-dates">休息日</router-link>
             <router-link to="/admin/coupons">優惠券</router-link>
-            <router-link v-if="authStore.role === 'ADMIN'" to="/admin/reports">營收報表</router-link>
-            <router-link v-if="authStore.role === 'ADMIN'" to="/admin/accounts">帳號管理</router-link>
+            <router-link v-if="authStore.canManage" to="/admin/reports">營收報表</router-link>
+            <router-link v-if="authStore.canManage" to="/admin/accounts">帳號管理</router-link>
+            <router-link v-if="authStore.isHeadquarters" to="/admin/branches">分店管理</router-link>
           </template>
           <router-link v-else to="/admin/schedule">總班表</router-link>
         </nav>
@@ -40,16 +55,42 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdminAuthStore } from '@/store/auth'
 import { useAlignNavWithPage } from '@/composables/useAlignNavWithPage'
+import { listAllBranches, listBranches } from '@/api/branch'
+import { getAdminBranchId, setAdminBranchId } from '@/utils/branchContext'
 
 const router = useRouter()
 const authStore = useAdminAuthStore()
 const menuOpen = ref(false)
 const navEl = ref(null)
 useAlignNavWithPage(navEl)
+
+const branches = ref([])
+// 0 = 全部分店（el-select 不能用 null 當選項值）
+const selectedBranch = ref(getAdminBranchId() ?? 0)
+const ownBranchName = computed(() => branches.value.find((b) => b.id === authStore.branchId)?.name || '')
+
+onMounted(async () => {
+  try {
+    branches.value = authStore.isHeadquarters ? await listAllBranches() : await listBranches()
+    // 選過的分店已被刪除或不存在時退回全部
+    if (selectedBranch.value && !branches.value.some((b) => b.id === selectedBranch.value)) {
+      setAdminBranchId(null)
+      selectedBranch.value = 0
+    }
+  } catch {
+    // 取不到分店清單時只是不顯示切換器，不影響其他功能
+  }
+})
+
+function changeBranch(id) {
+  setAdminBranchId(id || null)
+  selectedBranch.value = id
+  window.location.reload()
+}
 
 const drawerSize = computed(() => (window.innerWidth <= 760 ? '78%' : '320px'))
 
@@ -91,6 +132,10 @@ function handleLogout() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.admin-nav__branch {
+  width: 150px;
 }
 
 .admin-nav__logout {

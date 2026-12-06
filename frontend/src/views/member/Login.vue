@@ -6,6 +6,7 @@
     <el-card class="auth-card">
       <router-link to="/" class="auth-brand">洗享快</router-link>
       <h2>會員登入</h2>
+      <BranchSelect />
       <el-form :model="form" label-position="top" @submit.prevent="handleLogin">
         <el-form-item label="帳號">
           <el-input v-model="form.username" placeholder="請輸入帳號" />
@@ -48,6 +49,7 @@
 </template>
 
 <script setup>
+import BranchSelect from '@/components/BranchSelect.vue'
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'

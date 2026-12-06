@@ -12,16 +12,18 @@ import java.util.Optional;
 
 public interface SessionOverrideRepository extends JpaRepository<SessionOverride, Long> {
 
-    List<SessionOverride> findByOverrideDate(LocalDate overrideDate);
+    List<SessionOverride> findByBranchIdAndOverrideDate(Long branchId, LocalDate overrideDate);
 
-    Optional<SessionOverride> findByOverrideDateAndPeriod(LocalDate overrideDate, ShiftPeriod period);
+    Optional<SessionOverride> findByBranchIdAndOverrideDateAndPeriod(Long branchId, LocalDate overrideDate, ShiftPeriod period);
+
+    List<SessionOverride> findByBranchIdAndOverrideDateGreaterThanEqualOrderByOverrideDateAscPeriodAsc(Long branchId, LocalDate from);
 
     List<SessionOverride> findByOverrideDateGreaterThanEqualOrderByOverrideDateAscPeriodAsc(LocalDate from);
 
     /** 某天各班別的設定（沒出現的班別用預設）。給 BusinessHours 判斷時段用 */
-    default Map<ShiftPeriod, Boolean> overridesFor(LocalDate date) {
+    default Map<ShiftPeriod, Boolean> overridesFor(Long branchId, LocalDate date) {
         Map<ShiftPeriod, Boolean> map = new EnumMap<>(ShiftPeriod.class);
-        findByOverrideDate(date).forEach(o -> map.put(o.getPeriod(), o.getOpen()));
+        findByBranchIdAndOverrideDate(branchId, date).forEach(o -> map.put(o.getPeriod(), o.getOpen()));
         return map;
     }
 }
