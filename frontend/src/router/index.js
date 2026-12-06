@@ -174,6 +174,12 @@ const routes = [
     name: 'AdminClosedDateManage',
     component: () => import('@/views/admin/ClosedDateManage.vue'),
     meta: { requiresAuth: true, requiresAdmin: true, hideNavBar: true }
+  },
+  {
+    path: '/admin/branches',
+    name: 'AdminBranchManage',
+    component: () => import('@/views/admin/BranchManage.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, hqOnly: true, hideNavBar: true }
   }
 ]
 
@@ -197,11 +203,15 @@ router.beforeEach((to) => {
   if (to.meta.requiresAdmin && !authStore.isAdmin) {
     return { name: 'AdminLogin' }
   }
+  // 分店管理只有總部
+  if (to.meta.hqOnly && authStore.role !== 'ADMIN') {
+    return { name: 'AdminDashboard' }
+  }
   if (to.meta.requiresBackoffice && !authStore.isBackoffice) {
     return { name: 'AdminLogin' }
   }
-  // 財務報表只有 ADMIN 能看，STAFF 回到總覽（後端也會擋，這裡只是讓畫面不要停在 403）
-  if (to.meta.adminOnly && authStore.role !== 'ADMIN') {
+  // 財務報表與帳號管理只有總部與店長能看，STAFF 回到總覽（後端也會擋，這裡只是讓畫面不要停在 403）
+  if (to.meta.adminOnly && authStore.role !== 'ADMIN' && authStore.role !== 'MANAGER') {
     return { name: 'AdminDashboard' }
   }
   return true

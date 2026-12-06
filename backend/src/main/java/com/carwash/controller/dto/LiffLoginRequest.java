@@ -9,4 +9,7 @@ public class LiffLoginRequest {
 
     @NotBlank(message = "缺少 LINE ID token")
     private String idToken;
+
+    /** 登入的分店；沒帶視為總店（舊版前端） */
+    private Long branchId;
 }

@@ -4,7 +4,7 @@
     <div class="page-container">
       <h2>帳號管理</h2>
       <p class="hint">
-        管理員：全部功能；後台人員：除營收報表外的後台功能；員工：只能登入查看總班表。
+        管理員（總部）：全部功能、可看全部分店；店長：只管自己分店，含營收報表與帳號；後台人員：自己分店、除營收報表外的後台功能；員工：只能登入查看總班表。
       </p>
 
       <div class="header-row">
@@ -15,6 +15,9 @@
         <el-table-column prop="username" label="帳號" />
         <el-table-column label="角色" width="120">
           <template #default="{ row }">{{ ROLE_LABEL[row.role] || row.role }}</template>
+        </el-table-column>
+        <el-table-column label="分店" width="110">
+          <template #default="{ row }">{{ row.branchId ? branchName(row.branchId) : '總部' }}</template>
         </el-table-column>
         <el-table-column label="狀態" width="100">
           <template #default="{ row }">
@@ -47,7 +50,13 @@
           </el-form-item>
           <el-form-item label="角色" prop="role">
             <el-select v-model="form.role" style="width: 100%">
-              <el-option v-for="(label, value) in ROLE_LABEL" :key="value" :label="label" :value="value" />
+              <el-option v-for="(label, value) in roleOptions" :key="value" :label="label" :value="value" />
+            </el-select>
+          </el-form-item>
+          <!-- 總部帳號不屬於任何分店；店長建立帳號時固定是自己的分店，不用選 -->
+          <el-form-item v-if="authStore.isHeadquarters && form.role !== 'ADMIN'" label="分店" prop="branchId">
+            <el-select v-model="form.branchId" placeholder="請選擇分店" style="width: 100%">
+              <el-option v-for="b in branches" :key="b.id" :label="b.name" :value="b.id" />
             </el-select>
           </el-form-item>
         </el-form>
@@ -61,15 +70,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAccounts, createAccount, updateAccountStatus } from '@/api/account'
+import { listAllBranches, listBranches } from '@/api/branch'
 import { useAdminAuthStore } from '@/store/auth'
 import PasswordRules from '@/components/PasswordRules.vue'
+import { getAdminBranchId } from '@/utils/branchContext'
 import { PASSWORD_REGEX, PASSWORD_PLACEHOLDER } from '@/utils/password'
 
-const ROLE_LABEL = { ADMIN: '管理員', STAFF: '後台人員', EMPLOYEE: '員工' }
+const ROLE_LABEL = { ADMIN: '管理員（總部）', MANAGER: '店長', STAFF: '後台人員', EMPLOYEE: '員工' }
 
 const authStore = useAdminAuthStore()
 const accounts = ref([])
@@ -77,7 +88,19 @@ const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
 const formRef = ref(null)
-const form = reactive({ username: '', password: '', role: 'EMPLOYEE' })
+const branches = ref([])
+const form = reactive({ username: '', password: '', role: 'EMPLOYEE', branchId: null })
+
+// 店長只能建立後台人員與員工；總部可以建立全部角色
+const roleOptions = computed(() => {
+  if (authStore.isHeadquarters) return ROLE_LABEL
+  const { STAFF, EMPLOYEE } = ROLE_LABEL
+  return { STAFF, EMPLOYEE }
+})
+
+function branchName(id) {
+  return branches.value.find((b) => b.id === id)?.name || `分店 ${id}`
+}
 
 const rules = {
   username: [{ required: true, min: 3, max: 50, message: '帳號需為 3~50 字', trigger: 'blur' }],
@@ -85,7 +108,8 @@ const rules = {
     { required: true, message: '請輸入密碼', trigger: 'blur' },
     { pattern: PASSWORD_REGEX, message: '密碼不符合下方規則', trigger: 'blur' }
   ],
-  role: [{ required: true, message: '請選擇角色', trigger: 'change' }]
+  role: [{ required: true, message: '請選擇角色', trigger: 'change' }],
+  branchId: [{ required: true, message: '請選擇分店', trigger: 'change' }]
 }
 
 async function fetchAccounts() {
@@ -98,7 +122,8 @@ async function fetchAccounts() {
 }
 
 function openDialog() {
-  Object.assign(form, { username: '', password: '', role: 'EMPLOYEE' })
+  // 總部在上方切到某間分店時，預設就是那間
+  Object.assign(form, { username: '', password: '', role: 'EMPLOYEE', branchId: getAdminBranchId() })
   dialogVisible.value = true
 }
 
@@ -106,7 +131,7 @@ async function handleSave() {
   await formRef.value.validate()
   saving.value = true
   try {
-    await createAccount({ ...form })
+    await createAccount({ ...form, branchId: form.role === 'ADMIN' ? null : form.branchId })
     ElMessage.success('帳號建立成功')
     dialogVisible.value = false
     await fetchAccounts()
@@ -123,7 +148,14 @@ async function toggleStatus(row) {
   await fetchAccounts()
 }
 
-onMounted(fetchAccounts)
+onMounted(async () => {
+  try {
+    branches.value = authStore.isHeadquarters ? await listAllBranches() : await listBranches()
+  } catch {
+    // 取不到分店名稱時列表改顯示分店編號
+  }
+  await fetchAccounts()
+})
 </script>
 
 <style scoped>

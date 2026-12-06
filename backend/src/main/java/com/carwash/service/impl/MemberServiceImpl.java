@@ -2,12 +2,14 @@ package com.carwash.service.impl;
 
 import com.carwash.constant.RedisKeyConstants;
 import com.carwash.constant.RegexConstants;
+import com.carwash.entity.Branch;
 import com.carwash.entity.Member;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.MemberRepository;
 import com.carwash.service.MailService;
 import com.carwash.service.LoginAttemptService;
+import com.carwash.service.BranchService;
 import com.carwash.service.MemberService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -32,15 +34,19 @@ public class MemberServiceImpl implements MemberService {
     private final StringRedisTemplate stringRedisTemplate;
     private final MailService mailService;
     private final LoginAttemptService loginAttemptService;
+    private final BranchService branchService;
 
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Override
     public Member register(Member member) {
-        if (memberRepository.existsByUsername(member.getUsername())) {
+        // 帳號、Email 都是「每間分店內」才不能重複，同一個 Email 可以在不同分店各註冊一次
+        Long branchId = branchService.requireActive(member.getBranchId()).getId();
+        member.setBranchId(branchId);
+        if (memberRepository.existsByBranchIdAndUsername(branchId, member.getUsername())) {
             throw new BusinessException("帳號已被使用");
         }
-        if (memberRepository.existsByEmail(member.getEmail())) {
+        if (memberRepository.existsByBranchIdAndEmail(branchId, member.getEmail())) {
             throw new BusinessException("Email 已被註冊");
         }
         member.setPhone(normalizePhone(member.getPhone()));
@@ -54,18 +60,20 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     @Transactional(readOnly = true)
-    public Member login(String username, String rawPassword) {
-        loginAttemptService.checkNotLocked(LoginAttemptService.SCOPE_MEMBER, username);
-        Member member = memberRepository.findByUsername(username).orElse(null);
+    public Member login(Long branchId, String username, String rawPassword) {
+        Long branch = branchId == null ? Branch.DEFAULT_ID : branchId;
+        String scope = LoginAttemptService.memberScope(branch);
+        loginAttemptService.checkNotLocked(scope, username);
+        Member member = memberRepository.findByBranchIdAndUsername(branch, username).orElse(null);
         // 帳號不存在也要計次，否則可以靠「有沒有被鎖」來探測帳號是否存在
         if (member == null || !passwordEncoder.matches(rawPassword, member.getPassword())) {
-            loginAttemptService.recordFailure(LoginAttemptService.SCOPE_MEMBER, username);
+            loginAttemptService.recordFailure(scope, username);
             throw new BusinessException("帳號或密碼錯誤");
         }
         if (member.getStatus() == 0) {
             throw new BusinessException("此帳號已被停用");
         }
-        loginAttemptService.reset(LoginAttemptService.SCOPE_MEMBER, username);
+        loginAttemptService.reset(scope, username);
         return member;
     }
 

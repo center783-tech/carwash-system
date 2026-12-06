@@ -19,4 +19,7 @@ public class EmployeeRequest {
     /** 選填；空白視為沒有職稱 */
     @Size(max = 30, message = "職稱最多 30 字")
     private String title;
+
+    /** 分店；總部 ADMIN 建立時必填，店長與店員固定是自己的分店（忽略此欄） */
+    private Long branchId;
 }

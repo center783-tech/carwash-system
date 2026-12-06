@@ -27,4 +27,6 @@ public interface EmployeeScheduleService {
                                        java.time.LocalTime startTime, java.time.LocalTime endTime);
 
     void delete(Long scheduleId);
+
+    EmployeeSchedule getById(Long scheduleId);
 }

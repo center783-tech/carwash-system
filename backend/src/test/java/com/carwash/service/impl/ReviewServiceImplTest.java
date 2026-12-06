@@ -56,9 +56,9 @@ class ReviewServiceImplTest {
 
     @Test
     void publicSummary_averageAndCountsForEveryStar() {
-        when(reviewRepository.countByRating()).thenReturn(List.of(ratingCount(5, 3L), ratingCount(4, 1L), ratingCount(1, 1L)));
+        when(reviewRepository.countByRating(1L)).thenReturn(List.of(ratingCount(5, 3L), ratingCount(4, 1L), ratingCount(1, 1L)));
 
-        PublicReviewSummaryResponse summary = reviewService.publicSummary();
+        PublicReviewSummaryResponse summary = reviewService.publicSummary(1L);
 
         assertThat(summary.getTotalCount()).isEqualTo(5);
         assertThat(summary.getAverageRating()).isEqualTo(4.0);   // (15 + 4 + 1) / 5
@@ -69,9 +69,9 @@ class ReviewServiceImplTest {
 
     @Test
     void publicSummary_noReviews_averageZero() {
-        when(reviewRepository.countByRating()).thenReturn(List.of());
+        when(reviewRepository.countByRating(1L)).thenReturn(List.of());
 
-        PublicReviewSummaryResponse summary = reviewService.publicSummary();
+        PublicReviewSummaryResponse summary = reviewService.publicSummary(1L);
 
         assertThat(summary.getTotalCount()).isZero();
         assertThat(summary.getAverageRating()).isZero();

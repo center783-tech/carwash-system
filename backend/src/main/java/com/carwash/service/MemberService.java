@@ -6,9 +6,10 @@ import java.util.List;
 
 public interface MemberService {
 
+    /** member.branchId 要先設好（預設總店）；分店不存在或已停用會擋 */
     Member register(Member member);
 
-    Member login(String username, String rawPassword);
+    Member login(Long branchId, String username, String rawPassword);
 
     Member getById(Long id);
 

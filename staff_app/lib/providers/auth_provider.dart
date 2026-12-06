@@ -15,6 +15,8 @@ class AuthProvider extends ChangeNotifier {
 
   static const tokenKey = 'jwt';
   static const usernameKey = 'username';
+  static const branchIdKey = 'branch_id';
+  static const branchNameKey = 'branch_name';
 
   final ApiClient _api;
   final SessionStore _store;
@@ -26,6 +28,10 @@ class AuthProvider extends ChangeNotifier {
   String? username;
   String? rememberedUsername;
 
+  /// 帳號所屬分店；後端依帳號決定分店（總部帳號沒有分店時用總店），平板不用另外帶參數。
+  int? branchId;
+  String? branchName;
+
   /// 啟動時還原未過期的 token。
   Future<void> restore() async {
     rememberedUsername = await _store.read(rememberedKey);
@@ -33,6 +39,8 @@ class AuthProvider extends ChangeNotifier {
     if (token != null && !isExpired(token)) {
       _api.token = token;
       username = await _store.read(usernameKey);
+      branchId = int.tryParse(await _store.read(branchIdKey) ?? '');
+      branchName = await _store.read(branchNameKey);
       status = AuthStatus.loggedIn;
     } else {
       await _store.delete(tokenKey);
@@ -49,7 +57,7 @@ class AuthProvider extends ChangeNotifier {
           data: {'username': user, 'password': password}, noAuth: true)
           as Map<String, dynamic>;
       final role = data['role'] as String?;
-      if (role != 'STAFF' && role != 'ADMIN') {
+      if (role != 'STAFF' && role != 'ADMIN' && role != 'MANAGER') {
         return '此帳號沒有現場操作權限';
       }
       final token = data['token'] as String;
@@ -65,8 +73,17 @@ class AuthProvider extends ChangeNotifier {
       }
       _api.token = token;
       username = data['username'] as String? ?? user;
+      branchId = (data['branchId'] as num?)?.toInt();
+      branchName = null;
+      if (branchId != null) {
+        await _store.write(branchIdKey, '$branchId');
+      } else {
+        await _store.delete(branchIdKey);
+      }
+      await _store.delete(branchNameKey);
       status = AuthStatus.loggedIn;
       notifyListeners();
+      _refreshBranchName(); // 取得分店名稱只是顯示用，不等它
       return null;
     } on ApiException catch (e) {
       return e.message;
@@ -78,9 +95,32 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout() async {
     _api.token = null;
     username = null;
+    branchId = null;
+    branchName = null;
     await _store.delete(tokenKey);
+    await _store.delete(branchIdKey);
+    await _store.delete(branchNameKey);
     status = AuthStatus.loggedOut;
     notifyListeners();
+  }
+
+  /// 向後端取分店清單找出自己的分店名稱（沒有分店的總部帳號當總店）；失敗就不顯示，不影響操作。
+  Future<void> _refreshBranchName() async {
+    try {
+      final list = await _api.get('/branches');
+      if (list is! List) return;
+      final id = branchId ?? 1;
+      for (final b in list) {
+        if (b is Map && (b['id'] as num?)?.toInt() == id) {
+          branchName = b['name'] as String?;
+          if (branchName != null) await _store.write(branchNameKey, branchName!);
+          notifyListeners();
+          return;
+        }
+      }
+    } catch (_) {
+      // 只是顯示用
+    }
   }
 
   void _handleUnauthorized() {

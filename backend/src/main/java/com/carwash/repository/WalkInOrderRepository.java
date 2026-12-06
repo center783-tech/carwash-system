@@ -14,14 +14,16 @@ public interface WalkInOrderRepository extends JpaRepository<WalkInOrder, Long> 
 
     @Query("select distinct o from WalkInOrder o left join fetch o.services left join fetch o.employee "
             + "left join fetch o.zone left join fetch o.member "
-            + "where o.orderDate = :date and o.deleted = false order by o.orderTime")
-    List<WalkInOrder> findActiveByDate(@Param("date") LocalDate date);
+            + "where o.orderDate = :date and o.branchId = :branchId and o.deleted = false order by o.orderTime")
+    List<WalkInOrder> findActiveByDate(@Param("branchId") Long branchId, @Param("date") LocalDate date);
 
     /** 日期落在 [from, to]（含兩端）、未刪除的現場訂單，新的在前（後台列表用） */
     @Query("select distinct o from WalkInOrder o left join fetch o.services left join fetch o.employee "
             + "where o.orderDate >= :from and o.orderDate <= :to and o.deleted = false "
+            + "and (:branchId is null or o.branchId = :branchId) "
             + "order by o.orderDate desc, o.orderTime desc, o.id desc")
-    List<WalkInOrder> findActiveBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<WalkInOrder> findActiveBetween(@Param("from") LocalDate from, @Param("to") LocalDate to,
+                                        @Param("branchId") Long branchId);
 
     Optional<WalkInOrder> findByIdAndDeletedFalse(Long id);
 
@@ -71,11 +73,14 @@ public interface WalkInOrderRepository extends JpaRepository<WalkInOrder, Long> 
 
     /** 同一車牌未刪除的現場訂單，新的在前（客人來店紀錄） */
     @Query("select distinct o from WalkInOrder o left join fetch o.services "
-            + "where o.plateNumber = :plate and o.deleted = false order by o.orderDate desc, o.orderTime desc")
-    List<WalkInOrder> findHistoryByPlate(@Param("plate") String plate);
+            + "where o.plateNumber = :plate and o.branchId = :branchId and o.deleted = false "
+            + "order by o.orderDate desc, o.orderTime desc")
+    List<WalkInOrder> findHistoryByPlate(@Param("branchId") Long branchId, @Param("plate") String plate);
 
     /** 已收款、未刪除、日期落在 [from, to) 的現場訂單（報表用） */
     @Query("select distinct o from WalkInOrder o left join fetch o.services "
-            + "where o.deleted = false and o.paidAt is not null and o.orderDate >= :from and o.orderDate < :to")
-    List<WalkInOrder> findPaidBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+            + "where o.deleted = false and o.paidAt is not null and o.orderDate >= :from and o.orderDate < :to "
+            + "and (:branchId is null or o.branchId = :branchId)")
+    List<WalkInOrder> findPaidBetween(@Param("from") LocalDate from, @Param("to") LocalDate to,
+                                      @Param("branchId") Long branchId);
 }

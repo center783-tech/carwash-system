@@ -64,6 +64,18 @@ void main() {
     expect(find.text('此帳號沒有現場操作權限'), findsOneWidget);
   });
 
+  testWidgets('店長可登入，並記住所屬分店', (tester) async {
+    final auth = _auth(200, {
+      'code': 200,
+      'message': 'success',
+      'data': {'token': 'x', 'username': 'boss', 'role': 'MANAGER', 'branchId': 3},
+    });
+    await tester.pumpWidget(_host(auth));
+    await _fillAndSubmit(tester);
+    expect(auth.status, AuthStatus.loggedIn);
+    expect(auth.branchId, 3);
+  });
+
   testWidgets('空白欄位提示輸入', (tester) async {
     await tester.pumpWidget(_host(_auth(200, {})));
     await tester.tap(find.byKey(const Key('login-submit')));

@@ -1,5 +1,9 @@
 package com.carwash.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.realtime.StaffEventBroadcaster;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -19,10 +23,12 @@ public class StaffEventController {
     private final StaffEventBroadcaster broadcaster;
 
     @GetMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter subscribe(HttpServletResponse response) {
+    public SseEmitter subscribe(HttpServletResponse response,
+                                @RequestParam(required = false) Long branchId,
+                                @AuthenticationPrincipal UserPrincipal principal) {
         // 告訴 Nginx 不要緩衝這個回應，事件才會即時送到平板
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Cache-Control", "no-cache");
-        return broadcaster.subscribe();
+        return broadcaster.subscribe(AccessGuard.staffBranch(principal, branchId));
     }
 }

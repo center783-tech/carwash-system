@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.response.ApiResponse;
 import com.carwash.service.EmployeeService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,7 +21,9 @@ public class StaffOperatorController {
     }
 
     @PostMapping("/{id}/verify-pin")
-    public ApiResponse<Void> verifyPin(@PathVariable Long id, @RequestBody VerifyPinRequest req) {
+    public ApiResponse<Void> verifyPin(@PathVariable Long id, @RequestBody VerifyPinRequest req,
+                                       @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, employeeService.getById(id).getBranchId());
         employeeService.verifyPin(id, req.pin());
         return ApiResponse.success("PIN 碼正確", null);
     }

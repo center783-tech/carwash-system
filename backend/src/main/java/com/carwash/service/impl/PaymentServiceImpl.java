@@ -108,6 +108,14 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Long branchOfTransaction(String transactionNo) {
+        return paymentRepository.findByTransactionNo(transactionNo)
+                .orElseThrow(() -> ResourceNotFoundException.of("Payment", 0L))
+                .getReservation().getBranchId();
+    }
+
+    @Override
     public Payment markFailed(String transactionNo) {
         Payment payment = paymentRepository.findByTransactionNo(transactionNo)
                 .orElseThrow(() -> new BusinessException("找不到對應的交易紀錄"));

@@ -46,8 +46,9 @@ public interface ReservationService {
     /** 只列出指定狀態的預約；statuses 為空代表不篩選 */
     Page<Reservation> listByMember(Long memberId, java.util.List<com.carwash.constant.ReservationStatus> statuses, Pageable pageable);
 
-    List<Reservation> listByDate(LocalDate date);
+    /** branchId 為 null 查全部分店（只有總部會傳 null） */
+    List<Reservation> listByDate(Long branchId, LocalDate date);
 
     /** 依日期範圍查詢（含頭尾兩天） */
-    List<Reservation> listByDateRange(LocalDate startDate, LocalDate endDate);
+    List<Reservation> listByDateRange(Long branchId, LocalDate startDate, LocalDate endDate);
 }

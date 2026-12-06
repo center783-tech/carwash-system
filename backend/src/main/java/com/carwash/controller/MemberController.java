@@ -1,6 +1,7 @@
 package com.carwash.controller;
 
 import com.carwash.controller.dto.*;
+import com.carwash.entity.Branch;
 import com.carwash.entity.Member;
 import com.carwash.response.ApiResponse;
 import com.carwash.security.AccessGuard;
@@ -24,6 +25,8 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class MemberController {
 
+    private final com.carwash.security.MemberAccess memberAccess;
+
     private final MemberService memberService;
     private final AccountRecoveryService accountRecoveryService;
     private final LineLoginService lineLoginService;
@@ -38,20 +41,21 @@ public class MemberController {
                 .email(req.getEmail())
                 .phone(req.getPhone())
                 .realName(req.getRealName())
+                .branchId(req.getBranchId() == null ? Branch.DEFAULT_ID : req.getBranchId())
                 .build();
         return ApiResponse.success("註冊成功", MemberResponse.from(memberService.register(member)));
     }
 
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
-        Member member = memberService.login(req.getUsername(), req.getPassword());
+        Member member = memberService.login(req.getBranchId(), req.getUsername(), req.getPassword());
         return ApiResponse.success(issueLogin(member));
     }
 
     // ------- LINE 登入（公開端點）-------
     @GetMapping("/line/authorize-url")
-    public ApiResponse<String> lineAuthorizeUrl() {
-        return ApiResponse.success(lineLoginService.buildAuthorizeUrl());
+    public ApiResponse<String> lineAuthorizeUrl(@RequestParam(required = false) Long branchId) {
+        return ApiResponse.success(lineLoginService.buildAuthorizeUrl(branchId));
     }
 
     @PostMapping("/line/login")
@@ -67,13 +71,13 @@ public class MemberController {
 
     @PostMapping("/line/liff-login")
     public ApiResponse<LoginResponse> liffLogin(@Valid @RequestBody LiffLoginRequest req) {
-        return ApiResponse.success(issueSocialLogin(lineLoginService.loginWithLiff(req.getIdToken())));
+        return ApiResponse.success(issueSocialLogin(lineLoginService.loginWithLiff(req.getIdToken(), req.getBranchId())));
     }
 
     // ------- Google 登入（公開端點）-------
     @GetMapping("/google/authorize-url")
-    public ApiResponse<String> googleAuthorizeUrl() {
-        return ApiResponse.success(googleLoginService.buildAuthorizeUrl());
+    public ApiResponse<String> googleAuthorizeUrl(@RequestParam(required = false) Long branchId) {
+        return ApiResponse.success(googleLoginService.buildAuthorizeUrl(branchId));
     }
 
     @PostMapping("/google/login")
@@ -85,18 +89,18 @@ public class MemberController {
     private LoginResponse issueSocialLogin(Member member) {
         String token = jwtTokenProvider.generateToken(UserPrincipal.fromMember(member));
         String displayName = StringUtils.hasText(member.getRealName()) ? member.getRealName() : member.getUsername();
-        return LoginResponse.of(token, member.getId(), displayName, "MEMBER");
+        return LoginResponse.of(token, member.getId(), displayName, "MEMBER", member.getBranchId());
     }
 
     private LoginResponse issueLogin(Member member) {
         String token = jwtTokenProvider.generateToken(UserPrincipal.fromMember(member));
-        return LoginResponse.of(token, member.getId(), member.getUsername(), "MEMBER");
+        return LoginResponse.of(token, member.getId(), member.getUsername(), "MEMBER", member.getBranchId());
     }
 
     // 以下四支為公開端點（SecurityConfig.PUBLIC_ENDPOINTS）。「寄信」一律回同樣訊息，不透露 Email 是否已註冊
     @PostMapping("/forgot-username")
     public ApiResponse<Void> forgotUsername(@Valid @RequestBody EmailRequest req) {
-        accountRecoveryService.sendUsernameLink(req.getEmail());
+        accountRecoveryService.sendUsernameLink(req.getBranchId(), req.getEmail());
         return ApiResponse.success("若此 Email 已註冊，查詢帳號的連結已寄出，請至信箱查收", null);
     }
 
@@ -107,7 +111,7 @@ public class MemberController {
 
     @PostMapping("/forgot-password")
     public ApiResponse<Void> forgotPassword(@Valid @RequestBody EmailRequest req) {
-        accountRecoveryService.sendPasswordResetLink(req.getEmail());
+        accountRecoveryService.sendPasswordResetLink(req.getBranchId(), req.getEmail());
         return ApiResponse.success("若此 Email 已註冊，重設密碼的連結已寄出，請至信箱查收", null);
     }
 
@@ -119,7 +123,7 @@ public class MemberController {
 
     @GetMapping("/{id}")
     public ApiResponse<MemberResponse> getById(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
-        AccessGuard.requireSelfOrStaff(id, principal);
+        memberAccess.requireSelfOrStaff(id, principal);
         return ApiResponse.success(MemberResponse.from(memberService.getById(id)));
     }
 

@@ -87,6 +87,9 @@ public class EmployeeServiceImpl implements EmployeeService {
     public Employee assignServices(Long employeeId, List<Long> serviceIds) {
         Employee employee = getById(employeeId);
         Set<ServiceItem> items = new HashSet<>(serviceItemRepository.findAllById(serviceIds));
+        if (items.stream().anyMatch(i -> !employee.getBranchId().equals(i.getBranchId()))) {
+            throw new BusinessException("不能指派其他分店的服務項目");
+        }
         employee.setServiceItems(items);
         return employeeRepository.save(employee);
     }
@@ -129,7 +132,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Employee> findAll() {
-        return employeeRepository.findAll();
+    public List<Employee> findAll(Long branchId) {
+        return branchId == null ? employeeRepository.findAll() : employeeRepository.findByBranchId(branchId);
     }
 }

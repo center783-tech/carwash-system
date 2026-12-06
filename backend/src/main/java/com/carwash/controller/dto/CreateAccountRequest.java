@@ -21,4 +21,7 @@ public class CreateAccountRequest {
 
     @NotNull(message = "請選擇角色")
     private AdminRole role;
+
+    /** 所屬分店。總部 ADMIN 建立 MANAGER／STAFF／EMPLOYEE 時必填；店長建立時固定是自己的分店（忽略此欄） */
+    private Long branchId;
 }

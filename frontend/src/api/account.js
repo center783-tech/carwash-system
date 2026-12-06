@@ -6,7 +6,7 @@ export function listAccounts() {
 }
 
 export function createAccount(data) {
-  // data: { username, password, role: 'ADMIN' | 'STAFF' | 'EMPLOYEE' }
+  // data: { username, password, role: 'ADMIN' | 'MANAGER' | 'STAFF' | 'EMPLOYEE', branchId }（ADMIN 不需要分店）
   return request.post('/admin/accounts', data)
 }
 

@@ -1,6 +1,7 @@
 package com.carwash.service.impl;
 
 import com.carwash.constant.RedisKeyConstants;
+import com.carwash.entity.Branch;
 import com.carwash.entity.Member;
 import com.carwash.exception.BusinessException;
 import com.carwash.repository.MemberRepository;
@@ -48,18 +49,18 @@ public class AccountRecoveryServiceImpl implements AccountRecoveryService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Override
-    public void sendUsernameLink(String email) {
-        sendLink(email, TYPE_USERNAME);
+    public void sendUsernameLink(Long branchId, String email) {
+        sendLink(branchId == null ? Branch.DEFAULT_ID : branchId, email, TYPE_USERNAME);
     }
 
     @Override
-    public void sendPasswordResetLink(String email) {
-        sendLink(email, TYPE_PASSWORD);
+    public void sendPasswordResetLink(Long branchId, String email) {
+        sendLink(branchId == null ? Branch.DEFAULT_ID : branchId, email, TYPE_PASSWORD);
     }
 
-    private void sendLink(String email, String type) {
+    private void sendLink(Long branchId, String email, String type) {
         String normalized = email.trim().toLowerCase(Locale.ROOT);
-        String cooldownKey = RedisKeyConstants.recoverCooldownKey(type, sha256(normalized));
+        String cooldownKey = RedisKeyConstants.recoverCooldownKey(type, sha256(branchId + ":" + normalized));
 
         // 冷卻鎖放在查會員之前：不論 Email 有沒有註冊行為都一樣，也能擋住狂點寄信
         Boolean acquired = stringRedisTemplate.opsForValue().setIfAbsent(cooldownKey, "1",
@@ -68,7 +69,7 @@ public class AccountRecoveryServiceImpl implements AccountRecoveryService {
             throw new BusinessException("寄送過於頻繁，請稍後再試");
         }
 
-        Member member = memberRepository.findByEmail(normalized).orElse(null);
+        Member member = memberRepository.findByBranchIdAndEmail(branchId, normalized).orElse(null);
         if (member == null || member.getStatus() == 0) {
             return;
         }
@@ -115,7 +116,7 @@ public class AccountRecoveryServiceImpl implements AccountRecoveryService {
         member.setPassword(passwordEncoder.encode(newPassword));
         memberRepository.save(member);
         // 能走到這裡就是本人，順便解除因忘記密碼亂試而造成的登入鎖定
-        loginAttemptService.reset(LoginAttemptService.SCOPE_MEMBER, member.getUsername());
+        loginAttemptService.reset(LoginAttemptService.memberScope(member.getBranchId()), member.getUsername());
     }
 
     /** getAndDelete 保證 token 只能被一個請求取走 */

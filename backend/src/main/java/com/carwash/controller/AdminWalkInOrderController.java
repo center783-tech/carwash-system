@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.controller.dto.WalkInOrderAdminResponse;
 import com.carwash.response.ApiResponse;
 import com.carwash.service.StaffOrderService;
@@ -26,9 +29,11 @@ public class AdminWalkInOrderController {
     @GetMapping
     public ApiResponse<List<WalkInOrderAdminResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) Long branchId,
+            @AuthenticationPrincipal UserPrincipal principal) {
         LocalDate start = startDate != null ? startDate : LocalDate.now();
         LocalDate end = endDate != null ? endDate : start;
-        return ApiResponse.success(staffOrderService.listBetween(start, end));
+        return ApiResponse.success(staffOrderService.listBetween(AccessGuard.scopeBranch(principal, branchId), start, end));
     }
 }

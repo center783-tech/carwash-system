@@ -6,8 +6,10 @@ import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.AdminRepository;
 import com.carwash.service.AdminService;
+import com.carwash.service.BranchService;
 import com.carwash.service.LoginAttemptService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,7 @@ public class AdminServiceImpl implements AdminService {
     private final AdminRepository adminRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptService loginAttemptService;
+    private final BranchService branchService;
 
     @Override
     public Admin login(String username, String rawPassword) {
@@ -40,13 +43,21 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Override
-    public List<Admin> listAccounts() {
-        return adminRepository.findAll();
+    public List<Admin> listAccounts(Long branchId) {
+        return branchId == null ? adminRepository.findAll() : adminRepository.findByBranchId(branchId);
     }
 
     @Override
     @Transactional
-    public Admin createAccount(String username, String rawPassword, AdminRole role) {
+    public Admin createAccount(String username, String rawPassword, AdminRole role, Long branchId) {
+        // 只有總部 ADMIN 不屬於任何分店；店長、員工一定要掛在某間分店
+        Long targetBranch = null;
+        if (role != AdminRole.ADMIN) {
+            if (branchId == null) {
+                throw new BusinessException("請選擇所屬分店");
+            }
+            targetBranch = branchService.requireActive(branchId).getId();
+        }
         if (adminRepository.findByUsername(username).isPresent()) {
             throw new BusinessException("此帳號已存在");
         }
@@ -54,17 +65,21 @@ public class AdminServiceImpl implements AdminService {
                 .username(username)
                 .password(passwordEncoder.encode(rawPassword))
                 .role(role)
+                .branchId(targetBranch)
                 .build());
     }
 
     @Override
     @Transactional
-    public Admin updateStatus(Long id, Integer status, Long operatorId) {
+    public Admin updateStatus(Long id, Integer status, Long operatorId, Long branchScope) {
         if (id.equals(operatorId)) {
             throw new BusinessException("不能變更自己的帳號狀態");
         }
         Admin admin = adminRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("帳號", id));
+        if (branchScope != null && !branchScope.equals(admin.getBranchId())) {
+            throw new AccessDeniedException("無權限變更其他分店的帳號");
+        }
         admin.setStatus(status);
         return admin;
     }

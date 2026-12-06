@@ -124,6 +124,18 @@ public class ReservationMailNotifier {
         }
     }
 
+    /** 有多間分店時信裡要寫明是哪一間；沒有分店資料（舊資料或測試）就不寫 */
+    private static String branchLine(Reservation r) {
+        if (r.getBranch() == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("分店：").append(r.getBranch().getName());
+        if (r.getBranch().getAddress() != null && !r.getBranch().getAddress().isBlank()) {
+            sb.append("（").append(r.getBranch().getAddress()).append("）");
+        }
+        return sb.append("\n").toString();
+    }
+
     private String buildBody(Reservation r, Member member, String intro, String statusLine) {
         String name = displayName(member);
         List<ServiceItem> services = r.getServices() != null && !r.getServices().isEmpty()
@@ -136,6 +148,7 @@ public class ReservationMailNotifier {
                 .append(name).append(" 您好，\n\n")
                 .append(intro).append("\n\n")
                 .append("預約編號：").append(r.getId()).append("\n")
+                .append(branchLine(r))
                 .append("預約日期：").append(r.getReservationDate().format(DATE)).append("（").append(weekday).append("）\n")
                 .append("預約時段：").append(r.getTimeSlotStart().format(TIME));
         if (r.getTimeSlotEnd() != null) {

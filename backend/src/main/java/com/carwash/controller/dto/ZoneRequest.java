@@ -21,4 +21,7 @@ public class ZoneRequest {
 
     /** 1 = 啟用、0 = 停用；新增時不填視為啟用 */
     private Integer status;
+
+    /** 分店；總部 ADMIN 建立時必填，店長與店員固定是自己的分店（忽略此欄） */
+    private Long branchId;
 }

@@ -37,4 +37,7 @@ public class ServiceItemRequest {
     private Boolean bundle;
 
     private List<Long> bundleItemIds;
+
+    /** 分店；總部 ADMIN 建立時必填，店長與店員固定是自己的分店（忽略此欄） */
+    private Long branchId;
 }

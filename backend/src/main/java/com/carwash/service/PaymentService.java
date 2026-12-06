@@ -22,4 +22,7 @@ public interface PaymentService {
     Payment collectCash(Long reservationId);
 
     List<Payment> listByReservation(Long reservationId);
+
+    /** 付款單所屬分店（依預約），後台手動標記付款時檢查店長只能碰自己分店 */
+    Long branchOfTransaction(String transactionNo);
 }

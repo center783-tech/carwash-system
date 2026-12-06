@@ -24,6 +24,11 @@ public class LoginAttemptService {
     public static final String SCOPE_MEMBER = "member";
     public static final String SCOPE_ADMIN = "admin";
 
+    /** 會員帳號每間分店各自獨立，登入失敗次數也要分店計算，否則 A 店被鎖會連累 B 店同名帳號 */
+    public static String memberScope(Long branchId) {
+        return SCOPE_MEMBER + ":" + branchId;
+    }
+
     private final StringRedisTemplate stringRedisTemplate;
 
     /** 已被鎖定就直接丟例外，要在比對密碼「之前」呼叫，鎖定期間連正確密碼都不受理 */

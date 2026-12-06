@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.controller.dto.SlotAvailabilityResponse;
 import com.carwash.controller.dto.ZoneAvailabilityResponse;
 import com.carwash.controller.dto.ZoneRequest;
@@ -29,8 +32,11 @@ public class ParkingZoneController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam @DateTimeFormat(pattern = "HH:mm") LocalTime start,
             @RequestParam(required = false) Long serviceId,
-            @RequestParam(required = false) List<Long> serviceIds) {
-        return ApiResponse.success(parkingZoneService.availability(date, start, resolveIds(serviceId, serviceIds)));
+            @RequestParam(required = false) List<Long> serviceIds,
+            @RequestParam(required = false) Long branchId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(parkingZoneService.availability(AccessGuard.publicBranch(principal, branchId), date, start,
+                resolveIds(serviceId, serviceIds)));
     }
 
     /** 會員預約：指定日期下各時段的剩餘車位（所有啟用車位區加總），用來讓滿的時段直接不能選 */
@@ -38,8 +44,11 @@ public class ParkingZoneController {
     public ApiResponse<List<SlotAvailabilityResponse>> slots(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) Long serviceId,
-            @RequestParam(required = false) List<Long> serviceIds) {
-        return ApiResponse.success(parkingZoneService.slotAvailability(date, resolveIds(serviceId, serviceIds)));
+            @RequestParam(required = false) List<Long> serviceIds,
+            @RequestParam(required = false) Long branchId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(parkingZoneService.slotAvailability(AccessGuard.publicBranch(principal, branchId), date,
+                resolveIds(serviceId, serviceIds)));
     }
 
     /** serviceIds（可多項）優先；舊版只帶 serviceId 也接受 */
@@ -56,18 +65,22 @@ public class ParkingZoneController {
     // 以下僅限後台（SecurityConfig 的 /api/admin/** 規則）
 
     @GetMapping("/api/admin/zones")
-    public ApiResponse<List<ZoneResponse>> listAll() {
-        return ApiResponse.success(parkingZoneService.listAll().stream().map(ZoneResponse::from).toList());
+    public ApiResponse<List<ZoneResponse>> listAll(@RequestParam(required = false) Long branchId,
+                                                   @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(parkingZoneService.listAll(AccessGuard.scopeBranch(principal, branchId)).stream().map(ZoneResponse::from).toList());
     }
 
     @PostMapping("/api/admin/zones")
-    public ApiResponse<ZoneResponse> create(@Valid @RequestBody ZoneRequest req) {
+    public ApiResponse<ZoneResponse> create(@Valid @RequestBody ZoneRequest req,
+                                            @AuthenticationPrincipal UserPrincipal principal) {
         return ApiResponse.success("車位區新增成功",
-                ZoneResponse.from(parkingZoneService.create(req.getName(), req.getCapacity(), req.getStatus())));
+                ZoneResponse.from(parkingZoneService.create(AccessGuard.writeBranch(principal, req.getBranchId()), req.getName(), req.getCapacity(), req.getStatus())));
     }
 
     @PutMapping("/api/admin/zones/{id}")
-    public ApiResponse<ZoneResponse> update(@PathVariable Long id, @Valid @RequestBody ZoneRequest req) {
+    public ApiResponse<ZoneResponse> update(@PathVariable Long id, @Valid @RequestBody ZoneRequest req,
+                                            @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, parkingZoneService.getById(id).getBranchId());
         return ApiResponse.success("車位區更新成功",
                 ZoneResponse.from(parkingZoneService.update(id, req.getName(), req.getCapacity(), req.getStatus())));
     }

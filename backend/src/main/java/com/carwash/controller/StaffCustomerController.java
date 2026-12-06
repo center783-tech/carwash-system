@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.controller.dto.CustomerLookupResponse;
 import com.carwash.response.ApiResponse;
 import com.carwash.service.StaffCustomerService;
@@ -20,7 +23,9 @@ public class StaffCustomerController {
 
     @GetMapping("/lookup")
     public ApiResponse<CustomerLookupResponse> lookup(@RequestParam(required = false) String plate,
-                                                      @RequestParam(required = false) String phone) {
-        return ApiResponse.success(customerService.lookup(plate, phone));
+                                                      @RequestParam(required = false) String phone,
+                                                      @RequestParam(required = false) Long branchId,
+                                                      @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(customerService.lookup(AccessGuard.staffBranch(principal, branchId), plate, phone));
     }
 }

@@ -44,6 +44,7 @@
       <el-table-column label="編號" width="90" sortable="custom" column-key="no">
         <template #default="{ row }"><span class="order-no">{{ orderNo(row) }}</span></template>
       </el-table-column>
+      <el-table-column v-if="showBranch" prop="branchName" label="分店" width="100" />
       <el-table-column prop="reservationDate" label="日期" width="120" sortable="custom" column-key="date" />
       <el-table-column prop="memberName" label="會員" sortable="custom" column-key="member" />
       <el-table-column prop="plateNumber" label="車牌" sortable="custom" column-key="plate" />
@@ -113,6 +114,7 @@
       <div v-for="row in mobilePaged" :key="row.id" class="rcard">
         <div class="rcard-head">
           <span class="order-no">{{ orderNo(row) }}</span>
+          <el-tag v-if="showBranch && row.branchName" size="small" type="info">{{ row.branchName }}</el-tag>
           <span class="rcard-time">{{ row.reservationDate.slice(5) }} {{ timeRange(row) }}</span>
           <el-tag size="small" :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
         </div>
@@ -201,7 +203,11 @@
 import { ref, computed, watch, onMounted, nextTick, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
+import { useAdminAuthStore } from '@/store/auth'
+import { getAdminBranchId } from '@/utils/branchContext'
 import DateRangeSelects from '@/components/DateRangeSelects.vue'
+// 總部看「全部分店」時列表要標示每筆是哪一間分店
+const showBranch = useAdminAuthStore().isHeadquarters && getAdminBranchId() == null
 import OrderPhotosDialog from '@/components/OrderPhotosDialog.vue'
 import {
   listReservationsByDateRange, confirmReservation, completeReservation,

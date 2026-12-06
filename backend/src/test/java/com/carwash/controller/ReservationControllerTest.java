@@ -37,7 +37,9 @@ class ReservationControllerTest {
     @Mock
     private ReviewService reviewService;
 
-    @InjectMocks
+    @Mock
+    private com.carwash.repository.MemberRepository memberRepository;
+
     private ReservationController controller;
 
     private UserPrincipal alice;   // 會員 id=1
@@ -46,11 +48,13 @@ class ReservationControllerTest {
 
     @BeforeEach
     void setUp() {
+        controller = new ReservationController(new com.carwash.security.MemberAccess(memberRepository),
+                reservationService, photoService, reviewService);
         alice = UserPrincipal.fromMember(Member.builder().id(1L).username("alice").password("x").status(1).build());
         bob = UserPrincipal.fromMember(Member.builder().id(2L).username("bob").password("x").status(1).build());
         staff = UserPrincipal.fromAdmin(com.carwash.entity.Admin.builder()
                 .id(1L).username("boss").password("x").status(1)
-                .role(com.carwash.constant.AdminRole.STAFF).build());
+                .role(com.carwash.constant.AdminRole.STAFF).branchId(1L).build());
     }
 
     private Reservation reservationOf(long memberId) {
@@ -96,6 +100,7 @@ class ReservationControllerTest {
 
     @Test
     void listByMember_staff_allowed() {
+        when(memberRepository.findById(1L)).thenReturn(java.util.Optional.of(Member.builder().id(1L).build()));
         when(reservationService.listByMember(eq(1L), any(), any()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
 

@@ -34,16 +34,31 @@ public class CouponServiceImpl implements CouponService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Coupon> listActive() {
-        return couponRepository.findByStatusAndEndDateGreaterThanEqual(1, LocalDate.now());
+    public Coupon getById(Long id) {
+        return couponRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Coupon", id));
     }
 
     @Override
-    public MemberCoupon issueToMember(Long memberId, Long couponId) {
+    @Transactional(readOnly = true)
+    public List<Coupon> listActive(Long branchId) {
+        return branchId == null
+                ? couponRepository.findByStatusAndEndDateGreaterThanEqual(1, LocalDate.now())
+                : couponRepository.findByBranchIdAndStatusAndEndDateGreaterThanEqual(branchId, 1, LocalDate.now());
+    }
+
+    @Override
+    public MemberCoupon issueToMember(Long memberId, Long couponId, Long branchScope) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Member", memberId));
         Coupon coupon = couponRepository.findById(couponId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Coupon", couponId));
+        if (branchScope != null && !branchScope.equals(coupon.getBranchId())) {
+            throw new org.springframework.security.access.AccessDeniedException("無權限發放其他分店的優惠券");
+        }
+        if (!coupon.getBranchId().equals(member.getBranchId())) {
+            throw new BusinessException("優惠券只能發給同一分店的會員");
+        }
 
         MemberCoupon memberCoupon = MemberCoupon.builder()
                 .member(member)

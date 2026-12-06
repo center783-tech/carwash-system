@@ -5,6 +5,7 @@
     <div class="header-row">
       <h2>服務項目管理</h2>
       <div class="header-actions">
+        <el-button v-if="authStore.isHeadquarters && currentBranch" @click="copyFromOtherBranch">從其他分店複製</el-button>
         <el-button @click="openDialog(null, true)">新增組合優惠</el-button>
         <el-button type="primary" @click="openDialog()">新增服務項目</el-button>
       </div>
@@ -130,6 +131,10 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAllServices, createService, updateService } from '@/api/service'
+import { listAllBranches, copyServices } from '@/api/branch'
+import { useAdminAuthStore } from '@/store/auth'
+import { getAdminBranchId } from '@/utils/branchContext'
+import { ElMessageBox } from 'element-plus'
 
 const services = ref([])
 const loading = ref(false)
@@ -282,6 +287,27 @@ async function toggleStatus(row, on) {
 }
 
 onMounted(fetchServices)
+
+const authStore = useAdminAuthStore()
+// 總部在上方選了某間分店時（不是「全部分店」）才能把別間分店的服務複製進來
+const currentBranch = getAdminBranchId()
+
+async function copyFromOtherBranch() {
+  const branches = (await listAllBranches()).filter((b) => b.id !== currentBranch)
+  if (!branches.length) {
+    ElMessage.warning('沒有其他分店可以複製')
+    return
+  }
+  const { value } = await ElMessageBox.prompt(
+    '要從哪間分店複製？請輸入分店編號：\n' + branches.map((b) => `${b.id}：${b.name}`).join('\n') +
+      '\n（這間分店必須還沒有任何服務項目；價格複製後可以再各自調整）',
+    '從其他分店複製服務項目',
+    { inputPattern: /^\d+$/, inputErrorMessage: '請輸入分店編號' }
+  )
+  const count = await copyServices(Number(value), currentBranch)
+  ElMessage.success(`已複製 ${count} 個服務項目`)
+  window.location.reload()
+}
 </script>
 
 <style scoped>

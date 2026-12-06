@@ -1,5 +1,7 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.service.ReservationService;
 import com.carwash.constant.PaymentMethod;
 import com.carwash.controller.dto.LinePayRequestResponse;
 import com.carwash.controller.dto.LinePayStatusResponse;
@@ -30,6 +32,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PaymentController {
 
+    private final ReservationService reservationService;
+    private final com.carwash.security.MemberAccess memberAccess;
+
     private final PaymentService paymentService;
     private final NewebPayService newebPayService;
     private final LinePayService linePayService;
@@ -38,25 +43,38 @@ public class PaymentController {
     @Value("${app.base-url:http://localhost:5300/carwash}")
     private String appBaseUrl;
 
+    /** 預約屬於登入的會員本人，或後台帳號操作自己分店的預約 */
+    private void guardReservation(Long reservationId, UserPrincipal principal) {
+        memberAccess.requireSelfOrStaff(reservationService.getById(reservationId).getMember().getId(), principal);
+    }
+
     @PostMapping
-    public ApiResponse<PaymentResponse> create(@RequestParam Long reservationId, @RequestParam PaymentMethod method) {
+    public ApiResponse<PaymentResponse> create(@RequestParam Long reservationId, @RequestParam PaymentMethod method,
+                                               @AuthenticationPrincipal UserPrincipal principal) {
+        guardReservation(reservationId, principal);
         return ApiResponse.success("付款單建立成功",
                 PaymentResponse.from(paymentService.createPayment(reservationId, method)));
     }
 
     /** 後台手動標記付款（例如現金收款），僅限 ADMIN / STAFF（見 SecurityConfig） */
     @PostMapping("/callback/success")
-    public ApiResponse<PaymentResponse> callbackSuccess(@RequestParam String transactionNo) {
+    public ApiResponse<PaymentResponse> callbackSuccess(@RequestParam String transactionNo,
+                                                        @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, paymentService.branchOfTransaction(transactionNo));
         return ApiResponse.success("付款成功", PaymentResponse.from(paymentService.markPaid(transactionNo)));
     }
 
     @PostMapping("/callback/fail")
-    public ApiResponse<PaymentResponse> callbackFail(@RequestParam String transactionNo) {
+    public ApiResponse<PaymentResponse> callbackFail(@RequestParam String transactionNo,
+                                                     @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, paymentService.branchOfTransaction(transactionNo));
         return ApiResponse.success("付款失敗", PaymentResponse.from(paymentService.markFailed(transactionNo)));
     }
 
     @GetMapping("/reservation/{reservationId}")
-    public ApiResponse<List<PaymentResponse>> listByReservation(@PathVariable Long reservationId) {
+    public ApiResponse<List<PaymentResponse>> listByReservation(@PathVariable Long reservationId,
+                                                                @AuthenticationPrincipal UserPrincipal principal) {
+        guardReservation(reservationId, principal);
         return ApiResponse.success(paymentService.listByReservation(reservationId).stream()
                 .map(PaymentResponse::from).collect(Collectors.toList()));
     }
@@ -83,7 +101,9 @@ public class PaymentController {
 
     /** 後台現場收到現金：標記已付款並確認預約，僅限 ADMIN / STAFF（見 SecurityConfig） */
     @PostMapping("/reservations/{reservationId}/cash/collect")
-    public ApiResponse<PaymentResponse> collectCash(@PathVariable Long reservationId) {
+    public ApiResponse<PaymentResponse> collectCash(@PathVariable Long reservationId,
+                                                    @AuthenticationPrincipal UserPrincipal principal) {
+        guardReservation(reservationId, principal);
         return ApiResponse.success("已收款",
                 PaymentResponse.from(paymentService.collectCash(reservationId)));
     }

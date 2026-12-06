@@ -41,6 +41,7 @@ public class JwtTokenProvider {
                 .subject(principal.getUsername())
                 .claim(SecurityConstants.CLAIM_USER_ID, principal.getId())
                 .claim(SecurityConstants.CLAIM_ROLE, principal.getRole())
+                .claim(SecurityConstants.CLAIM_BRANCH_ID, principal.getBranchId())
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(signingKey())

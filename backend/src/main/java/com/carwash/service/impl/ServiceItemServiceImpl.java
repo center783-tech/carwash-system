@@ -1,5 +1,6 @@
 package com.carwash.service.impl;
 
+import java.util.Comparator;
 import com.carwash.constant.RedisKeyConstants;
 import com.carwash.entity.ServiceBundleItem;
 import com.carwash.entity.ServiceItem;
@@ -46,7 +47,7 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         List<Long> ids = applyBundleRules(serviceItem, null, bundleItemIds);
         ServiceItem saved = serviceItemRepository.save(serviceItem);
         replaceBundleItems(saved.getId(), ids);
-        evictListCaches(saved.getCategory());
+        evictListCaches(saved.getBranchId(), saved.getCategory());
         return saved;
     }
 
@@ -91,7 +92,7 @@ public class ServiceItemServiceImpl implements ServiceItemService {
                 categories.add(parent.getCategory());
             }
         }
-        categories.forEach(this::evictListCaches);
+        categories.forEach(c -> evictListCaches(saved.getBranchId(), c));
         return saved;
     }
 
@@ -101,7 +102,7 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         requireNotInActiveBundle(serviceItemRepository.findBundlesContaining(id));
         item.setStatus(0); // 軟刪除，避免已被預約引用的資料被實際刪除
         serviceItemRepository.save(item);
-        evictListCaches(item.getCategory());
+        evictListCaches(item.getBranchId(), item.getCategory());
     }
 
     @Override
@@ -114,26 +115,70 @@ public class ServiceItemServiceImpl implements ServiceItemService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ServiceItem> listActive() {
+    public List<ServiceItem> listActive(Long branchId) {
         return getCachedList(
-                RedisKeyConstants.SERVICE_ACTIVE_LIST,
-                () -> serviceItemRepository.findByStatus(1)
+                RedisKeyConstants.serviceActiveListKey(branchId),
+                () -> serviceItemRepository.findByBranchIdAndStatus(branchId, 1)
         );
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<ServiceItem> listByCategory(String category) {
+    public List<ServiceItem> listByCategory(Long branchId, String category) {
         return getCachedList(
-                RedisKeyConstants.serviceCategoryListKey(category),
-                () -> serviceItemRepository.findByCategoryAndStatus(category, 1)
+                RedisKeyConstants.serviceCategoryListKey(branchId, category),
+                () -> serviceItemRepository.findByBranchIdAndCategoryAndStatus(branchId, category, 1)
         );
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<ServiceItem> listAll() {
-        return serviceItemRepository.findAll();
+    public List<ServiceItem> listAll(Long branchId) {
+        return branchId == null ? serviceItemRepository.findAll() : serviceItemRepository.findByBranchId(branchId);
+    }
+
+    @Override
+    public int copyFromBranch(Long sourceBranchId, Long targetBranchId) {
+        if (Objects.equals(sourceBranchId, targetBranchId)) {
+            throw new BusinessException("來源與目標分店不能相同");
+        }
+        if (!serviceItemRepository.findByBranchId(targetBranchId).isEmpty()) {
+            throw new BusinessException("目標分店已經有服務項目，不能整批複製");
+        }
+        List<ServiceItem> sources = serviceItemRepository.findByBranchId(sourceBranchId).stream()
+                .sorted(Comparator.comparing(ServiceItem::getId)).toList();
+        // 單項先建、組合後建，組合內容才能對應到新分店的單項
+        Map<Long, Long> newIds = new HashMap<>();
+        for (ServiceItem src : sources) {
+            if (!isBundle(src)) {
+                newIds.put(src.getId(), serviceItemRepository.save(copyOf(src, targetBranchId)).getId());
+            }
+        }
+        for (ServiceItem src : sources) {
+            if (isBundle(src)) {
+                ServiceItem saved = serviceItemRepository.save(copyOf(src, targetBranchId));
+                List<Long> children = bundleItemRepository.findByBundleIdOrderBySortOrderAsc(src.getId()).stream()
+                        .map(b -> newIds.get(b.getItemId())).filter(Objects::nonNull).toList();
+                replaceBundleItems(saved.getId(), children);
+            }
+        }
+        sources.stream().map(ServiceItem::getCategory).distinct()
+                .forEach(category -> evictListCaches(targetBranchId, category));
+        return sources.size();
+    }
+
+    private static ServiceItem copyOf(ServiceItem src, Long branchId) {
+        return ServiceItem.builder()
+                .branchId(branchId)
+                .name(src.getName())
+                .description(src.getDescription())
+                .price(src.getPrice())
+                .durationMinutes(src.getDurationMinutes())
+                .category(src.getCategory())
+                .imageUrl(src.getImageUrl())
+                .status(src.getStatus())
+                .bundle(src.getBundle())
+                .build();
     }
 
     @Override
@@ -189,6 +234,9 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         List<ServiceItem> children = serviceItemRepository.findAllById(ids);
         if (children.size() != ids.size()) {
             throw new BusinessException("組合內有不存在的服務項目");
+        }
+        if (children.stream().anyMatch(c -> !Objects.equals(c.getBranchId(), item.getBranchId()))) {
+            throw new BusinessException("組合內不能包含其他分店的服務項目");
         }
         if (children.stream().anyMatch(ServiceItemServiceImpl::isBundle)) {
             throw new BusinessException("組合內不能再包含其他組合");
@@ -269,11 +317,11 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         return result;
     }
 
-    private void evictListCaches(String category) {
+    private void evictListCaches(Long branchId, String category) {
         try {
-            redisTemplate.delete(RedisKeyConstants.SERVICE_ACTIVE_LIST);
+            redisTemplate.delete(RedisKeyConstants.serviceActiveListKey(branchId));
             if (category != null) {
-                redisTemplate.delete(RedisKeyConstants.serviceCategoryListKey(category));
+                redisTemplate.delete(RedisKeyConstants.serviceCategoryListKey(branchId, category));
             }
         } catch (Exception e) {
             log.warn("清除 Redis 快取失敗: {}", e.getMessage());

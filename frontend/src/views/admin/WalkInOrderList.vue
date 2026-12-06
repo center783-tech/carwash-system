@@ -47,6 +47,7 @@
       <el-table-column label="編號" width="80">
         <template #default="{ row }"><span class="order-no">W{{ row.id }}</span></template>
       </el-table-column>
+      <el-table-column v-if="showBranch" prop="branchName" label="分店" width="100" />
       <el-table-column prop="orderDate" label="日期" width="120" sortable="custom" column-key="date" />
       <el-table-column label="時間" width="80">
         <template #default="{ row }">{{ row.orderTime?.slice(0, 5) }}</template>
@@ -105,6 +106,7 @@
       <div v-for="row in paged" :key="row.id" class="rcard">
         <div class="rcard-head">
           <span class="order-no">W{{ row.id }}</span>
+          <el-tag v-if="showBranch && row.branchName" size="small" type="info">{{ row.branchName }}</el-tag>
           <span class="rcard-time">{{ row.orderDate.slice(5) }} {{ row.orderTime?.slice(0, 5) }}</span>
           <el-tag size="small" :type="statusTagType(row.status)">{{ statusText(row.status) }}</el-tag>
         </div>
@@ -138,7 +140,11 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
+import { useAdminAuthStore } from '@/store/auth'
+import { getAdminBranchId } from '@/utils/branchContext'
 import DateRangeSelects from '@/components/DateRangeSelects.vue'
+// 總部看「全部分店」時列表要標示每筆是哪一間分店
+const showBranch = useAdminAuthStore().isHeadquarters && getAdminBranchId() == null
 import OrderPhotosDialog from '@/components/OrderPhotosDialog.vue'
 import { listWalkInOrders } from '@/api/admin'
 

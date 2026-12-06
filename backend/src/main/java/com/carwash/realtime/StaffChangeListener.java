@@ -31,15 +31,21 @@ public class StaffChangeListener {
             return;
         }
         String type;
-        if (entity instanceof Reservation || entity instanceof Payment) {
+        Long branchId;
+        if (entity instanceof Reservation r) {
             type = "reservation";
-        } else if (entity instanceof WalkInOrder) {
+            branchId = r.getBranchId();
+        } else if (entity instanceof Payment p) {
+            type = "reservation";
+            branchId = p.getReservation() != null ? p.getReservation().getBranchId() : null;
+        } else if (entity instanceof WalkInOrder o) {
             type = "walk-in";
+            branchId = o.getBranchId();
         } else {
             return;
         }
         try {
-            b.publishAfterCommit(type);
+            b.publishAfterCommit(branchId, type);
         } catch (RuntimeException e) {
             log.warn("推播通知失敗：{}", e.getMessage());
         }

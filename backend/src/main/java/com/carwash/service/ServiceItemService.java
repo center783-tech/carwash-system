@@ -19,12 +19,19 @@ public interface ServiceItemService {
 
     ServiceItem getById(Long id);
 
-    List<ServiceItem> listActive();
+    List<ServiceItem> listActive(Long branchId);
 
-    List<ServiceItem> listByCategory(String category);
+    List<ServiceItem> listByCategory(Long branchId, String category);
 
     /** 後台用：含已下架項目 */
-    List<ServiceItem> listAll();
+    /** branchId 為 null 列出全部分店（只有總部會傳 null） */
+    List<ServiceItem> listAll(Long branchId);
+
+    /**
+     * 新分店開張時，把另一間分店的服務項目（含組合內容）整批複製過來，價格之後各店自行調整。
+     * 目標分店必須還沒有任何服務項目，避免重複複製；回傳複製的筆數。
+     */
+    int copyFromBranch(Long sourceBranchId, Long targetBranchId);
 
     /** 組合包含的單項服務 id；非組合回傳空清單 */
     List<Long> bundleItemIds(ServiceItem item);

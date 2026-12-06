@@ -23,7 +23,12 @@ public class ClosedDate {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "closed_date", nullable = false, unique = true)
+    /** 所屬分店（預設 1 = 總店） */
+    @Column(name = "branch_id", nullable = false)
+    @Builder.Default
+    private Long branchId = 1L;
+
+    @Column(name = "closed_date", nullable = false)
     private LocalDate closedDate;
 
     @Column(length = 100)

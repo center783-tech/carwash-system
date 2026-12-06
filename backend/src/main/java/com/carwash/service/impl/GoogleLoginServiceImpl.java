@@ -44,18 +44,20 @@ public class GoogleLoginServiceImpl implements GoogleLoginService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final StringRedisTemplate stringRedisTemplate;
+    private final com.carwash.service.BranchService branchService;
     private final ObjectMapper objectMapper;
 
     private final RestClient restClient = RestClient.create();
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Override
-    public String buildAuthorizeUrl() {
+    public String buildAuthorizeUrl(Long branchId) {
         requireConfigured();
+        Long branch = branchService.requireActive(branchId).getId();
         String state = randomToken();
         String nonce = randomToken();
         // 和 LINE 登入共用同一個 TTL：授權頁 10 分鐘內要完成
-        stringRedisTemplate.opsForValue().set(RedisKeyConstants.googleLoginStateKey(state), nonce,
+        stringRedisTemplate.opsForValue().set(RedisKeyConstants.googleLoginStateKey(state), nonce + "|" + branch,
                 Duration.ofSeconds(RedisKeyConstants.LINE_LOGIN_STATE_TTL_SECONDS));
 
         return UriComponentsBuilder.fromUriString(AUTHORIZE_URL)
@@ -76,21 +78,23 @@ public class GoogleLoginServiceImpl implements GoogleLoginService {
     public Member login(String code, String state) {
         requireConfigured();
         // state 只能用一次：取出同時刪除，避免同一組 code/state 被重放
-        String nonce = stringRedisTemplate.opsForValue().getAndDelete(RedisKeyConstants.googleLoginStateKey(state));
-        if (nonce == null) {
+        String saved = stringRedisTemplate.opsForValue().getAndDelete(RedisKeyConstants.googleLoginStateKey(state));
+        if (saved == null) {
             throw new BusinessException("Google 登入逾時或連結無效，請重新登入");
         }
-        return findOrCreateMember(verifyIdToken(exchangeIdToken(code), nonce));
+        String nonce = saved.substring(0, saved.lastIndexOf('|'));
+        Long branchId = Long.valueOf(saved.substring(saved.lastIndexOf('|') + 1));
+        return findOrCreateMember(verifyIdToken(exchangeIdToken(code), nonce), branchId);
     }
 
     /** Google 帳號已有會員就直接登入；第一次登入自動建立會員 */
-    private Member findOrCreateMember(JsonNode claims) {
+    private Member findOrCreateMember(JsonNode claims, Long branchId) {
         String sub = claims.path("sub").asText(null);
         if (!StringUtils.hasText(sub)) {
             throw new BusinessException("無法取得 Google 帳號資訊");
         }
 
-        Member member = memberRepository.findByGoogleSub(sub).orElse(null);
+        Member member = memberRepository.findByBranchIdAndGoogleSub(branchId, sub).orElse(null);
         if (member != null) {
             if (member.getStatus() == 0) {
                 throw new BusinessException("此帳號已被停用");
@@ -104,12 +108,13 @@ public class GoogleLoginServiceImpl implements GoogleLoginService {
         }
         // 註冊時沒有驗證 Email，不能憑 Email 自動合併到既有帳號：
         // 否則有人先用別人的 Gmail 註冊並設密碼，等本人用 Google 登入後就能用密碼登入本人的帳號
-        if (memberRepository.existsByEmail(email)) {
+        if (memberRepository.existsByBranchIdAndEmail(branchId, email)) {
             throw new BusinessException("此 Gmail 已註冊為會員，請使用原本的帳號密碼登入");
         }
 
         // 密碼給一組沒人知道的隨機值；之後想用密碼登入可走「忘記密碼」寄信到這個 Gmail 重設
         Member created = Member.builder()
+                .branchId(branchId)
                 .username(USERNAME_PREFIX + sub)
                 .password(passwordEncoder.encode(randomToken()))
                 .email(email)

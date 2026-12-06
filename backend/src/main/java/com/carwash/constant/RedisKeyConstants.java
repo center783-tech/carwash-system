@@ -12,11 +12,16 @@ public final class RedisKeyConstants {
     private static final String APP_PREFIX = "carwash:";
 
     // ------- 服務項目：瀏覽頻率高、變動少，適合快取 -------
-    public static final String SERVICE_ACTIVE_LIST = APP_PREFIX + "service:active-list";
+    public static final String SERVICE_ACTIVE_LIST_PREFIX = APP_PREFIX + "service:active-list:";
     public static final String SERVICE_CATEGORY_LIST_PREFIX = APP_PREFIX + "service:category:";
 
-    public static String serviceCategoryListKey(String category) {
-        return SERVICE_CATEGORY_LIST_PREFIX + category;
+    /** 服務項目每間分店各自設定，快取也要分店各一份 */
+    public static String serviceActiveListKey(Long branchId) {
+        return SERVICE_ACTIVE_LIST_PREFIX + branchId;
+    }
+
+    public static String serviceCategoryListKey(Long branchId, String category) {
+        return SERVICE_CATEGORY_LIST_PREFIX + branchId + ":" + category;
     }
 
     // ------- 員工當日可服務時段：預約流程會高頻查詢，適合快取並在預約建立/取消時主動清除 -------

@@ -39,6 +39,9 @@ class ReportServiceImplTest {
     @Mock
     private com.carwash.repository.WalkInOrderRepository walkInOrderRepository;
 
+    @Mock
+    private com.carwash.repository.BranchRepository branchRepository;
+
     @InjectMocks
     private ReportServiceImpl service;
 
@@ -94,18 +97,18 @@ class ReportServiceImplTest {
                 payment("鍍膜", "2500", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID, day.plusDays(3).atTime(9, 0)),
                 payment("打蠟", "500", PaymentMethod.CREDIT_CARD, PaymentStatus.REFUNDED, day.atTime(11, 0)));
         // 兩次查詢（本期、上期）用 statuses 區分：本期含 REFUNDED，上期只有 PAID
-        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any()))
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any(), any()))
                 .thenReturn(current);
-        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any()))
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any(), any()))
                 .thenReturn(List.of(payment("精緻洗車", "1550", PaymentMethod.CASH, PaymentStatus.PAID,
                         LocalDate.of(2026, 9, 5).atTime(12, 0))));
-        lenient().when(reservationRepository.countByReservationDateBetween(any(), any())).thenReturn(7L);
-        when(reservationRepository.countByReservationDateBetweenAndStatus(any(), any(), eq(ReservationStatus.COMPLETED)))
+        lenient().when(reservationRepository.countInRange(any(), any(), any())).thenReturn(7L);
+        when(reservationRepository.countInRangeByStatus(any(), any(), eq(ReservationStatus.COMPLETED), any()))
                 .thenReturn(5L);
-        when(reservationRepository.countByReservationDateBetweenAndStatus(any(), any(), eq(ReservationStatus.CANCELLED)))
+        when(reservationRepository.countInRangeByStatus(any(), any(), eq(ReservationStatus.CANCELLED), any()))
                 .thenReturn(1L);
 
-        RevenueReportResponse report = service.revenueReport(ReportPeriod.MONTH, day);
+        RevenueReportResponse report = service.revenueReport(null, ReportPeriod.MONTH, day);
 
         assertThat(report.startDate()).isEqualTo(LocalDate.of(2026, 10, 1));
         assertThat(report.endDate()).isEqualTo(LocalDate.of(2026, 10, 31));
@@ -136,9 +139,9 @@ class ReportServiceImplTest {
     @Test
     void walkInOrdersAreCombinedWithReservationRevenue_andListedBySource() {
         LocalDate day = LocalDate.of(2026, 10, 10);
-        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any()))
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any(), any()))
                 .thenReturn(List.of(payment("精緻洗車", "300", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID, day.atTime(10, 0))));
-        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any())).thenReturn(List.of());
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any(), any())).thenReturn(List.of());
         com.carwash.entity.WalkInOrder walkIn = com.carwash.entity.WalkInOrder.builder()
                 .services(List.of(ServiceItem.builder().name("精緻洗車").price(new BigDecimal("200")).build(),
                         ServiceItem.builder().name("打蠟").price(new BigDecimal("100")).build()))
@@ -146,10 +149,10 @@ class ReportServiceImplTest {
                 .originalAmount(new BigDecimal("300")).discountAmount(new BigDecimal("50"))
                 .paidAmount(new BigDecimal("250")).paymentMethod(PaymentMethod.CASH)
                 .paidAt(day.atTime(11, 31)).build();
-        when(walkInOrderRepository.findPaidBetween(any(), any())).thenReturn(List.of(walkIn));
-        lenient().when(reservationRepository.countByReservationDateBetween(any(), any())).thenReturn(1L);
+        when(walkInOrderRepository.findPaidBetween(any(), any(), any())).thenReturn(List.of(walkIn));
+        lenient().when(reservationRepository.countInRange(any(), any(), any())).thenReturn(1L);
 
-        RevenueReportResponse report = service.revenueReport(ReportPeriod.DAY, day);
+        RevenueReportResponse report = service.revenueReport(null, ReportPeriod.DAY, day);
 
         assertThat(report.summary().revenue()).isEqualByComparingTo("550");
         assertThat(report.summary().paymentCount()).isEqualTo(2);
@@ -177,14 +180,14 @@ class ReportServiceImplTest {
         Reservation booked = Reservation.builder().id(5L).member(member).vehicle(vehicle).coupon(coupon)
                 .serviceItem(ServiceItem.builder().name("精緻洗車").price(new BigDecimal("350")).build())
                 .reservationDate(day).timeSlotStart(java.time.LocalTime.of(14, 0)).remark("後車廂不用洗").build();
-        when(reservationRepository.findWithDetailsBetween(any(), any())).thenReturn(List.of(booked, earlier));
+        when(reservationRepository.findWithDetailsBetween(any(), any(), any())).thenReturn(List.of(booked, earlier));
 
         Payment paidOnline = Payment.builder().reservation(booked).amount(new BigDecimal("300"))
                 .paymentMethod(PaymentMethod.NEWEBPAY).paymentStatus(PaymentStatus.PAID)
                 .merchantOrderNo("CW20261010ABCD").paidAt(day.minusDays(2).atTime(20, 0)).build();
-        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any()))
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID, PaymentStatus.REFUNDED)), any(), any(), any()))
                 .thenReturn(List.of(paidOnline));
-        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any())).thenReturn(List.of());
+        when(paymentRepository.findSettledBetween(eq(List.of(PaymentStatus.PAID)), any(), any(), any())).thenReturn(List.of());
         com.carwash.entity.WalkInOrder walkIn = com.carwash.entity.WalkInOrder.builder().id(9L)
                 .plateNumber("XYZ-9999").phone("0987654321")
                 .services(List.of(ServiceItem.builder().name("打蠟").price(new BigDecimal("500")).build()))
@@ -192,9 +195,9 @@ class ReportServiceImplTest {
                 .originalAmount(new BigDecimal("500")).discountAmount(new BigDecimal("100"))
                 .paidAmount(new BigDecimal("400")).paymentMethod(PaymentMethod.CASH)
                 .paidAt(day.atTime(10, 0)).build();
-        when(walkInOrderRepository.findPaidBetween(any(), any())).thenReturn(List.of(walkIn));
+        when(walkInOrderRepository.findPaidBetween(any(), any(), any())).thenReturn(List.of(walkIn));
 
-        List<RevenueReportResponse.DetailRow> details = service.revenueReport(ReportPeriod.DAY, day).details();
+        List<RevenueReportResponse.DetailRow> details = service.revenueReport(null, ReportPeriod.DAY, day).details();
 
         // 依服務時間排序：現場 09:30 在前，預約 14:00 在後
         assertThat(details).extracting(RevenueReportResponse.DetailRow::orderNo).containsExactly("W9", "F002");
@@ -217,9 +220,9 @@ class ReportServiceImplTest {
 
     @Test
     void growthRateIsNullWhenPreviousPeriodHadNoRevenue() {
-        when(paymentRepository.findSettledBetween(any(), any(), any())).thenReturn(List.of());
+        when(paymentRepository.findSettledBetween(any(), any(), any(), any())).thenReturn(List.of());
 
-        RevenueReportResponse report = service.revenueReport(ReportPeriod.DAY, LocalDate.of(2026, 10, 26));
+        RevenueReportResponse report = service.revenueReport(null, ReportPeriod.DAY, LocalDate.of(2026, 10, 26));
 
         assertThat(report.summary().revenue()).isEqualByComparingTo("0");
         assertThat(report.summary().averageOrderValue()).isEqualByComparingTo("0");
@@ -229,9 +232,9 @@ class ReportServiceImplTest {
 
     @Test
     void quarterTrendHasOnePointPerMonth() {
-        when(paymentRepository.findSettledBetween(any(), any(), any())).thenReturn(List.of());
+        when(paymentRepository.findSettledBetween(any(), any(), any(), any())).thenReturn(List.of());
 
-        RevenueReportResponse report = service.revenueReport(ReportPeriod.QUARTER, LocalDate.of(2026, 11, 15));
+        RevenueReportResponse report = service.revenueReport(null, ReportPeriod.QUARTER, LocalDate.of(2026, 11, 15));
 
         assertThat(report.startDate()).isEqualTo(LocalDate.of(2026, 10, 1));
         assertThat(report.endDate()).isEqualTo(LocalDate.of(2026, 12, 31));

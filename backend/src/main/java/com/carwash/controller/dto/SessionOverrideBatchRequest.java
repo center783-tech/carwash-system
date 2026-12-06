@@ -20,4 +20,7 @@ public class SessionOverrideBatchRequest {
     /** true = 營業（例如加開晚班）；false = 休息（例如上午班休息） */
     @NotNull(message = "請選擇營業或休息")
     private Boolean open;
+
+    /** 分店；總部 ADMIN 建立時必填，店長與店員固定是自己的分店（忽略此欄） */
+    private Long branchId;
 }

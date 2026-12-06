@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class ReviewController {
 
+    private final com.carwash.security.MemberAccess memberAccess;
+
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
     private static final int MAX_PAGE_SIZE = 50;
 
@@ -42,7 +44,7 @@ public class ReviewController {
                                                            @RequestParam(defaultValue = "0") int page,
                                                            @RequestParam(defaultValue = "10") int size,
                                                            @AuthenticationPrincipal UserPrincipal principal) {
-        AccessGuard.requireSelfOrStaff(memberId, principal);
+        memberAccess.requireSelfOrStaff(memberId, principal);
         Page<ReviewResponse> result = reviewService
                 .listByMember(memberId, PageRequest.of(Math.max(page, 0), clampSize(size), NEWEST_FIRST))
                 .map(ReviewResponse::from);
@@ -52,17 +54,20 @@ public class ReviewController {
     /** 公開評價列表，不用登入；會員帳號半隱藏 */
     @GetMapping("/public")
     public ApiResponse<Page<PublicReviewResponse>> listPublic(@RequestParam(defaultValue = "0") int page,
-                                                              @RequestParam(defaultValue = "10") int size) {
+                                                              @RequestParam(defaultValue = "10") int size,
+                                                              @RequestParam(required = false) Long branchId,
+                                                              @AuthenticationPrincipal UserPrincipal principal) {
         Page<PublicReviewResponse> result = reviewService
-                .listPublic(PageRequest.of(Math.max(page, 0), clampSize(size), NEWEST_FIRST))
+                .listPublic(AccessGuard.publicBranch(principal, branchId), PageRequest.of(Math.max(page, 0), clampSize(size), NEWEST_FIRST))
                 .map(PublicReviewResponse::from);
         return ApiResponse.success(result);
     }
 
     /** 公開評價的平均分數與各星等數量，不用登入 */
     @GetMapping("/public/summary")
-    public ApiResponse<PublicReviewSummaryResponse> publicSummary() {
-        return ApiResponse.success(reviewService.publicSummary());
+    public ApiResponse<PublicReviewSummaryResponse> publicSummary(@RequestParam(required = false) Long branchId,
+                                                                  @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(reviewService.publicSummary(AccessGuard.publicBranch(principal, branchId)));
     }
 
     private static int clampSize(int size) {

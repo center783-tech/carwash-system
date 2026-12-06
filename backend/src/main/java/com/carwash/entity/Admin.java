@@ -23,6 +23,10 @@ public class Admin {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 所屬分店；null 代表總部（ADMIN，可看全部分店） */
+    @Column(name = "branch_id")
+    private Long branchId;
+
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 

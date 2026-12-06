@@ -134,6 +134,21 @@ class _TopBar extends StatelessWidget {
           const SizedBox(width: 16),
           const _Clock(),
           const SizedBox(width: 16),
+          if (context.watch<AuthProvider>().branchName != null) ...[
+            Container(
+              key: const Key('current-branch'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white70),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                context.watch<AuthProvider>().branchName!,
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
           const Icon(Icons.account_circle, color: Colors.white),
           const SizedBox(width: 6),
           Text(

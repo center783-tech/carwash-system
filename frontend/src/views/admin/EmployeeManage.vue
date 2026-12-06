@@ -43,7 +43,7 @@
                 <el-button link type="primary" @click="openDialog(row)">編輯</el-button>
                 <el-button link type="primary" @click="openAssignDialog(row)">指派服務</el-button>
                 <el-button link type="primary" @click="openScheduleDialog(row)">排班</el-button>
-                <el-button v-if="authStore.role === 'ADMIN'" link type="primary" @click="handleSetPin(row)">設定 PIN</el-button>
+                <el-button v-if="authStore.canManage" link type="primary" @click="handleSetPin(row)">設定 PIN</el-button>
                 <el-button link :type="row.status === 1 ? 'danger' : 'success'" @click="toggleStatus(row)">
                   {{ row.status === 1 ? '停用' : '啟用' }}
                 </el-button>

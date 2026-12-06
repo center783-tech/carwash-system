@@ -41,17 +41,20 @@ public class LineLoginServiceImpl implements LineLoginService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final StringRedisTemplate stringRedisTemplate;
+    private final com.carwash.service.BranchService branchService;
     private final ObjectMapper objectMapper;
 
     private final RestClient restClient = RestClient.create();
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Override
-    public String buildAuthorizeUrl() {
+    public String buildAuthorizeUrl(Long branchId) {
         LineProperties.Login login = requireConfigured();
+        // 會員帳號每間分店各自獨立：登入的分店跟 state 一起存在伺服器，不經過瀏覽器，沒辦法被竄改
+        Long branch = branchService.requireActive(branchId).getId();
         String state = randomToken();
         String nonce = randomToken();
-        stringRedisTemplate.opsForValue().set(RedisKeyConstants.lineLoginStateKey(state), nonce,
+        stringRedisTemplate.opsForValue().set(RedisKeyConstants.lineLoginStateKey(state), nonce + "|" + branch,
                 Duration.ofSeconds(RedisKeyConstants.LINE_LOGIN_STATE_TTL_SECONDS));
 
         return UriComponentsBuilder.fromUriString(AUTHORIZE_URL)
@@ -72,11 +75,13 @@ public class LineLoginServiceImpl implements LineLoginService {
     public Member login(String code, String state) {
         LineProperties.Login login = requireConfigured();
         // state 只能用一次：取出同時刪除，避免同一組 code/state 被重放
-        String nonce = stringRedisTemplate.opsForValue().getAndDelete(RedisKeyConstants.lineLoginStateKey(state));
-        if (nonce == null) {
+        String saved = stringRedisTemplate.opsForValue().getAndDelete(RedisKeyConstants.lineLoginStateKey(state));
+        if (saved == null) {
             throw new BusinessException("LINE 登入逾時或連結無效，請重新登入");
         }
-        return findOrCreateMember(verifyIdToken(exchangeIdToken(login, code), login.getChannelId(), nonce));
+        String nonce = saved.substring(0, saved.lastIndexOf('|'));
+        Long branchId = Long.valueOf(saved.substring(saved.lastIndexOf('|') + 1));
+        return findOrCreateMember(verifyIdToken(exchangeIdToken(login, code), login.getChannelId(), nonce), branchId);
     }
 
     @Override
@@ -86,23 +91,23 @@ public class LineLoginServiceImpl implements LineLoginService {
     }
 
     @Override
-    public Member loginWithLiff(String idToken) {
+    public Member loginWithLiff(String idToken, Long branchId) {
         // 驗證 ID token 只需要 channel ID，不需要 secret；LIFF 拿到的 ID token 沒有 nonce
         String channelId = props.getLogin().getChannelId();
         if (getLiffId() == null || !StringUtils.hasText(channelId)) {
             throw new BusinessException("尚未設定 LINE LIFF 登入");
         }
-        return findOrCreateMember(verifyIdToken(idToken, channelId, null));
+        return findOrCreateMember(verifyIdToken(idToken, channelId, null), branchService.requireActive(branchId).getId());
     }
 
     /** LINE 帳號已有會員就直接登入；第一次登入自動建立會員 */
-    private Member findOrCreateMember(JsonNode profile) {
+    private Member findOrCreateMember(JsonNode profile, Long branchId) {
         String lineUserId = profile.path("sub").asText(null);
         if (!StringUtils.hasText(lineUserId)) {
             throw new BusinessException("無法取得 LINE 帳號資訊");
         }
 
-        Member member = memberRepository.findByLineUserId(lineUserId).orElse(null);
+        Member member = memberRepository.findByBranchIdAndLineUserId(branchId, lineUserId).orElse(null);
         if (member != null) {
             if (member.getStatus() == 0) {
                 throw new BusinessException("此帳號已被停用");
@@ -113,7 +118,8 @@ public class LineLoginServiceImpl implements LineLoginService {
         // Email / 手機 LINE 不提供，留空讓會員之後在個人資料補填；
         // 密碼給一組沒人知道的隨機值，這種帳號只能用 LINE 登入
         Member created = Member.builder()
-                .username(newUsername(lineUserId))
+                .branchId(branchId)
+                .username(newUsername(branchId, lineUserId))
                 .password(passwordEncoder.encode(randomToken()))
                 .realName(truncate(profile.path("name").asText(null), 50))
                 .avatarUrl(truncate(profile.path("picture").asText(null), 500))
@@ -124,10 +130,10 @@ public class LineLoginServiceImpl implements LineLoginService {
     }
 
     /** 帳號取 LINE userId 的前 10 碼（U 開頭後面是 32 碼十六進位）；萬一撞名就用完整 userId */
-    private String newUsername(String lineUserId) {
+    private String newUsername(Long branchId, String lineUserId) {
         String shortId = lineUserId.length() > 11 ? lineUserId.substring(1, 11) : lineUserId;
         String username = USERNAME_PREFIX + shortId.toLowerCase();
-        return memberRepository.existsByUsername(username) ? USERNAME_PREFIX + lineUserId : username;
+        return memberRepository.existsByBranchIdAndUsername(branchId, username) ? USERNAME_PREFIX + lineUserId : username;
     }
 
     // ------------------------------------------------------------------ LINE API

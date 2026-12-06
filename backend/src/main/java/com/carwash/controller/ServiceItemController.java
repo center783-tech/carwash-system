@@ -1,5 +1,8 @@
 package com.carwash.controller;
 
+import com.carwash.security.AccessGuard;
+import com.carwash.security.UserPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.carwash.controller.dto.ServiceItemRequest;
 import com.carwash.controller.dto.ServiceItemResponse;
 import com.carwash.entity.ServiceItem;
@@ -24,22 +27,39 @@ public class ServiceItemController {
     private final ServiceItemService serviceItemService;
 
     @PostMapping
-    public ApiResponse<ServiceItemResponse> create(@Valid @RequestBody ServiceItemRequest req) {
+    public ApiResponse<ServiceItemResponse> create(@Valid @RequestBody ServiceItemRequest req,
+                                                   @AuthenticationPrincipal UserPrincipal principal) {
         ServiceItem item = toEntity(req);
+        item.setBranchId(AccessGuard.writeBranch(principal, req.getBranchId()));
         return ApiResponse.success("新增服務項目成功", toResponse(serviceItemService.create(item, req.getBundleItemIds())));
     }
 
     @GetMapping
-    public ApiResponse<List<ServiceItemResponse>> list(@RequestParam(required = false) String category) {
+    public ApiResponse<List<ServiceItemResponse>> list(@RequestParam(required = false) String category,
+                                                       @RequestParam(required = false) Long branchId,
+                                                       @AuthenticationPrincipal UserPrincipal principal) {
+        Long branch = AccessGuard.publicBranch(principal, branchId);
         List<ServiceItem> items = (category != null)
-                ? serviceItemService.listByCategory(category)
-                : serviceItemService.listActive();
+                ? serviceItemService.listByCategory(branch, category)
+                : serviceItemService.listActive(branch);
         return ApiResponse.success(toResponses(items));
     }
 
+    /** 新分店複製另一間分店的服務項目（僅限總部 ADMIN） */
+    @PostMapping("/copy-from-branch")
+    public ApiResponse<Integer> copyFromBranch(@RequestParam Long sourceBranchId, @RequestParam Long targetBranchId,
+                                               @AuthenticationPrincipal UserPrincipal principal) {
+        if (!AccessGuard.isHeadquarters(principal)) {
+            throw new org.springframework.security.access.AccessDeniedException("只有總部可以複製服務項目");
+        }
+        int count = serviceItemService.copyFromBranch(sourceBranchId, targetBranchId);
+        return ApiResponse.success("已複製 " + count + " 個服務項目", count);
+    }
+
     @GetMapping("/admin/all")
-    public ApiResponse<List<ServiceItemResponse>> listAllForAdmin() {
-        return ApiResponse.success(toResponses(serviceItemService.listAll()));
+    public ApiResponse<List<ServiceItemResponse>> listAllForAdmin(@RequestParam(required = false) Long branchId,
+                                                                  @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.success(toResponses(serviceItemService.listAll(AccessGuard.scopeBranch(principal, branchId))));
     }
 
     @GetMapping("/{id}")
@@ -48,13 +68,16 @@ public class ServiceItemController {
     }
 
     @PutMapping("/{id}")
-    public ApiResponse<ServiceItemResponse> update(@PathVariable Long id, @Valid @RequestBody ServiceItemRequest req) {
+    public ApiResponse<ServiceItemResponse> update(@PathVariable Long id, @Valid @RequestBody ServiceItemRequest req,
+                                                   @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, serviceItemService.getById(id).getBranchId());
         ServiceItem updates = toEntity(req);
         return ApiResponse.success("更新成功", toResponse(serviceItemService.update(id, updates, req.getBundleItemIds())));
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<Void> delete(@PathVariable Long id) {
+    public ApiResponse<Void> delete(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        AccessGuard.requireBranch(principal, serviceItemService.getById(id).getBranchId());
         serviceItemService.delete(id);
         return ApiResponse.success("下架成功", null);
     }

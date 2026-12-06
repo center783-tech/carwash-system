@@ -72,13 +72,13 @@ class StaffOrderServiceTest {
     }
 
     private void operatorExists() {
-        when(employeeRepository.existsById(9L)).thenReturn(true);
+        when(employeeRepository.existsByIdAndBranchId(9L, 1L)).thenReturn(true);
     }
 
     @Test
     void payRejectsNonCash() {
         operatorExists();
-        assertThatThrownBy(() -> service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CREDIT_CARD, new BigDecimal("250"), 9L)))
+        assertThatThrownBy(() -> service.pay(1L, 1L, new StaffOrderRequests.Pay(PaymentMethod.CREDIT_CARD, new BigDecimal("250"), 9L)))
                 .isInstanceOf(BusinessException.class).hasMessage("現場僅收現金");
     }
 
@@ -86,7 +86,7 @@ class StaffOrderServiceTest {
     void payRejectsWrongAmount() {
         operatorExists();
         when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
-        assertThatThrownBy(() -> service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("300"), 9L)))
+        assertThatThrownBy(() -> service.pay(1L, 1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("300"), 9L)))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("不符");
     }
 
@@ -94,10 +94,10 @@ class StaffOrderServiceTest {
     void payRecordsPayableAmountAndCannotBePaidTwice() {
         operatorExists();
         when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
-        service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("250"), 9L));
+        service.pay(1L, 1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("250"), 9L));
         assertThat(order.getPaidAmount()).isEqualByComparingTo("250");
         assertThat(order.getPaidAt()).isNotNull();
-        assertThatThrownBy(() -> service.pay(1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("250"), 9L)))
+        assertThatThrownBy(() -> service.pay(1L, 1L, new StaffOrderRequests.Pay(PaymentMethod.CASH, new BigDecimal("250"), 9L)))
                 .isInstanceOf(BusinessException.class).hasMessage("訂單已收款");
     }
 
@@ -110,14 +110,14 @@ class StaffOrderServiceTest {
         when(serviceItemRepository.findById(2L)).thenReturn(Optional.of(wax));
         when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
 
-        var res = service.create(new StaffOrderRequests.Create("abc-1", null, List.of(2L, 1L, 2L), null, null, 9L));
+        var res = service.create(1L, new StaffOrderRequests.Create("abc-1", null, List.of(2L, 1L, 2L), null, null, 9L));
 
         assertThat(res.serviceIds()).containsExactly(1L, 2L);
         assertThat(res.serviceName()).isEqualTo("洗車、打蠟");
         assertThat(res.amount()).isEqualByComparingTo("800");
 
         when(serviceItemRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.create(new StaffOrderRequests.Create("abc-1", null, List.of(1L, 99L), null, null, 9L)))
+        assertThatThrownBy(() -> service.create(1L, new StaffOrderRequests.Create("abc-1", null, List.of(1L, 99L), null, null, 9L)))
                 .isInstanceOf(com.carwash.exception.ResourceNotFoundException.class);
     }
 
@@ -125,19 +125,19 @@ class StaffOrderServiceTest {
     void listBetweenResolvesOperatorNames_andValidatesRange() {
         order.setOperatedByEmployeeId(9L);
         LocalDate day = LocalDate.now();
-        when(orderRepository.findActiveBetween(day, day)).thenReturn(List.of(order));
+        when(orderRepository.findActiveBetween(day, day, 1L)).thenReturn(List.of(order));
         when(employeeRepository.findAllById(List.of(9L)))
                 .thenReturn(List.of(com.carwash.entity.Employee.builder().id(9L).name("小王").build()));
 
-        var rows = service.listBetween(day, day);
+        var rows = service.listBetween(1L, day, day);
 
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).operatorName()).isEqualTo("小王");
         assertThat(rows.get(0).serviceName()).isEqualTo("洗車");
         assertThat(rows.get(0).payableAmount()).isEqualByComparingTo("250");
 
-        assertThatThrownBy(() -> service.listBetween(day, day.minusDays(1))).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.listBetween(day, day.plusYears(1).plusDays(1))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.listBetween(1L, day, day.minusDays(1))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.listBetween(1L, day, day.plusYears(1).plusDays(1))).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -150,10 +150,10 @@ class StaffOrderServiceTest {
     void statusMustAdvanceOneStepAndNeedsPaymentToComplete() {
         operatorExists();
         when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
-        assertThatThrownBy(() -> service.changeStatus(1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.COMPLETED, 9L)))
+        assertThatThrownBy(() -> service.changeStatus(1L, 1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.COMPLETED, 9L)))
                 .isInstanceOf(BusinessException.class);
-        service.changeStatus(1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.IN_PROGRESS, 9L));
-        assertThatThrownBy(() -> service.changeStatus(1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.COMPLETED, 9L)))
+        service.changeStatus(1L, 1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.IN_PROGRESS, 9L));
+        assertThatThrownBy(() -> service.changeStatus(1L, 1L, new StaffOrderRequests.ChangeStatus(WalkInOrderStatus.COMPLETED, 9L)))
                 .hasMessage("訂單尚未收款，不能完成");
     }
 
@@ -161,12 +161,12 @@ class StaffOrderServiceTest {
     void completedOrderCannotBeDeleted_andDeleteIsSoft() {
         operatorExists();
         when(orderRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(order));
-        service.delete(1L, 9L);
+        service.delete(1L, 1L, 9L);
         assertThat(order.isDeleted()).isTrue();
 
         order.setDeleted(false);
         order.setStatus(WalkInOrderStatus.COMPLETED);
-        assertThatThrownBy(() -> service.delete(1L, 9L)).hasMessage("已完成的訂單不能修改或刪除");
+        assertThatThrownBy(() -> service.delete(1L, 1L, 9L)).hasMessage("已完成的訂單不能修改或刪除");
     }
 
     // ---------------- 現場單和線上預約共用車位 ----------------
@@ -189,7 +189,7 @@ class StaffOrderServiceTest {
         operatorExists();
         when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash30()));
         ParkingZone a = zone(1L, "A區", 1), b = zone(2L, "B區", 1);
-        when(parkingZoneRepository.findByStatusOrderByIdAsc(1)).thenReturn(List.of(a, b));
+        when(parkingZoneRepository.findByBranchIdAndStatusOrderByIdAsc(1L, 1)).thenReturn(List.of(a, b));
         when(parkingZoneRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(a));
         when(parkingZoneRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(b));
         // A 區被線上預約佔滿，B 區有空
@@ -197,7 +197,7 @@ class StaffOrderServiceTest {
                 .thenAnswer(i -> i.getArgument(0).equals(1L) ? 1L : 0L);
         when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
 
-        var res = service.create(createReq(null, null, null, null));
+        var res = service.create(1L, createReq(null, null, null, null));
 
         assertThat(res.zoneId()).isEqualTo(2L);
         assertThat(res.estimatedEndTime()).isEqualTo(StaffOrderService.endOf(res.time(), 30));
@@ -208,16 +208,16 @@ class StaffOrderServiceTest {
         operatorExists();
         when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash30()));
         ParkingZone a = zone(1L, "A區", 1);
-        when(parkingZoneRepository.findByStatusOrderByIdAsc(1)).thenReturn(List.of(a));
+        when(parkingZoneRepository.findByBranchIdAndStatusOrderByIdAsc(1L, 1)).thenReturn(List.of(a));
         when(parkingZoneRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(a));
         when(orderRepository.countOccupyingZone(eq(1L), any(), any(), anyLong())).thenReturn(1L);
 
-        assertThatThrownBy(() -> service.create(createReq(null, null, null, null)))
+        assertThatThrownBy(() -> service.create(1L, createReq(null, null, null, null)))
                 .isInstanceOf(ConfirmRequiredException.class).hasMessageContaining("已滿");
         verify(orderRepository, never()).save(any());
 
         when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
-        var res = service.create(createReq(null, null, true, null));
+        var res = service.create(1L, createReq(null, null, true, null));
         assertThat(res.zoneId()).isEqualTo(1L);
     }
 
@@ -228,7 +228,7 @@ class StaffOrderServiceTest {
         when(employeeRepository.findById(5L)).thenReturn(Optional.of(Employee.builder().id(5L).name("小王").build()));
         when(reservationRepository.countEmployeeActiveOverlapping(eq(5L), any(), any(), any())).thenReturn(1L);
 
-        assertThatThrownBy(() -> service.create(createReq(null, 5L, null, null)))
+        assertThatThrownBy(() -> service.create(1L, createReq(null, 5L, null, null)))
                 .isInstanceOf(ConfirmRequiredException.class).hasMessageContaining("小王");
     }
 
@@ -238,7 +238,7 @@ class StaffOrderServiceTest {
         order.setEstimatedEndTime(LocalTime.NOON.plusMinutes(30));
         when(orderRepository.findByClientRequestId("tab-1")).thenReturn(Optional.of(order));
 
-        var res = service.create(createReq(null, null, null, "tab-1"));
+        var res = service.create(1L, createReq(null, null, null, "tab-1"));
 
         assertThat(res.id()).isEqualTo(1L);
         verify(orderRepository, never()).save(any());
@@ -249,10 +249,10 @@ class StaffOrderServiceTest {
         operatorExists();
         when(serviceItemRepository.findById(1L)).thenReturn(Optional.of(wash30()));
         Member m = Member.builder().id(7L).username("amy").realName("王小美").build();
-        when(customerService.findMember("ABC-1", null)).thenReturn(Optional.of(m));
+        when(customerService.findMember(1L, "ABC-1", null)).thenReturn(Optional.of(m));
         when(orderRepository.save(any(WalkInOrder.class))).thenAnswer(i -> i.getArgument(0));
 
-        var res = service.create(createReq(null, null, null, null));
+        var res = service.create(1L, createReq(null, null, null, null));
 
         assertThat(res.memberId()).isEqualTo(7L);
         assertThat(res.memberName()).isEqualTo("王小美");

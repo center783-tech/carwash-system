@@ -11,6 +11,12 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     List<Employee> findByStatus(Integer status);
 
+    List<Employee> findByBranchId(Long branchId);
+
+    boolean existsByIdAndBranchId(Long id, Long branchId);
+
+    List<Employee> findByBranchIdAndStatus(Long branchId, Integer status);
+
     /** 建立預約指定員工時先鎖住，避免兩筆預約同時排到同一位員工的重疊時段 */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Employee e WHERE e.id = :id")

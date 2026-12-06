@@ -33,6 +33,18 @@ public class Reservation {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 所屬分店（預設 1 = 總店） */
+    @Column(name = "branch_id", nullable = false)
+    @Builder.Default
+    private Long branchId = 1L;
+
+    /** 所屬分店（唯讀關聯，只用來顯示分店名稱；寫入一律用 branchId） */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "branch_id", insertable = false, updatable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private Branch branch;
+
     /** 樂觀鎖：兩個人同時修改同一筆時，後存的會失敗（GlobalExceptionHandler 回「資料已被其他人修改」），不會默默蓋掉 */
     @Version
     private Long version;
