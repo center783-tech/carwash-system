@@ -10,3 +10,12 @@ backups/
 
 # AI 助手的工作說明與進度紀錄，只留在本機
 AGENTS.md
+
+# Claude Design 設計系統產生的暫存檔（只在專案根目錄）
+/ds/
+/test/
+/up/
+/gen.mjs
+/mkicons.mjs
+/render.mjs
+/filelist.json

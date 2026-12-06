@@ -41,13 +41,9 @@ class BranchAdminServiceTest {
     private AdminServiceImpl adminService;
 
     @Test
-    void headquartersAccountHasNoBranchButOthersNeedOne() {
-        when(adminRepository.findByUsername("boss")).thenReturn(Optional.empty());
-        when(passwordEncoder.encode(any())).thenReturn("enc");
-        when(adminRepository.save(any(Admin.class))).thenAnswer(i -> i.getArgument(0));
-
-        Admin hq = adminService.createAccount("boss", "Pass1234", AdminRole.ADMIN, 2L);
-        assertThat(hq.getBranchId()).isNull();
+    void headquartersAccountCannotBeCreatedAndOthersNeedBranch() {
+        assertThatThrownBy(() -> adminService.createAccount("boss", "Pass1234", AdminRole.ADMIN, null))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("總部管理員");
 
         assertThatThrownBy(() -> adminService.createAccount("shop", "Pass1234", AdminRole.MANAGER, null))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("所屬分店");
