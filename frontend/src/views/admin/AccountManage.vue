@@ -53,8 +53,8 @@
               <el-option v-for="(label, value) in roleOptions" :key="value" :label="label" :value="value" />
             </el-select>
           </el-form-item>
-          <!-- 總部帳號不屬於任何分店；店長建立帳號時固定是自己的分店，不用選 -->
-          <el-form-item v-if="authStore.isHeadquarters && form.role !== 'ADMIN'" label="分店" prop="branchId">
+          <!-- 店長建立帳號時固定是自己的分店，不用選 -->
+          <el-form-item v-if="authStore.isHeadquarters" label="分店" prop="branchId">
             <el-select v-model="form.branchId" placeholder="請選擇分店" style="width: 100%">
               <el-option v-for="b in branches" :key="b.id" :label="b.name" :value="b.id" />
             </el-select>
@@ -91,11 +91,10 @@ const formRef = ref(null)
 const branches = ref([])
 const form = reactive({ username: '', password: '', role: 'EMPLOYEE', branchId: null })
 
-// 店長只能建立後台人員與員工；總部可以建立全部角色
+// 店長只能建立後台人員與員工；總部可再建立店長；總部管理員不開放從後台建立
 const roleOptions = computed(() => {
-  if (authStore.isHeadquarters) return ROLE_LABEL
-  const { STAFF, EMPLOYEE } = ROLE_LABEL
-  return { STAFF, EMPLOYEE }
+  const { MANAGER, STAFF, EMPLOYEE } = ROLE_LABEL
+  return authStore.isHeadquarters ? { MANAGER, STAFF, EMPLOYEE } : { STAFF, EMPLOYEE }
 })
 
 function branchName(id) {
@@ -131,7 +130,7 @@ async function handleSave() {
   await formRef.value.validate()
   saving.value = true
   try {
-    await createAccount({ ...form, branchId: form.role === 'ADMIN' ? null : form.branchId })
+    await createAccount({ ...form })
     ElMessage.success('帳號建立成功')
     dialogVisible.value = false
     await fetchAccounts()

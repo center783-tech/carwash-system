@@ -50,14 +50,15 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional
     public Admin createAccount(String username, String rawPassword, AdminRole role, Long branchId) {
-        // 只有總部 ADMIN 不屬於任何分店；店長、員工一定要掛在某間分店
-        Long targetBranch = null;
-        if (role != AdminRole.ADMIN) {
-            if (branchId == null) {
-                throw new BusinessException("請選擇所屬分店");
-            }
-            targetBranch = branchService.requireActive(branchId).getId();
+        // 總部 ADMIN 權限最大（看得到所有分店），不開放從後台建立，需直接在資料庫新增
+        if (role == AdminRole.ADMIN) {
+            throw new BusinessException("不能從後台建立總部管理員帳號");
         }
+        // 店長、員工一定要掛在某間分店
+        if (branchId == null) {
+            throw new BusinessException("請選擇所屬分店");
+        }
+        Long targetBranch = branchService.requireActive(branchId).getId();
         if (adminRepository.findByUsername(username).isPresent()) {
             throw new BusinessException("此帳號已存在");
         }
