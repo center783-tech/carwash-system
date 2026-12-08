@@ -45,9 +45,9 @@ import maintenanceImg from '@/assets/images/maintenance-engine.jpg'
 
 // category 要和服務頁的分類名稱一致；img 為 null 時用漸層底
 const items = [
-  { category: '洗車', en: 'WASH', img: washImg, position: '60% 50%', text: '泡沫沖洗、車身清潔，日常的灰塵與油垢一次帶走。' },
+  { category: '洗車', en: 'WASH', img: washImg, fit: 'height', position: '60% 50%', text: '泡沫沖洗、車身清潔，日常的灰塵與油垢一次帶走。' },
   { category: '美容', en: 'DETAILING', img: beautyImg, fit: 'height', position: '50% 50%', text: '打蠟、鍍膜與細部整理，讓車漆重回新車亮度。' },
-  { category: '保養', en: 'MAINTENANCE', img: maintenanceImg, position: '50% 50%', text: '引擎清潔與保養項目，看不到的地方也一起照顧。' }
+  { category: '保養', en: 'MAINTENANCE', img: maintenanceImg, fit: 'height', position: '50% 50%', text: '引擎清潔與保養項目，看不到的地方也一起照顧。' }
 ]
 
 const current = ref(null)
@@ -80,7 +80,7 @@ const current = ref(null)
   position: absolute;
   inset: 0;
   background-size: cover;
-  transition: transform 0.8s ease;
+  transition: transform 0.8s ease, filter 0.8s ease;
 }
 /* 高度剛好、不重複；左右空出來的地方由 --blur 墊底 */
 .panel__bg--fit {
@@ -99,7 +99,7 @@ const current = ref(null)
   background: linear-gradient(160deg, #11507a 0%, var(--g-deep, #10454f) 100%);
 }
 .panel--active .panel__bg {
-  transform: scale(1.05);
+  transform: none;
 }
 /* 深色遮罩讓白字看得清楚 */
 .panel::after {
@@ -110,7 +110,11 @@ const current = ref(null)
   transition: background 0.8s ease;
 }
 .panel--active::after {
-  background: linear-gradient(90deg, rgba(10, 30, 36, 0.82) 0%, rgba(10, 30, 36, 0.45) 60%, rgba(10, 30, 36, 0.2) 100%);
+  background: linear-gradient(90deg, rgba(10, 30, 36, 0.4) 0%, rgba(10, 30, 36, 0.08) 60%, rgba(10, 30, 36, 0) 100%);
+}
+/* 展開（滑鼠移入）時圖片提亮 */
+.panel--active .panel__bg:not(.panel__bg--blur) {
+  filter: brightness(1.3);
 }
 
 /* 收合時右下角的直排英文 */
