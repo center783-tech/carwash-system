@@ -6,11 +6,17 @@
 
     <BranchSelect compact :locked="authStore.isLoggedIn" reload class="nav__branch" />
     <span v-if="authStore.isLoggedIn" class="nav__user">{{ authStore.username }}</span>
-    <button v-if="authStore.isLoggedIn" type="button" class="nav__logout" @click="handleLogout">登出</button>
+    <button v-if="authStore.isLoggedIn" type="button" class="nav__logout" @click="handleLogout">
+      <svg class="nav__logout-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+        <path d="M16 17l5-5-5-5" />
+        <path d="M21 12H9" />
+      </svg>
+      <span class="nav__logout-text">登出</span>
+    </button>
     <button v-else type="button" class="nav__login" @click="go('/login')">立即登入</button>
     <button type="button" class="nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
       <span class="nav__menu-icon" />
-      選單
     </button>
 
     <el-drawer v-model="menuOpen" direction="rtl" :size="drawerSize" :with-header="false" class="nav-drawer">
@@ -18,6 +24,11 @@
         <div class="menu__top">
           <strong>選單</strong>
           <button type="button" class="menu__close" aria-label="關閉選單" @click="menuOpen = false">✕</button>
+        </div>
+
+        <div v-if="authStore.isLoggedIn" class="menu__user">
+          <span class="menu__user-label">目前登入</span>
+          <strong class="menu__user-name">{{ authStore.username }}</strong>
         </div>
 
         <nav class="menu__list" @click="menuOpen = false">
@@ -109,16 +120,43 @@ function handleLogout() {
 }
 
 .nav__logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 18px;
   font: inherit;
   font-size: 15px;
+  letter-spacing: 0.04em;
   color: var(--ink);
   background: transparent;
-  border: 1px solid var(--ink);
+  border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.nav__logout-icon {
+  transition: transform 0.2s ease;
+}
+.nav__logout:hover {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.nav__logout:hover .nav__logout-icon {
+  transform: translateX(2px);
+}
+.nav__logout:focus-visible {
+  outline: 2px solid var(--rinse-deep);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav__logout,
+  .nav__logout-icon {
+    transition: none;
+  }
 }
 
 /* 未登入時的主要動作，用品牌色實心按鈕跟「選單」區隔 */
@@ -142,9 +180,10 @@ function handleLogout() {
 .nav__menu-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 14px;
   font: inherit;
   font-size: 15px;
   color: var(--ink);
@@ -239,10 +278,50 @@ function handleLogout() {
   margin: 0 !important;
 }
 
+.menu__user {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  background: var(--paper-dim);
+  border-radius: 12px;
+}
+.menu__user-label {
+  font-size: 12px;
+  color: var(--ink-soft, var(--ink));
+  opacity: 0.7;
+}
+.menu__user-name {
+  color: var(--ink);
+  word-break: break-all;
+}
+
 @media (max-width: 760px) {
   .nav {
-    gap: 10px;
+    gap: 8px;
     padding: 12px var(--nav-right, 16px) 12px var(--nav-left, 16px);
+  }
+  /* 手機寬度不夠：登出只留圖示，空間讓給使用者名稱；完整資訊在選單裡 */
+  .nav__logout {
+    padding: 0 12px;
+  }
+  .nav__logout-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .nav__brand {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+  .nav__user {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 28vw;
+    font-size: 14px;
   }
   .nav__login {
     padding: 0 14px;

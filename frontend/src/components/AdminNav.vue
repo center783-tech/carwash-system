@@ -19,10 +19,16 @@
     <span v-else-if="ownBranchName" class="admin-nav__user">{{ ownBranchName }}</span>
 
     <span v-if="authStore.username" class="admin-nav__user">{{ authStore.username }}</span>
-    <button type="button" class="admin-nav__logout" @click="handleLogout">登出</button>
+    <button type="button" class="admin-nav__logout" @click="handleLogout">
+      <svg class="admin-nav__logout-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+        <path d="M16 17l5-5-5-5" />
+        <path d="M21 12H9" />
+      </svg>
+      <span class="admin-nav__logout-text">登出</span>
+    </button>
     <button type="button" class="admin-nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
       <span class="admin-nav__menu-icon" />
-      選單
     </button>
 
     <el-drawer v-model="menuOpen" direction="rtl" :size="drawerSize" :with-header="false">
@@ -30,6 +36,13 @@
         <div class="menu__top">
           <strong>後台選單</strong>
           <button type="button" class="menu__close" aria-label="關閉選單" @click="menuOpen = false">✕</button>
+        </div>
+
+        <div v-if="authStore.username" class="menu__user">
+          <span class="menu__user-label">目前登入</span>
+          <strong class="menu__user-name">{{ authStore.username }}</strong>
+          <span v-if="authStore.isHeadquarters" class="menu__user-label">總部</span>
+          <span v-else-if="ownBranchName" class="menu__user-label">{{ ownBranchName }}</span>
         </div>
 
         <nav class="menu__list" @click="menuOpen = false">
@@ -139,24 +152,52 @@ function handleLogout() {
 }
 
 .admin-nav__logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 18px;
   font: inherit;
   font-size: 15px;
+  letter-spacing: 0.04em;
   color: var(--paper);
   background: transparent;
   border: 1px solid #b7c4c9;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.admin-nav__logout-icon {
+  transition: transform 0.2s ease;
+}
+.admin-nav__logout:hover {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--paper);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+.admin-nav__logout:hover .admin-nav__logout-icon {
+  transform: translateX(2px);
+}
+.admin-nav__logout:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav__logout,
+  .admin-nav__logout-icon {
+    transition: none;
+  }
 }
 
 .admin-nav__menu-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 14px;
   font: inherit;
   font-size: 15px;
   color: var(--paper);
@@ -242,9 +283,52 @@ function handleLogout() {
   margin-top: 16px;
 }
 
+.menu__user {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  background: var(--paper-dim);
+  border-radius: 12px;
+}
+.menu__user-label {
+  font-size: 12px;
+  color: var(--ink);
+  opacity: 0.7;
+}
+.menu__user-name {
+  color: var(--ink);
+  word-break: break-all;
+}
+
 @media (max-width: 760px) {
   .admin-nav {
+    gap: 8px;
     padding: 12px var(--nav-right, 16px) 12px var(--nav-left, 16px);
+  }
+  /* 手機寬度不夠：登出只留圖示，空間讓給分店與帳號；完整資訊在選單裡 */
+  .admin-nav__logout {
+    padding: 0 12px;
+  }
+  .admin-nav__logout-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .admin-nav__brand {
+    font-size: 16px;
+  }
+  .admin-nav__branch {
+    width: 112px;
+  }
+  .admin-nav__user {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 22vw;
+    font-size: 14px;
   }
 }
 </style>
