@@ -1,4 +1,4 @@
-services.value = await listServices()<template>
+<template>
   <div class="page-container">
     <header class="page-header">
       <span class="eyebrow">SERVICES</span>
