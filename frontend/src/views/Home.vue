@@ -2,58 +2,45 @@
   <div class="home">
     <!-- ===== Hero ===== -->
     <section class="hero">
-      <div class="hero__photo" :style="{ backgroundImage: `url(${heroImg})` }" aria-hidden="true" />
+      <div class="hero__photo" ref="photoEl" :style="{ backgroundImage: `url(${heroImg})` }" aria-hidden="true" />
       <div class="hero__shade" aria-hidden="true" />
-      <div class="hero__bubbles" aria-hidden="true">
-        <span v-for="n in 10" :key="n" class="hero__bubble" :style="bubbleStyle(n)" />
-      </div>
 
       <div class="hero__text">
-        <span class="hero__badge">線上預約 · 免排隊</span>
+        <span class="hero__en hero__in" style="--d: 0.2s">CAR WASH &amp; CARE</span>
         <h1 class="hero__headline">
-          洗去塵囂，<br />
-          讓愛車<span class="hero__shine">重新發亮</span>。
+          <span class="hero__in" style="--d: 0.5s">洗去塵囂，</span>
+          <span class="hero__in" style="--d: 0.9s">讓愛車重新發亮。</span>
         </h1>
-        <p class="hero__sub">
-          線上預約洗車、打蠟、鍍膜與保養，選好時段直接開車過來，
-          不用現場排隊等候。
+        <p class="hero__sub hero__in" style="--d: 1.3s">
+          線上預約洗車、打蠟、鍍膜與保養，選好時段直接開車過來，不用現場排隊等候。
         </p>
-        <div class="hero__actions">
-          <router-link to="/services">
-            <el-button type="primary" size="large" round>瀏覽服務項目</el-button>
-          </router-link>
-          <router-link to="/register">
-            <el-button size="large" round plain>會員註冊</el-button>
-          </router-link>
-          <a href="#about" class="hero__link">認識我們 ↓</a>
+        <div class="hero__actions hero__in" style="--d: 1.6s">
+          <router-link to="/services" class="btn btn--lime">瀏覽服務項目</router-link>
+          <router-link to="/register" class="btn btn--line">會員註冊</router-link>
         </div>
-        <ul class="hero__chips">
-          <li>泡沫沖洗</li>
-          <li>手工打蠟</li>
-          <li>長效鍍膜</li>
-        </ul>
       </div>
 
-      <svg class="hero__wave" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0,30 C240,70 480,0 720,28 C960,56 1200,6 1440,32 L1440,60 L0,60 Z" fill="#f3f6f6" />
-      </svg>
+      <a href="#services" class="hero__scroll" aria-label="往下捲動">
+        <span>SCROLL</span>
+        <i />
+      </a>
     </section>
 
     <!-- ===== 數字亮點 ===== -->
     <section class="stats">
-      <div class="stat">
+      <div class="stat reveal">
         <span class="stat__value">{{ stats.count }}</span>
         <span class="stat__label">種服務項目</span>
       </div>
-      <div class="stat">
+      <div class="stat reveal" style="transition-delay: 100ms">
         <span class="stat__value">{{ stats.fastest }}</span>
         <span class="stat__label">最快完工時長</span>
       </div>
-      <div class="stat">
+      <div class="stat reveal" style="transition-delay: 200ms">
         <span class="stat__value">線上付款</span>
         <span class="stat__label">免現場等候結帳</span>
       </div>
-      <div class="stat">
+      <div class="stat reveal" style="transition-delay: 300ms">
         <span class="stat__value">會員優惠券</span>
         <span class="stat__label">老客戶回訪更划算</span>
       </div>
@@ -63,52 +50,55 @@
     <WeatherStrip />
 
     <!-- ===== 熱門服務 ===== -->
-    <section class="section">
+    <section id="services" class="section">
       <div class="section__head reveal">
-        <span class="eyebrow">OUR SERVICES</span>
-        <h2>從日常清潔到深度美容</h2>
+        <span class="eyebrow">SERVICE</span>
+        <h2>服務項目</h2>
         <p>不管是日常洗去灰塵，還是想讓車漆重回新車亮度，都能找到適合的項目。</p>
       </div>
+
+      <ServiceAccordion class="section__accordion" />
 
       <div class="svc-grid">
         <template v-if="loadingServices">
           <div v-for="n in 3" :key="n" class="svc svc--skeleton" />
         </template>
         <router-link
-          v-for="item in featured"
+          v-for="(item, i) in featured"
           :key="item.id"
           :to="{ path: '/reservations/create', query: { serviceId: item.id } }"
           class="svc reveal"
+          :style="{ transitionDelay: (i % 3) * 120 + 'ms' }"
         >
+          <span class="svc__no">{{ String(i + 1).padStart(2, '0') }}</span>
           <div class="svc__icon"><ServiceIcon :name="item.name" :category="item.category" /></div>
           <span v-if="item.category" class="svc__tag">{{ item.category }}</span>
           <h3>{{ item.name }}</h3>
           <p>{{ item.description }}</p>
           <div class="svc__meta">
-            <span class="price-tag">NT$ {{ item.price }}</span>
+            <span class="svc__price">NT$ {{ item.price }}</span>
             <span>約 {{ item.durationMinutes }} 分鐘</span>
           </div>
+          <span class="svc__more">VIEW MORE <b>→</b></span>
         </router-link>
       </div>
 
       <div class="section__more reveal">
-        <router-link to="/services">
-          <el-button round plain>查看全部服務 →</el-button>
-        </router-link>
+        <router-link to="/services" class="btn btn--dark">查看全部服務</router-link>
       </div>
     </section>
 
     <!-- ===== 預約流程 ===== -->
     <section id="about" class="section section--tint">
       <div class="section__head reveal">
-        <span class="eyebrow">HOW IT WORKS</span>
-        <h2>四步驟，輕鬆搞定洗車</h2>
+        <span class="eyebrow">PROCESS</span>
+        <h2>預約流程</h2>
         <p>把傳統洗車場常見的現場排隊、打電話問時段，整個搬到線上。</p>
       </div>
 
       <ol class="steps">
-        <li v-for="(s, i) in steps" :key="s.title" class="step reveal" :style="{ transitionDelay: i * 90 + 'ms' }">
-          <div class="step__num">{{ i + 1 }}</div>
+        <li v-for="(s, i) in steps" :key="s.title" class="step reveal" :style="{ transitionDelay: i * 120 + 'ms' }">
+          <div class="step__num">{{ String(i + 1).padStart(2, '0') }}</div>
           <h3>{{ s.title }}</h3>
           <p>{{ s.text }}</p>
         </li>
@@ -123,9 +113,9 @@
       </div>
 
       <div class="why-grid">
-        <div v-for="(w, i) in reasons" :key="w.title" class="why reveal" :style="{ transitionDelay: i * 80 + 'ms' }">
+        <div v-for="(w, i) in reasons" :key="w.title" class="why reveal" :style="{ transitionDelay: i * 100 + 'ms' }">
           <div class="why__icon">
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path v-for="p in w.paths" :key="p" :d="p" />
             </svg>
           </div>
@@ -138,19 +128,13 @@
     <!-- ===== CTA ===== -->
     <section class="cta reveal">
       <div class="cta__photo" :style="{ backgroundImage: `url(${ctaImg})` }" aria-hidden="true" />
-      <div class="cta__bubbles" aria-hidden="true">
-        <span v-for="n in 8" :key="n" class="hero__bubble" :style="bubbleStyle(n + 3)" />
-      </div>
       <div class="cta__body">
+        <span class="eyebrow eyebrow--light">RESERVE</span>
         <h2>今天就讓愛車煥然一新</h2>
         <p>註冊會員、新增愛車，三分鐘完成第一筆預約。</p>
         <div class="cta__actions">
-          <router-link to="/services">
-            <el-button type="warning" size="large" round>立即預約</el-button>
-          </router-link>
-          <router-link v-if="!authStore.isLoggedIn" to="/register">
-            <el-button size="large" round plain class="cta__ghost">免費註冊</el-button>
-          </router-link>
+          <router-link to="/services" class="btn btn--lime">立即預約</router-link>
+          <router-link v-if="!authStore.isLoggedIn" to="/register" class="btn btn--line">免費註冊</router-link>
         </div>
       </div>
     </section>
@@ -175,6 +159,7 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 import ctaImg from '@/assets/images/cta-foam-car.jpg'
 import ServiceIcon from '@/components/ServiceIcon.vue'
+import ServiceAccordion from '@/components/ServiceAccordion.vue'
 import WeatherStrip from '@/components/WeatherStrip.vue'
 import { listServices } from '@/api/service'
 import { useAuthStore } from '@/store/auth'
@@ -184,6 +169,7 @@ const authStore = useAuthStore()
 
 const services = ref([])
 const loadingServices = ref(true)
+const photoEl = ref(null)
 
 const featured = computed(() => services.value.slice(0, 6))
 
@@ -224,18 +210,6 @@ const reasons = [
   }
 ]
 
-// 背景泡泡的位置、大小、速度：用固定公式產生，避免每次重新整理都不一樣
-function bubbleStyle(n) {
-  const size = 10 + ((n * 7) % 5) * 6
-  return {
-    left: `${(n * 37) % 100}%`,
-    width: `${size}px`,
-    height: `${size}px`,
-    animationDelay: `${(n * 0.9) % 6}s`,
-    animationDuration: `${7 + ((n * 3) % 6)}s`
-  }
-}
-
 // 捲動到畫面時才淡入；使用者偏好減少動態時直接顯示
 let observer = null
 function setupReveal() {
@@ -259,8 +233,23 @@ function setupReveal() {
   targets.forEach((el) => observer.observe(el))
 }
 
+// Hero 背景視差：捲動時照片比頁面慢一點往上移
+let ticking = false
+function onScroll() {
+  if (ticking) return
+  ticking = true
+  requestAnimationFrame(() => {
+    const y = window.scrollY
+    if (photoEl.value && y < 900) photoEl.value.style.setProperty('--py', `${y * 0.25}px`)
+    ticking = false
+  })
+}
+
 onMounted(async () => {
   setupReveal()
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    window.addEventListener('scroll', onScroll, { passive: true })
+  }
   try {
     services.value = await listServices()
   } catch {
@@ -273,280 +262,380 @@ onMounted(async () => {
   setupReveal()
 })
 
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  window.removeEventListener('scroll', onScroll)
+})
 </script>
 
 <style scoped>
+/* 首頁專用配色：深青綠＋萊姆綠＋淺灰（參考承園景觀官網） */
 .home {
-  background: var(--paper);
+  --g-deep: #10454f;
+  --g-mid: #9fb5b9;
+  --g-pale: #cfdadc;
+  --g-lime: #9ac504;
+  --g-lime-soft: #e1eeb4;
+  --g-bg: #f4f4f4;
+  --g-sky: #e3f0fb; /* 服務卡片底色：淺藍 */
+  --g-text: #333;
+  --g-sub: #666;
+  --serif: 'Noto Serif TC', serif;
+
+  background: #fff;
+  color: var(--g-text);
   overflow-x: hidden;
+}
+
+/* ---------- 按鈕 ---------- */
+.btn {
+  display: inline-block;
+  padding: 13px 34px;
+  font-size: 15px;
+  letter-spacing: 0.2em;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: 0.3s all ease-in;
+}
+.btn--lime {
+  background: var(--g-lime);
+  color: #fff;
+}
+.hero .btn--lime {
+  animation: btn-pulse 2.4s ease-out 3s infinite;
+}
+@keyframes btn-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(154, 197, 4, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 16px rgba(154, 197, 4, 0);
+  }
+}
+.btn--lime:hover {
+  background: #fff;
+  color: var(--g-deep);
+  transform: translateX(5px);
+}
+.btn--line {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.7);
+}
+.btn--line:hover {
+  background: #fff;
+  color: var(--g-deep);
+  transform: translateX(5px);
+}
+.btn--dark {
+  color: var(--g-deep);
+  border-color: var(--g-deep);
+}
+.btn--dark:hover {
+  background: var(--g-lime);
+  border-color: var(--g-lime);
+  color: #fff;
+  transform: translateX(5px);
 }
 
 /* ---------- Hero ---------- */
 .hero {
   position: relative;
-  background:
-    radial-gradient(900px 400px at 85% 10%, rgba(28, 124, 140, 0.35), transparent 60%),
-    radial-gradient(600px 300px at 0% 100%, rgba(232, 163, 61, 0.12), transparent 60%),
-    var(--ink);
-  color: var(--paper);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 40px;
-  padding: 96px 56px 130px;
-  min-height: 640px;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 120px 8vw 100px;
+  color: #fff;
   overflow: hidden;
+  background: var(--g-deep);
 }
-
-.hero__text {
-  position: relative;
-  z-index: 1;
-  max-width: 500px;
-}
-
-.hero__badge {
-  display: inline-block;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  color: var(--wax);
-  border: 1px solid rgba(232, 163, 61, 0.45);
-  background: rgba(232, 163, 61, 0.1);
-  padding: 4px 14px;
-  border-radius: 999px;
-  margin-bottom: 20px;
-}
-
-.hero__headline {
-  font-size: 44px;
-  line-height: 1.3;
-  margin: 0 0 20px;
-  color: var(--paper);
-}
-
-.hero__shine {
-  background: linear-gradient(100deg, #7fd0da 0%, #ffffff 45%, #e8a33d 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: shine-text 5s ease-in-out infinite;
-}
-@keyframes shine-text {
-  0%,
-  100% {
-    background-position: 0% 0;
-  }
-  50% {
-    background-position: 100% 0;
-  }
-}
-
-.hero__sub {
-  font-size: 16px;
-  line-height: 1.8;
-  color: #b7c4c9;
-  margin: 0 0 32px;
-  max-width: 38ch;
-}
-
-.hero__actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.hero__actions :deep(.el-button--large.is-plain) {
-  color: var(--paper);
-  border-color: #3f5563;
-  background: transparent;
-}
-.hero__actions :deep(.el-button--large.is-plain:hover) {
-  border-color: var(--rinse);
-  color: var(--rinse);
-}
-
-.hero__link {
-  color: #b7c4c9;
-  text-decoration: none;
-  font-size: 15px;
-}
-.hero__link:hover {
-  color: var(--wax);
-}
-
-.hero__chips {
-  list-style: none;
-  display: flex;
-  gap: 10px;
-  padding: 0;
-  margin: 28px 0 0;
-  flex-wrap: wrap;
-}
-.hero__chips li {
-  font-size: 13px;
-  color: #b7c4c9;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* 滿版車頭照片：車頭在右、左邊用暗色漸層壓住，讓標題文字清楚 */
 .hero__photo {
+  --py: 0px;
   position: absolute;
-  inset: 0;
+  inset: -40px 0;
   background-size: cover;
   background-position: 70% 40%;
   background-repeat: no-repeat;
+  transform: translateY(var(--py));
+  /* 照片緩慢放大縮小並微微飄移，來回不停 */
+  animation: slow-zoom 16s ease-in-out infinite alternate;
+}
+@keyframes slow-zoom {
+  from {
+    scale: 1;
+    translate: 0 0;
+  }
+  to {
+    scale: 1.14;
+    translate: -2% -1.5%;
+  }
 }
 .hero__shade {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgba(20, 32, 43, 0.96) 0%, rgba(20, 32, 43, 0.82) 30%, rgba(20, 32, 43, 0.28) 62%, rgba(20, 32, 43, 0.05) 100%),
-    linear-gradient(0deg, rgba(20, 32, 43, 0.55) 0%, transparent 35%);
+    linear-gradient(90deg, rgba(16, 69, 79, 0.88) 0%, rgba(16, 69, 79, 0.62) 45%, rgba(16, 69, 79, 0.2) 100%),
+    linear-gradient(0deg, rgba(10, 40, 46, 0.55) 0%, transparent 40%);
 }
 
-.hero__wave {
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  width: 100%;
-  height: 54px;
+.hero__text {
+  position: relative;
+  z-index: 1;
+  max-width: 620px;
+}
+.hero__en {
+  display: block;
+  font-size: 14px;
+  letter-spacing: 0.5em;
+  color: var(--g-lime-soft);
+  margin-bottom: 26px;
+}
+.hero__headline {
+  margin: 0 0 28px;
+  font-family: var(--serif);
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 1.6;
+  letter-spacing: 0.22em;
+  color: #fff;
+}
+.hero__headline span {
+  display: block;
+}
+/* 第二行標語有一道亮光反覆掃過 */
+.hero__headline span:last-child {
+  background: linear-gradient(100deg, #fff 0%, #fff 35%, var(--g-lime-soft) 50%, #fff 65%, #fff 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    hero-in 1.2s ease 0.9s forwards,
+    text-sweep 5s ease-in-out 2.4s infinite;
+}
+@keyframes text-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+  60%,
+  100% {
+    background-position: -100% 0;
+  }
+}
+.hero__sub {
+  max-width: 34em;
+  margin: 0 0 40px;
+  font-size: 16px;
+  line-height: 2;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.88);
+}
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
-/* 往上飄的背景泡泡（Hero 與 CTA 共用） */
-.hero__bubbles,
-.cta__bubbles {
+/* 進場：依序淡入並由上往下滑入（類似官網 fadeIn + pic_move） */
+.hero__in {
+  opacity: 0;
+  animation: hero-in 1.2s ease forwards;
+  animation-delay: var(--d, 0s);
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hero__scroll {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
+  left: 8vw;
+  bottom: 28px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  letter-spacing: 0.4em;
+  color: #fff;
+  text-decoration: none;
+}
+.hero__scroll i {
+  position: relative;
+  display: block;
+  width: 1px;
+  height: 56px;
+  background: rgba(255, 255, 255, 0.35);
   overflow: hidden;
 }
-.hero__bubble {
+.hero__scroll i::after {
+  content: '';
   position: absolute;
-  bottom: -40px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(127, 208, 218, 0.55);
-  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.35), rgba(63, 179, 194, 0.08));
-  opacity: 0;
-  animation: float-up linear infinite;
+  inset: 0;
+  background: var(--g-lime);
+  animation: scroll-line 2s ease-in-out infinite;
 }
-@keyframes float-up {
+@keyframes scroll-line {
   0% {
-    transform: translateY(0) translateX(0);
-    opacity: 0;
+    transform: translateY(-100%);
   }
-  10% {
-    opacity: 0.8;
-  }
+  60%,
   100% {
-    transform: translateY(-620px) translateX(18px);
-    opacity: 0;
+    transform: translateY(100%);
   }
 }
 
 /* ---------- Stats ---------- */
 .stats {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 28px 56px 36px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--g-deep);
+  color: #fff;
 }
 .stat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  text-align: center;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+.stat:last-child {
+  border-right: 0;
 }
 .stat__value {
-  font-family: var(--font-display);
-  font-size: 24px;
+  font-family: var(--serif);
+  font-size: 26px;
   font-weight: 700;
-  color: var(--rinse-deep);
+  letter-spacing: 0.12em;
+  color: var(--g-lime-soft);
 }
 .stat__label {
   font-size: 13px;
-  color: var(--ink-text-secondary);
+  letter-spacing: 0.2em;
+  color: var(--g-mid);
 }
 
 /* ---------- 區塊共用 ---------- */
 .section {
-  padding: 64px 56px;
+  padding: 110px 8vw;
 }
 .section--tint {
-  background: linear-gradient(180deg, #e9f1f2, var(--paper));
+  background: var(--g-bg);
 }
 .section__head {
+  position: relative;
   max-width: 640px;
-  margin-bottom: 36px;
+  margin-bottom: 56px;
+  padding-bottom: 28px;
+}
+.section__head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 56px;
+  height: 3px;
+  background: var(--g-lime);
 }
 .eyebrow {
   display: block;
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  color: var(--rinse);
-  font-weight: 700;
-  margin-bottom: 8px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.5em;
+  color: var(--g-lime);
+  margin-bottom: 12px;
+}
+.eyebrow--light {
+  color: var(--g-lime-soft);
 }
 .section__head h2 {
-  font-size: 30px;
-  margin: 0 0 12px;
+  margin: 0 0 16px;
+  font-size: 36px;
+  letter-spacing: 0.32em;
+  color: var(--g-deep);
 }
 .section__head p {
   margin: 0;
-  color: var(--ink-text-secondary);
-  line-height: 1.8;
+  line-height: 2;
+  letter-spacing: 0.06em;
+  color: var(--g-sub);
 }
 .section__more {
-  margin-top: 28px;
+  margin-top: 56px;
+  text-align: center;
+}
+
+/* 手風琴左右貼齊畫面，抵銷區塊的內距 */
+.section__accordion {
+  margin: 0 -8vw 72px;
 }
 
 /* ---------- 服務卡 ---------- */
 .svc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 28px;
 }
 .svc {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 24px;
-  background: #fff;
-  border: 1px solid var(--paper-dim);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
+  padding: 40px 32px 32px;
+  background: var(--g-sky);
+  border: 1px solid #c3dcf0;
   text-decoration: none;
   color: inherit;
   overflow: hidden;
-  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  transition: 0.3s all ease-in;
 }
-.svc::after {
+.svc::before {
   content: '';
   position: absolute;
-  inset: auto 0 0 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--rinse), var(--wax));
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.35s ease;
+  inset: 0;
+  /* hover 填色：深青綠往藍色偏一點 */
+  background: linear-gradient(160deg, #11507a 0%, #1a5fa0 100%);
+  transform: translateY(100%);
+  transition: transform 0.5s ease;
+  z-index: 0;
 }
-.svc:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 10px 28px rgba(20, 32, 43, 0.14);
-  border-color: var(--el-color-primary-light-5);
+.svc > * {
+  position: relative;
+  z-index: 1;
 }
-.svc:hover::after {
-  transform: scaleX(1);
+.svc:hover::before {
+  transform: translateY(0);
+}
+.svc__no {
+  position: absolute !important;
+  top: 14px;
+  left: 28px;
+  font-family: var(--serif);
+  font-size: 56px;
+  line-height: 1;
+  color: var(--g-pale);
+  transition: color 0.4s ease;
+}
+.svc:hover .svc__no {
+  color: rgba(255, 255, 255, 0.18);
 }
 .svc--skeleton {
-  min-height: 210px;
+  min-height: 260px;
   background: linear-gradient(100deg, #eef2f2 30%, #f8fafa 50%, #eef2f2 70%);
   background-size: 200% 100%;
   animation: skeleton 1.4s linear infinite;
+}
+.svc--skeleton::before {
+  display: none;
 }
 @keyframes skeleton {
   to {
@@ -557,47 +646,89 @@ onBeforeUnmount(() => observer?.disconnect())
   width: 52px;
   height: 52px;
   padding: 11px;
-  border-radius: 14px;
-  color: var(--rinse-deep);
-  background: var(--el-color-primary-light-9);
-  margin-bottom: 14px;
+  margin: 28px 0 18px;
   box-sizing: border-box;
-  transition: background 0.25s ease, color 0.25s ease;
+  color: var(--g-deep);
+  border: 1px solid var(--g-pale);
+  border-radius: 50%;
+  transition: 0.3s all ease-in;
 }
 .svc:hover .svc__icon {
-  background: var(--rinse);
-  color: #fff;
+  color: var(--g-lime-soft);
+  border-color: var(--g-lime);
 }
 .svc__tag {
-  position: absolute;
-  top: 24px;
-  right: 24px;
+  position: absolute !important;
+  top: 22px;
+  right: 22px;
   font-size: 12px;
-  color: var(--rinse-deep);
-  background: var(--el-color-primary-light-9);
-  padding: 2px 10px;
-  border-radius: 999px;
+  letter-spacing: 0.15em;
+  color: var(--g-deep);
+  border: 1px solid var(--g-pale);
+  padding: 2px 12px;
+  transition: 0.3s all ease-in;
+}
+.svc:hover .svc__tag {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
 }
 .svc h3 {
-  margin: 0 0 8px;
-  font-size: 18px;
+  margin: 0 0 10px;
+  font-size: 20px;
+  letter-spacing: 0.15em;
+  color: var(--g-deep);
+  transition: color 0.3s ease-in;
 }
 .svc p {
-  margin: 0 0 16px;
+  margin: 0 0 20px;
   flex: 1;
-  color: var(--ink-text-secondary);
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.9;
+  letter-spacing: 0.04em;
+  color: var(--g-sub);
+  transition: color 0.3s ease-in;
+}
+.svc:hover h3,
+.svc:hover p {
+  color: #fff;
 }
 .svc__meta {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  padding-top: 16px;
+  border-top: 1px solid var(--g-pale);
   font-size: 13px;
-  color: var(--ink-text-secondary);
+  color: var(--g-sub);
+  transition: 0.3s all ease-in;
 }
-.svc__meta .price-tag {
+.svc:hover .svc__meta {
+  color: var(--g-mid);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.svc__price {
+  font-family: var(--serif);
   font-size: 20px;
+  font-weight: 700;
+  color: var(--g-deep);
+  transition: color 0.3s ease-in;
+}
+.svc:hover .svc__price {
+  color: var(--g-lime);
+}
+.svc__more {
+  margin-top: 18px;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: var(--g-lime);
+}
+.svc__more b {
+  display: inline-block;
+  font-weight: 400;
+  transition: transform 0.3s ease-in;
+}
+.svc:hover .svc__more b {
+  transform: translateX(8px);
 }
 
 /* ---------- 流程 ---------- */
@@ -607,83 +738,94 @@ onBeforeUnmount(() => observer?.disconnect())
   margin: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
-  position: relative;
-}
-.steps::before {
-  content: '';
-  position: absolute;
-  top: 24px;
-  left: 12%;
-  right: 12%;
-  border-top: 2px dashed var(--el-color-primary-light-5);
+  gap: 40px;
 }
 .step {
   position: relative;
-  text-align: center;
+  padding-top: 28px;
+  border-top: 1px solid var(--g-mid);
+}
+.step::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 0;
+  height: 3px;
+  background: var(--g-lime);
+  transition: width 1s ease 0.4s;
+}
+.step.is-visible::before {
+  width: 56px;
 }
 .step__num {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 16px;
-  border-radius: 50%;
-  background: var(--rinse);
-  color: #fff;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 0 6px #e9f1f2;
+  margin-bottom: 14px;
+  font-family: var(--serif);
+  font-size: 44px;
+  line-height: 1;
+  color: var(--g-pale);
 }
 .step h3 {
-  margin: 0 0 8px;
-  font-size: 17px;
+  margin: 0 0 10px;
+  font-size: 18px;
+  letter-spacing: 0.2em;
+  color: var(--g-deep);
 }
 .step p {
   margin: 0;
-  color: var(--ink-text-secondary);
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.9;
+  letter-spacing: 0.04em;
+  color: var(--g-sub);
 }
 
 /* ---------- 為什麼選擇 ---------- */
 .why-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
+  gap: 0;
+  border: 1px solid var(--g-pale);
 }
 .why {
-  padding: 24px;
-  border-radius: var(--radius-md);
-  background: var(--ink);
-  color: var(--paper);
-  transition: transform 0.25s ease;
+  padding: 44px 28px;
+  border-right: 1px solid var(--g-pale);
+  transition: 0.4s all ease;
+}
+.why:last-child {
+  border-right: 0;
 }
 .why:hover {
-  transform: translateY(-4px);
+  background: var(--g-deep);
 }
 .why__icon {
   width: 44px;
   height: 44px;
-  color: var(--wax);
-  margin-bottom: 14px;
+  margin-bottom: 20px;
+  color: var(--g-lime);
 }
 .why__icon svg {
   width: 100%;
   height: 100%;
 }
 .why h3 {
-  margin: 0 0 8px;
-  font-size: 17px;
-  color: var(--paper);
+  margin: 0 0 12px;
+  font-size: 18px;
+  letter-spacing: 0.2em;
+  color: var(--g-deep);
+  transition: color 0.4s ease;
 }
 .why p {
   margin: 0;
   font-size: 14px;
-  line-height: 1.7;
-  color: #b7c4c9;
+  line-height: 1.9;
+  color: var(--g-sub);
+  transition: color 0.4s ease;
+}
+.why:hover h3 {
+  color: #fff;
+}
+.why:hover p {
+  color: var(--g-pale);
 }
 
 /* ---------- CTA ---------- */
@@ -691,59 +833,48 @@ onBeforeUnmount(() => observer?.disconnect())
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 300px;
-  margin: 0 56px 64px;
-  padding: 56px 56px;
-  border-radius: 20px;
-  text-align: left;
-  color: var(--paper);
-  background: linear-gradient(135deg, var(--rinse-deep), var(--ink) 80%);
+  min-height: 380px;
+  padding: 80px 8vw;
+  color: #fff;
+  background: var(--g-deep);
   overflow: hidden;
 }
-/* 右側泡沫洗車照片，左緣漸層融進背景色 */
 .cta__photo {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  width: 52%;
+  width: 55%;
   background-size: cover;
   background-position: 60% 50%;
   background-repeat: no-repeat;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 48%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 48%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
+  transition: transform 1.2s ease;
+}
+.cta:hover .cta__photo {
+  transform: scale(1.04);
 }
 .cta__body {
   position: relative;
   z-index: 1;
-  max-width: 460px;
+  max-width: 480px;
 }
 .cta h2 {
-  position: relative;
-  margin: 0 0 10px;
-  font-size: 30px;
+  margin: 0 0 14px;
+  font-size: 34px;
+  letter-spacing: 0.25em;
   color: #fff;
 }
 .cta p {
-  position: relative;
-  margin: 0 0 24px;
-  color: #cfe0e3;
+  margin: 0 0 32px;
+  letter-spacing: 0.08em;
+  color: var(--g-pale);
 }
 .cta__actions {
-  position: relative;
   display: flex;
-  justify-content: flex-start;
-  gap: 14px;
   flex-wrap: wrap;
-}
-.cta__actions :deep(.cta__ghost) {
-  color: #fff;
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.5);
-}
-.cta__actions :deep(.cta__ghost:hover) {
-  border-color: var(--wax);
-  color: var(--wax);
+  gap: 16px;
 }
 
 /* ---------- Footer ---------- */
@@ -753,107 +884,116 @@ onBeforeUnmount(() => observer?.disconnect())
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 28px 56px;
-  color: var(--ink-text-secondary);
+  padding: 32px 8vw;
+  background: #0a2f36;
+  color: var(--g-mid);
   font-size: 13px;
-  border-top: 1px solid var(--paper-dim);
+  letter-spacing: 0.1em;
 }
 .footer__brand {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
 }
 .footer__brand strong {
-  font-family: var(--font-display);
-  font-size: 16px;
-  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 18px;
+  letter-spacing: 0.25em;
+  color: #fff;
 }
 .footer__links {
   display: flex;
-  gap: 20px;
+  gap: 28px;
 }
 .footer__links a {
-  color: var(--ink-text-secondary);
+  color: var(--g-mid);
   text-decoration: none;
+  transition: color 0.3s ease-in;
 }
 .footer__links a:hover {
-  color: var(--rinse);
+  color: var(--g-lime);
 }
 
 /* ---------- 捲動淡入 ---------- */
 .reveal {
   opacity: 0;
-  transform: translateY(24px);
-  transition: opacity 0.6s ease, transform 0.6s ease;
+  transform: translateY(32px);
+  transition: opacity 0.9s ease, transform 0.9s ease;
 }
 .reveal.is-visible {
   opacity: 1;
   transform: none;
 }
-/* 卡片自己的 hover transition 要保留，淡入完成後讓 hover 的位移生效 */
-.svc.reveal.is-visible,
-.why.reveal.is-visible {
-  transition: opacity 0.6s ease, transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+/* 卡片淡入完成後，hover 用自己的 transition */
+.svc.reveal.is-visible {
+  transition: opacity 0.9s ease, transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.svc.reveal.is-visible:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 16px 36px rgba(26, 95, 160, 0.25);
+  border-color: #1a5fa0;
 }
 
 @media (max-width: 1000px) {
   .steps,
-  .why-grid {
+  .why-grid,
+  .stats {
     grid-template-columns: repeat(2, 1fr);
   }
-  .steps::before {
-    display: none;
+  .why:nth-child(2) {
+    border-right: 0;
+  }
+  .why:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--g-pale);
+  }
+  .stat:nth-child(2) {
+    border-right: 0;
+  }
+  .stat:nth-child(-n + 2) {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   }
 }
 
 @media (max-width: 860px) {
   .hero {
-    flex-direction: column;
-    text-align: left;
-    justify-content: flex-end;
-    padding: 220px 24px 90px; /* 上方留給車頭照片，文字壓在照片下半部 */
-    min-height: 0;
-    gap: 28px;
-  }
-  .hero__photo {
-    background-position: 78% 30%;
+    padding: 110px 24px 100px;
   }
   .hero__shade {
-    background: linear-gradient(180deg, rgba(20, 32, 43, 0.15) 0%, rgba(20, 32, 43, 0.75) 38%, rgba(20, 32, 43, 0.97) 70%);
+    background: linear-gradient(180deg, rgba(16, 69, 79, 0.55) 0%, rgba(16, 69, 79, 0.9) 100%);
   }
   .hero__headline {
-    font-size: 34px;
+    font-size: 30px;
+    letter-spacing: 0.14em;
   }
-  .stats,
-  .section,
-  .footer {
-    padding-left: 24px;
-    padding-right: 24px;
+  .hero__scroll {
+    left: 24px;
   }
-  .cta {
-    margin: 0 24px 48px;
-    padding: 190px 20px 36px; /* 上方留給泡沫洗車照片 */
-    text-align: center;
+  .section {
+    padding: 72px 24px;
   }
-  .cta__photo {
-    top: 0;
-    right: 0;
-    bottom: auto;
-    left: 0;
-    width: auto;
-    height: 200px;
-    -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
-    mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
-  }
-  .cta__body {
-    max-width: none;
-  }
-  .cta__actions {
-    justify-content: center;
+  .section__accordion {
+    margin: 0 -24px 48px;
   }
   .section__head h2,
   .cta h2 {
-    font-size: 25px;
+    font-size: 27px;
+    letter-spacing: 0.2em;
+  }
+  .cta {
+    padding: 220px 24px 56px;
+    align-items: flex-end;
+  }
+  .cta__photo {
+    right: 0;
+    left: 0;
+    bottom: auto;
+    width: auto;
+    height: 220px;
+    -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
+  }
+  .footer {
+    padding: 28px 24px;
   }
 }
 
@@ -862,22 +1002,36 @@ onBeforeUnmount(() => observer?.disconnect())
   .why-grid {
     grid-template-columns: 1fr;
   }
-  .step {
-    text-align: left;
-    display: grid;
-    grid-template-columns: 48px 1fr;
-    column-gap: 16px;
+  .why {
+    border-right: 0;
+    border-bottom: 1px solid var(--g-pale);
   }
-  .step__num {
-    grid-row: span 2;
-    margin: 0;
+  .why:last-child {
+    border-bottom: 0;
+  }
+  .stat {
+    padding: 28px 8px;
+  }
+  .stat__value {
+    font-size: 20px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero__bubble,
-  .hero__shine,
+  .hero__photo,
+  .hero__scroll i::after,
+  .hero .btn--lime,
   .svc--skeleton {
+    animation: none;
+  }
+  .hero__headline span:last-child {
+    animation: none;
+    opacity: 1;
+    color: #fff;
+    background: none;
+  }
+  .hero__in {
+    opacity: 1;
     animation: none;
   }
   .reveal {
