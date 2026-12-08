@@ -11,9 +11,16 @@
       @focusin="current = i"
       @click="current = i"
     >
+      <!-- 直式照片用「高度剛好」顯示（不放大填滿），兩側用同一張圖模糊墊底 -->
+      <div
+        v-if="item.img && item.fit === 'height'"
+        class="panel__bg panel__bg--blur"
+        :style="{ backgroundImage: `url(${item.img})` }"
+        aria-hidden="true"
+      />
       <div
         class="panel__bg"
-        :class="{ 'panel__bg--empty': !item.img }"
+        :class="{ 'panel__bg--empty': !item.img, 'panel__bg--fit': item.fit === 'height' }"
         :style="item.img ? { backgroundImage: `url(${item.img})`, backgroundPosition: item.position } : null"
         aria-hidden="true"
       />
@@ -34,13 +41,14 @@
 <script setup>
 import { ref } from 'vue'
 import washImg from '@/assets/images/cta-foam-car.jpg'
-import beautyImg from '@/assets/images/hero-car-front.jpg'
+import beautyImg from '@/assets/images/beauty-car.jpg'
+import maintenanceImg from '@/assets/images/maintenance-engine.jpg'
 
-// category 要和服務頁的分類名稱一致。保養目前沒有照片，先用漸層底；放入照片後填上 img 即可
+// category 要和服務頁的分類名稱一致；img 為 null 時用漸層底
 const items = [
   { category: '洗車', en: 'WASH', img: washImg, position: '60% 50%', text: '泡沫沖洗、車身清潔，日常的灰塵與油垢一次帶走。' },
-  { category: '美容', en: 'DETAILING', img: beautyImg, position: '65% 45%', text: '打蠟、鍍膜與細部整理，讓車漆重回新車亮度。' },
-  { category: '保養', en: 'MAINTENANCE', img: null, text: '引擎清潔與保養項目，看不到的地方也一起照顧。' }
+  { category: '美容', en: 'DETAILING', img: beautyImg, fit: 'height', position: '50% 50%', text: '打蠟、鍍膜與細部整理，讓車漆重回新車亮度。' },
+  { category: '保養', en: 'MAINTENANCE', img: maintenanceImg, position: '50% 50%', text: '引擎清潔與保養項目，看不到的地方也一起照顧。' }
 ]
 
 const current = ref(null)
@@ -74,6 +82,19 @@ const current = ref(null)
   inset: 0;
   background-size: cover;
   transition: transform 0.8s ease;
+}
+/* 高度剛好、不重複；左右空出來的地方由 --blur 墊底 */
+.panel__bg--fit {
+  background-size: auto 100%;
+  background-repeat: no-repeat;
+}
+.panel__bg--blur {
+  background-position: center;
+  filter: blur(28px) brightness(0.8);
+  transform: scale(1.15);
+}
+.panel--active .panel__bg--blur {
+  transform: scale(1.15);
 }
 .panel__bg--empty {
   background: linear-gradient(160deg, #11507a 0%, var(--g-deep, #10454f) 100%);
@@ -192,6 +213,13 @@ const current = ref(null)
 
 /* 手機與直向平板：改成上下排列，點一下展開 */
 @media (max-width: 860px) {
+  /* 手機是上下排列，面板扁長，改回填滿裁切 */
+  .panel__bg--fit {
+    background-size: cover;
+  }
+  .panel__bg--blur {
+    display: none;
+  }
   .accordion {
     flex-direction: column;
     height: 600px;

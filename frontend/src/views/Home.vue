@@ -150,6 +150,13 @@
         <router-link to="/coupons">優惠券</router-link>
       </nav>
       <span class="footer__copy">© {{ year }} 洗享快</span>
+      <div class="footer__credit">
+        <p>圖片來源（美容）：Copyright © 2010-2026 Magnific AI, S.L.U. 版權所有.</p>
+        <p>
+          圖片來源（保養）：
+          <a href="https://www.car1.hk/news/renault-nissan-engines-to-power-future-mercedes-smart-m/" target="_blank" rel="noopener noreferrer">car1.hk</a>
+        </p>
+      </div>
     </footer>
   </div>
 </template>
@@ -911,6 +918,28 @@ onBeforeUnmount(() => {
   transition: color 0.3s ease-in;
 }
 .footer__links a:hover {
+  color: var(--g-lime);
+}
+.footer__credit {
+  flex-basis: 100%;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(159, 181, 185, 0.2);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+.footer__credit p {
+  margin: 0;
+}
+.footer__credit p + p {
+  margin-top: 4px;
+}
+.footer__credit a {
+  color: inherit;
+  text-decoration: underline;
+}
+.footer__credit a:hover {
   color: var(--g-lime);
 }
 
