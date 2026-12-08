@@ -26,7 +26,6 @@
       />
       <span class="panel__side" aria-hidden="true">{{ item.en }}<b>＋</b></span>
       <div class="panel__body">
-        <span class="panel__no">{{ String(i + 1).padStart(2, '0') }}.</span>
         <h3>{{ item.category }}</h3>
         <p>{{ item.text }}</p>
         <router-link class="panel__more" :to="{ path: '/services', query: { category: item.category } }">
@@ -155,14 +154,9 @@ const current = ref(null)
   transform: none;
   transition: opacity 0.4s ease 0.4s, transform 0.4s ease 0.4s, visibility 0s linear 0.4s;
 }
-.panel__no {
-  font-family: 'Noto Serif TC', serif;
-  font-size: 44px;
-  line-height: 1;
-}
 .panel__body h3 {
-  margin: 16px 0 12px;
-  font-size: 28px;
+  margin: 0 0 14px;
+  font-size: 44px;
   letter-spacing: 0.3em;
   color: #fff;
 }
@@ -200,7 +194,7 @@ const current = ref(null)
   transform: translate(-50%, -50%);
   white-space: nowrap;
   font-family: 'Noto Serif TC', serif;
-  font-size: 24px;
+  font-size: 32px;
   font-weight: 700;
   letter-spacing: 0.4em;
   text-indent: 0.4em;
@@ -236,12 +230,12 @@ const current = ref(null)
     bottom: 24px;
     width: auto;
   }
-  .panel__no {
+  .panel__body h3 {
+    margin: 0 0 8px;
     font-size: 32px;
   }
-  .panel__body h3 {
-    margin: 8px 0;
-    font-size: 22px;
+  .panel__label {
+    font-size: 26px;
   }
   .panel__body p {
     margin-bottom: 12px;
