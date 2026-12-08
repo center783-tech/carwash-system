@@ -307,16 +307,9 @@ function handleLogout() {
     gap: 8px;
     padding: 12px var(--nav-right, 16px) 12px var(--nav-left, 16px);
   }
-  /* 手機寬度不夠：登出只留圖示，空間讓給分店與帳號；完整資訊在選單裡 */
+  /* 手機不放登出按鈕（空間讓給分店與帳號），改從選單登出 */
   .admin-nav__logout {
-    padding: 0 12px;
-  }
-  .admin-nav__logout-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
+    display: none;
   }
   .admin-nav__brand {
     font-size: 16px;
