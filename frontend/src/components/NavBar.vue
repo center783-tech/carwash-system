@@ -35,7 +35,9 @@
           <router-link to="/services">服務項目</router-link>
           <router-link v-if="authStore.isLoggedIn" to="/reservations">我的預約</router-link>
           <router-link v-if="authStore.isLoggedIn" to="/vehicles">我的車輛</router-link>
-          <router-link v-if="authStore.isLoggedIn" to="/coupons">優惠券</router-link>
+          <router-link v-if="authStore.isLoggedIn" to="/coupons">
+            優惠券<template v-if="unusedCoupons > 0">(<span class="menu__count">{{ unusedCoupons }}</span>)</template>
+          </router-link>
           <router-link to="/customer-reviews">顧客評價</router-link>
           <router-link v-if="authStore.isLoggedIn" to="/reviews">我的評價</router-link>
           <router-link to="/#about">關於我們</router-link>
@@ -62,12 +64,14 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import { useAlignNavWithPage } from '@/composables/useAlignNavWithPage'
 import BranchSelect from '@/components/BranchSelect.vue'
+import { useUnusedCoupons } from '@/composables/useUnusedCoupons'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const menuOpen = ref(false)
 const navEl = ref(null)
 useAlignNavWithPage(navEl)
+const { count: unusedCoupons } = useUnusedCoupons()
 
 // 手機上選單佔大部分寬度，桌機固定 320px
 const drawerSize = computed(() => (window.innerWidth <= 760 ? '78%' : '320px'))
@@ -264,6 +268,13 @@ function handleLogout() {
 .menu__list a.router-link-exact-active {
   color: var(--rinse-deep);
   font-weight: 600;
+}
+
+/* 優惠券尚未使用的張數：全形括號包住的紅色數字，用 Arial、一般字重 */
+.menu__count {
+  font-family: Arial, sans-serif;
+  font-weight: 400;
+  color: #e02424;
 }
 
 .menu__auth {
