@@ -8,17 +8,12 @@
     </div>
 
     <div class="filter-panel">
-      <div class="filter-row">
-        <span class="filter-label">快速選擇</span>
-        <el-radio-group v-model="quickRange" @change="onQuickChange">
-          <el-radio-button value="today">今天</el-radio-button>
-          <el-radio-button value="week">未來一週</el-radio-button>
-        </el-radio-group>
-      </div>
-      <div class="filter-row">
-        <span class="filter-label">自訂日期</span>
-        <DateRangeSelects v-model="dateRange" @change="onCustomChange" />
-      </div>
+      <el-radio-group v-model="quickRange" @change="onQuickChange">
+        <el-radio-button value="today">今天</el-radio-button>
+        <el-radio-button value="week">未來一週</el-radio-button>
+      </el-radio-group>
+      <span class="filter-label">自訂日期</span>
+      <DateRangeSelects v-model="dateRange" inline @change="onCustomChange" />
     </div>
 
     <el-tabs v-model="category" class="category-tabs">
@@ -40,54 +35,59 @@
           class="pager"
       />
     </div>
-    <el-table :data="desktopPaged" v-loading="loading" class="desktop-only" @sort-change="onSortChange">
-      <el-table-column label="編號" width="90" sortable="custom" column-key="no">
+    <el-table :data="desktopPaged" v-loading="loading" class="desktop-only res-table" @sort-change="onSortChange">
+      <el-table-column label="編號" width="84" sortable="custom" column-key="no">
         <template #default="{ row }"><span class="order-no">{{ orderNo(row) }}</span></template>
       </el-table-column>
-      <el-table-column v-if="showBranch" prop="branchName" label="分店" width="100" />
-      <el-table-column prop="reservationDate" label="日期" width="120" sortable="custom" column-key="date" />
-      <el-table-column prop="memberName" label="會員" sortable="custom" column-key="member" />
-      <el-table-column prop="plateNumber" label="車牌" sortable="custom" column-key="plate" />
-      <el-table-column prop="zoneName" label="車位區" sortable="custom" column-key="zone" />
-      <el-table-column prop="serviceName" label="服務項目" sortable="custom" column-key="service" />
-      <el-table-column label="指派員工" sortable="custom" column-key="employee">
+      <el-table-column v-if="showBranch" prop="branchName" label="分店" width="80" />
+      <el-table-column label="日期／時段" min-width="130" sortable="custom" column-key="time">
         <template #default="{ row }">
-          <span v-if="row.employeeName">{{ row.employeeName }}</span>
-          <span v-else class="unassigned">未指派</span>
-          <el-button v-if="canAssign(row)" link type="primary" @click="openAssign(row)">
+          <div class="cell-main">{{ row.reservationDate }}</div>
+          <div class="cell-sub">{{ timeRange(row) }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="memberName" label="會員" min-width="80" sortable="custom" column-key="member" />
+      <el-table-column label="車牌／車位區" min-width="110" sortable="custom" column-key="plate">
+        <template #default="{ row }">
+          <div class="cell-main plate">{{ row.plateNumber }}</div>
+          <div class="cell-sub">{{ row.zoneName || '—' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="serviceName" label="服務項目" min-width="100" sortable="custom" column-key="service" />
+      <el-table-column label="員工" min-width="90" sortable="custom" column-key="employee">
+        <template #default="{ row }">
+          <div v-if="row.employeeName" class="cell-main">{{ row.employeeName }}</div>
+          <div v-else class="cell-sub">未指派</div>
+          <el-button v-if="canAssign(row)" link type="primary" size="small" @click="openAssign(row)">
             {{ row.employeeName ? '改派' : '指派' }}
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column label="時段" min-width="120" sortable="custom" column-key="time">
-        <template #default="{ row }">{{ timeRange(row) }}</template>
+      <el-table-column label="金額" width="80" align="right" sortable="custom" column-key="amount">
+        <template #default="{ row }">{{ row.totalAmount }}</template>
       </el-table-column>
-      <el-table-column prop="totalAmount" label="金額" sortable="custom" column-key="amount" />
-      <el-table-column label="狀態" sortable="custom" column-key="status">
+      <el-table-column label="狀態／付款" min-width="130" sortable="custom" column-key="status">
         <template #default="{ row }">
-          <el-tag :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
+          <div class="tag-stack">
+            <el-tag size="small" :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
+            <el-tag size="small" :type="paymentTagType(row.paymentStatus)">{{ paymentText(row) }}</el-tag>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column label="付款" sortable="custom" column-key="payment">
+      <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
-          <el-tag :type="paymentTagType(row.paymentStatus)">{{ paymentText(row) }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作">
-        <template #default="{ row }">
-          <el-button v-if="row.status === 'PENDING'" link type="primary" @click="handleConfirm(row.id)">
-            確認
-          </el-button>
-          <el-button
-              v-if="canCollectCash(row)"
-              link type="warning" @click="handleCollectCash(row)"
-          >
-            現場收款
-          </el-button>
-          <el-button v-if="row.status === 'CONFIRMED'" link type="success" @click="handleComplete(row)">
-            標記完成
-          </el-button>
-          <el-button link @click="openPhotos(row)">照片</el-button>
+          <div class="row-actions">
+            <el-button v-if="row.status === 'PENDING'" size="small" type="primary" @click="handleConfirm(row.id)">
+              確認
+            </el-button>
+            <el-button v-if="canCollectCash(row)" size="small" type="warning" plain @click="handleCollectCash(row)">
+              現場收款
+            </el-button>
+            <el-button v-if="row.status === 'CONFIRMED'" size="small" type="success" @click="handleComplete(row)">
+              標記完成
+            </el-button>
+            <el-button size="small" @click="openPhotos(row)">照片</el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -279,16 +279,13 @@ const cmp = (a, b) => String(a).localeCompare(String(b), 'zh-Hant')
 // 電腦版排序：改由這裡排全部資料再分頁，點表頭才會跨頁排序，不是只排目前這一頁
 const sorters = {
   no: (a, b) => cmp(orderNo(a), orderNo(b)),
-  date: (a, b) => cmp(a.reservationDate, b.reservationDate),
   member: (a, b) => cmp(a.memberName || '', b.memberName || ''),
   plate: (a, b) => cmp(a.plateNumber, b.plateNumber),
-  zone: (a, b) => cmp(a.zoneName || '', b.zoneName || ''),
   service: (a, b) => cmp(a.serviceName, b.serviceName),
   employee: (a, b) => cmp(a.employeeName || '', b.employeeName || ''),
-  time: (a, b) => cmp(a.timeSlotStart, b.timeSlotStart),
+  time: (a, b) => cmp(`${a.reservationDate} ${a.timeSlotStart}`, `${b.reservationDate} ${b.timeSlotStart}`),
   amount: (a, b) => a.totalAmount - b.totalAmount,
-  status: (a, b) => cmp(rowStatusText(a), rowStatusText(b)),
-  payment: (a, b) => cmp(paymentText(a), paymentText(b))
+  status: (a, b) => cmp(rowStatusText(a), rowStatusText(b))
 }
 const desktopSort = ref({ key: null, order: null })
 function onSortChange({ column, order }) {
@@ -561,27 +558,30 @@ onMounted(fetchData)
 
 <style scoped>
 .page-container {
-  max-width: 1100px;
+  max-width: 1280px;
   margin: 24px auto;
   padding: 0 16px;
 }
 .filter-panel {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 8px 0 16px;
-}
-.filter-row {
-  display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  margin: 8px 0 12px;
 }
 .filter-label {
-  width: 64px;
   font-size: 13px;
   color: var(--ink-text-secondary);
+  margin-left: 8px;
 }
+.res-table :deep(th .cell) { white-space: nowrap; }
+.res-table :deep(td) { padding: 10px 0; }
+.cell-main { line-height: 1.4; }
+.cell-sub { font-size: 12px; line-height: 1.4; color: var(--ink-text-secondary); }
+.plate { font-weight: 500; white-space: nowrap; }
+.tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.row-actions .el-button { margin: 0; }
 .unassigned {
   color: var(--ink-text-secondary);
 }
@@ -656,7 +656,7 @@ onMounted(fetchData)
   .desktop-only { display: none; }
   .mobile-only { display: block; }
   .page-container { margin: 12px auto; }
-  .filter-label { width: auto; }
+  .filter-label { margin-left: 0; }
 }
 .header-row {
   display: flex;

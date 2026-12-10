@@ -1,8 +1,9 @@
 <template>
   <!-- 開始、結束各用 年／月／日 三個下拉選單；任一個改了就立即 emit change -->
-  <div class="drs">
+  <div class="drs" :class="{ 'drs--inline': inline }">
     <div v-for="side in SIDES" :key="side.key" class="drs__row">
-      <span class="drs__label">{{ side.label }}</span>
+      <span v-if="!inline" class="drs__label">{{ side.label }}</span>
+      <span v-else-if="side.key === 'end'" class="drs__label">～</span>
       <el-select :model-value="parts[side.key].y" class="drs__year" @change="(v) => update(side.key, 'y', v)">
         <el-option v-for="y in years" :key="y" :value="y" :label="`${y} 年`" />
       </el-select>
@@ -23,7 +24,9 @@ import { computed } from 'vue'
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
   yearsBack: { type: Number, default: 3 },
-  yearsForward: { type: Number, default: 1 }
+  yearsForward: { type: Number, default: 1 },
+  // 開始、結束排成同一列（中間用「～」），省下垂直空間
+  inline: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue', 'change'])
 
@@ -86,6 +89,7 @@ function update(side, key, value) {
   font-size: 13px;
   color: var(--ink-text-secondary);
 }
+.drs--inline { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 .drs__year { width: 100px; }
 .drs__md { width: 80px; }
 </style>
