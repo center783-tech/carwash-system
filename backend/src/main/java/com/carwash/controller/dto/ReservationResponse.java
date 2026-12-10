@@ -49,6 +49,8 @@ public class ReservationResponse {
     private boolean reviewed;
     private Long branchId;
     private String branchName;
+    /** 預約編號（星期字母＋當天流水號，和後台一致）；只有「我的預約」列表會填 */
+    private String orderNo;
 
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
@@ -77,7 +79,8 @@ public class ReservationResponse {
                 false,
                 false,
                 r.getBranchId(),
-                r.getBranch() != null ? r.getBranch().getName() : null
+                r.getBranch() != null ? r.getBranch().getName() : null,
+                null
         );
     }
 

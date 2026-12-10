@@ -40,6 +40,7 @@ public class ReservationController {
     private final ReservationService reservationService;
     private final OrderPhotoService photoService;
     private final ReviewService reviewService;
+    private final com.carwash.repository.ReservationRepository reservationRepository;
 
     @PostMapping
     public ApiResponse<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest req,
@@ -131,12 +132,34 @@ public class ReservationController {
         Map<Long, String> messages = photoService.messagesOfReservations(ids);
         Set<Long> withPhotos = photoService.reservationsWithPhotos(ids);
         Set<Long> reviewed = reviewService.reviewedReservationIds(ids);
+        Map<Long, String> orderNos = orderNos(result.getContent());
         result.getContent().forEach(r -> {
+            r.setOrderNo(orderNos.get(r.getId()));
             r.setStaffMessage(messages.get(r.getId()));
             r.setHasPhotos(withPhotos.contains(r.getId()));
             r.setReviewed(reviewed.contains(r.getId()));
         });
         return ApiResponse.success(result);
+    }
+
+    private static final String[] WEEK_LETTERS = {"A", "B", "C", "D", "E", "F", "G"}; // 週一=A … 週日=G
+
+    /** 預約編號：星期字母＋當天（同分店）流水號，依建立順序、含已取消；算法和後台預約管理、營收明細一致 */
+    private Map<Long, String> orderNos(List<ReservationResponse> list) {
+        Map<Long, String> map = new java.util.HashMap<>();
+        if (list.isEmpty()) {
+            return map;
+        }
+        // 一位會員只屬於一間分店，所以整頁預約的分店相同
+        Long branchId = list.get(0).getBranchId();
+        Set<LocalDate> dates = list.stream().map(ReservationResponse::getReservationDate).collect(Collectors.toSet());
+        Map<LocalDate, Integer> counters = new java.util.HashMap<>();
+        for (Object[] row : reservationRepository.findIdAndDateByBranchAndDates(branchId, dates)) {
+            LocalDate date = (LocalDate) row[1];
+            int seq = counters.merge(date, 1, Integer::sum);
+            map.put((Long) row[0], WEEK_LETTERS[date.getDayOfWeek().getValue() - 1] + String.format("%03d", seq));
+        }
+        return map;
     }
 
     /** 會員查看自己預約的洗車前照片與店家留言 */

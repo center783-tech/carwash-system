@@ -98,6 +98,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     long countInRangeByStatus(@Param("start") LocalDate start, @Param("end") LocalDate end,
                               @Param("status") ReservationStatus status, @Param("branchId") Long branchId);
 
+    /** 預約編號用：同分店、指定日期們的所有預約（含已取消）的 [id, 日期]，依 id 由小到大 */
+    @Query("select r.id, r.reservationDate from Reservation r "
+            + "where r.branchId = :branchId and r.reservationDate in :dates order by r.id")
+    List<Object[]> findIdAndDateByBranchAndDates(@Param("branchId") Long branchId,
+                                                 @Param("dates") java.util.Collection<LocalDate> dates);
+
     /** 報表明細用：日期範圍（含頭尾）內的全部預約，一併載入會員、車輛、員工、優惠券避免 N+1 */
     @Query("select r from Reservation r join fetch r.member join fetch r.vehicle "
             + "left join fetch r.employee left join fetch r.coupon "

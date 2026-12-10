@@ -23,10 +23,15 @@
           <el-button type="primary" @click="router.push('/reservations/create')">立即預約</el-button>
         </div>
       </template>
-      <!-- 日期、時段放最前面（手機卡片的第一、二行），並用 highlight-cell 加大加深 -->
-      <el-table-column prop="reservationDate" label="日期" class-name="highlight-cell" />
-      <el-table-column label="時段" class-name="highlight-cell">
-        <template #default="{ row }">{{ timeRange(row) }}</template>
+      <!-- 訂單編號放最前面（手機卡片的第一行）；日期與時段併成一欄，用 highlight-cell 加大加深 -->
+      <el-table-column label="訂單編號" min-width="90" class-name="order-title-cell">
+        <template #default="{ row }"><span class="order-no order-no--title">{{ row.orderNo }}</span></template>
+      </el-table-column>
+      <el-table-column label="日期時段" min-width="130" class-name="highlight-cell">
+        <template #default="{ row }">
+          <div>{{ row.reservationDate }}</div>
+          <div>{{ timeRange(row) }}</div>
+        </template>
       </el-table-column>
       <el-table-column prop="serviceName" label="服務項目" />
       <el-table-column prop="plateNumber" label="車牌" />
@@ -39,7 +44,9 @@
       </el-table-column>
       <el-table-column label="付款">
         <template #default="{ row }">
-          <el-tag :type="paymentTagType(row.paymentStatus)">{{ paymentText(row) }}</el-tag>
+          <el-tag :type="paymentTagType(row.paymentStatus)" class="pay-tag">
+            <div v-for="line in paymentLines(row)" :key="line">{{ line }}</div>
+          </el-tag>
           <el-button v-if="row.status === 'PENDING'" type="primary" link @click="handlePay(row.id, 'CREDIT_CARD')">
             信用卡付款
           </el-button>
@@ -187,6 +194,12 @@ function paymentText(row) {
   return row.paymentMethod === 'CASH' ? '未付款（現場付現）' : '未付款'
 }
 
+// 付款標籤分兩行：「未付款」換行再接「(現場付現)」，括號用半形
+function paymentLines(row) {
+  const m = paymentText(row).match(/^(.+?)(（.+）)$/)
+  return m ? [m[1], m[2].replace('（', '(').replace('）', ')')] : [paymentText(row)]
+}
+
 async function fetchData() {
   const statuses = filters.filter((f) => selectedFilters.value.includes(f.key)).flatMap((f) => f.statuses)
   if (statuses.length === 0) {
@@ -223,7 +236,7 @@ const photosOf = (code) => photoDialog.value.photos.filter((p) => p.category ===
 async function openPhotos(row) {
   photoDialog.value = {
     visible: true, loading: true, message: null, photos: [],
-    title: `洗車前照片・${row.reservationDate} ${timeRange(row)}`
+    title: `洗車前照片・${row.orderNo ? row.orderNo + '・' : ''}${row.reservationDate} ${timeRange(row)}`
   }
   try {
     const result = await getMyReservationPhotos(row.id)
@@ -366,6 +379,38 @@ onMounted(async () => {
   text-align: center;
   font-size: 13px;
   color: var(--ink-text-secondary);
+}
+.pay-tag {
+  height: auto;
+  padding: 2px 8px;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: center;
+}
+.order-no--title {
+  font-size: 16px;
+  letter-spacing: 0.5px;
+}
+/* 手機卡片：訂單編號當標題，不顯示欄位名稱，放在卡片最上面 */
+@media (max-width: 768px) {
+  .page-container :deep(td.order-title-cell) {
+    justify-content: flex-start;
+    padding: 10px 14px 8px;
+    margin-bottom: 4px;
+    border-bottom: 2px solid var(--el-color-primary-light-7);
+  }
+  .page-container :deep(td.order-title-cell)::before {
+    display: none;
+  }
+  .order-no--title {
+    font-size: 24px;
+    letter-spacing: 1px;
+  }
+}
+.order-no {
+  font-family: monospace;
+  font-weight: 600;
+  color: var(--el-color-primary);
 }
 .empty-hint {
   padding: 24px 0;

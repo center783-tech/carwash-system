@@ -40,6 +40,9 @@ class ReservationControllerTest {
     @Mock
     private com.carwash.repository.MemberRepository memberRepository;
 
+    @Mock
+    private com.carwash.repository.ReservationRepository reservationRepository;
+
     private ReservationController controller;
 
     private UserPrincipal alice;   // 會員 id=1
@@ -49,7 +52,7 @@ class ReservationControllerTest {
     @BeforeEach
     void setUp() {
         controller = new ReservationController(new com.carwash.security.MemberAccess(memberRepository),
-                reservationService, photoService, reviewService);
+                reservationService, photoService, reviewService, reservationRepository);
         alice = UserPrincipal.fromMember(Member.builder().id(1L).username("alice").password("x").status(1).build());
         bob = UserPrincipal.fromMember(Member.builder().id(2L).username("bob").password("x").status(1).build());
         staff = UserPrincipal.fromAdmin(com.carwash.entity.Admin.builder()
