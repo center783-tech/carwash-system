@@ -302,11 +302,25 @@ Release APK 用固定的簽名金鑰(`upload-keystore.jks`,別名 `upload`),平�
   預設保留 14 天;MySQL 搬進 Docker 後在 `backup.env` 填 `MYSQL_CONTAINER`;
   設定 `BACKUP_S3_URI` 會另外上傳一份到 S3。還原方式寫在腳本開頭。
 
+- **EC2 主機 Nginx 要手動加的設定**(`frontend/nginx/default.conf` 是 Docker 版,EC2 另有自己的 Nginx,這些要在主機上設):
+  1. 上傳圖片:先啟動 MinIO(Docker,`--restart unless-stopped`,埠只綁 `127.0.0.1:9000`),
+     `backend/.env` 設 `MINIO_*` 與 `MINIO_PUBLIC_URL=https://gta-ch.edwardforce.tw/files`,Nginx 加
+     `location /files/ { proxy_pass http://127.0.0.1:9000/; proxy_set_header Host 127.0.0.1:9000; expires 7d; }`。
+     沒做這步,洗車前照片與評價附圖都無法上傳或顯示。
+  2. 平板推播:`/api/staff/events` 要關緩衝(見上面「線上預約與現場操作台互通」)。
+  3. 登入限流:在 `http {}` 內加 `limit_req_zone $binary_remote_addr zone=carwash_auth:10m rate=5r/s;`,
+     並把 `frontend/nginx/default.conf` 裡 `limit_req zone=carwash_auth ...` 那個 `location ~ ^/api/(members/...)` 區塊複製到主機設定(`proxy_pass` 改成 `http://127.0.0.1:8081`)。
+  設定後 `sudo nginx -t && sudo systemctl reload nginx`。
+
 ## 測試
 
 ```bash
 cd backend
 ./mvnw clean package   # 會一併執行單元測試,需要可連線的 MySQL 與 Redis
+
+cd frontend
+npm run lint           # ESLint
+npm test               # Vitest(utils 單元測試)
 
 cd staff_app
 flutter test           # 平板操作台

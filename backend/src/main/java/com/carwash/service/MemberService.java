@@ -2,7 +2,6 @@ package com.carwash.service;
 
 import com.carwash.entity.Member;
 
-import java.util.List;
 
 public interface MemberService {
 
@@ -19,6 +18,4 @@ public interface MemberService {
     void sendPasswordChangeCode(Long id);
 
     void changePassword(Long id, String oldPassword, String newPassword, String verificationCode);
-
-    List<Member> findAll();
 }

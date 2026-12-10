@@ -1,4 +1,3 @@
-import { ElNotification } from 'element-plus'
 import router from '@/router'
 import { getMember } from '@/api/member'
 

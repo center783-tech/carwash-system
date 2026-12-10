@@ -48,7 +48,6 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue'
-import { ElMessage } from 'element-plus'
 import { addVehicle, updateVehicle } from '@/api/member'
 import { useAuthStore } from '@/store/auth'
 import { vehicleCatalog, brandOptions, OTHER } from '@/data/vehicleCatalog'

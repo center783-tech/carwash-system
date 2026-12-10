@@ -94,10 +94,12 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Build frontend (verify it compiles)
+      - name: Lint, test and build frontend (verify it compiles)
         working-directory: frontend
         run: |
           npm ci
+          npm run lint
+          npm test
           npm run build
 
       - name: Upload backend JAR

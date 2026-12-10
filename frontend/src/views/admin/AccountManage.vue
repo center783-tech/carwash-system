@@ -71,7 +71,6 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAccounts, createAccount, updateAccountStatus } from '@/api/account'
 import { listAllBranches, listBranches } from '@/api/branch'

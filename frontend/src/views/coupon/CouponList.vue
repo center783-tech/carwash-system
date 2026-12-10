@@ -71,7 +71,6 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { listMyCoupons, redeemCoupon } from '@/api/coupon'
 import { useAuthStore } from '@/store/auth'
 

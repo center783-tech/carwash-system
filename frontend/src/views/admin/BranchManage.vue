@@ -64,7 +64,6 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAllBranches, createBranch, updateBranch } from '@/api/branch'
 

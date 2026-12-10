@@ -118,7 +118,6 @@ import { listServices } from '@/api/service'
 import { listEmployees } from '@/api/employee'
 import { getRevenueReport } from '@/api/report'
 import { getWeatherSetting, updateWeatherSetting } from '@/api/settings'
-import { ElMessage } from 'element-plus'
 
 const authStore = useAdminAuthStore()
 // 營收報表後端只開放總部與店長，STAFF 看不到營收卡片

@@ -1,5 +1,4 @@
 import axios from 'axios'
-import { ElMessage } from 'element-plus'
 import { useAuthStore, useAdminAuthStore, isAdminPath } from '@/store/auth'
 import router from '@/router'
 import { getAdminBranchId, getMemberBranchId } from '@/utils/branchContext'

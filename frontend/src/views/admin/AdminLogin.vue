@@ -25,7 +25,6 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { adminLogin } from '@/api/admin'
 import { useAdminAuthStore } from '@/store/auth'
 import heroImg from '@/assets/images/hero-car-front.jpg'

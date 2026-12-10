@@ -262,7 +262,6 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { listServices } from '@/api/service'
 import { listVehicles, getMember, updateProfile } from '@/api/member'
 import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'

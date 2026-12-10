@@ -56,7 +56,6 @@
 import BranchSelect from '@/components/BranchSelect.vue'
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { register, getLineAuthorizeUrl, getGoogleAuthorizeUrl } from '@/api/member'
 import { isInLineApp } from '@/utils/liff'
 import PasswordRules from '@/components/PasswordRules.vue'

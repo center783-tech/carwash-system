@@ -129,7 +129,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { listReservationsByMember, cancelReservation } from '@/api/reservation'
 import { getMyReservationPhotos } from '@/api/photo'
 import { photoLabel } from '@/utils/photoLabel'

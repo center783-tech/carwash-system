@@ -138,7 +138,6 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { useAdminAuthStore } from '@/store/auth'
 import { getAdminBranchId } from '@/utils/branchContext'

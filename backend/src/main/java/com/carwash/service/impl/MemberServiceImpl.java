@@ -22,7 +22,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -184,9 +183,4 @@ public class MemberServiceImpl implements MemberService {
         throw new BusinessException("驗證碼錯誤");
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<Member> findAll() {
-        return memberRepository.findAll();
-    }
 }

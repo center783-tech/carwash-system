@@ -78,7 +78,6 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { photoLabel } from '@/utils/photoLabel'
 import {
   listOrderPhotos, uploadOrderPhoto, deleteOrderPhoto, getOrderMessage, saveOrderMessage

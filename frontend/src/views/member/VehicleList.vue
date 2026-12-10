@@ -24,7 +24,6 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { listVehicles, deleteVehicle } from '@/api/member'
 import { useAuthStore } from '@/store/auth'
 import VehicleFormDialog from '@/components/VehicleFormDialog.vue'

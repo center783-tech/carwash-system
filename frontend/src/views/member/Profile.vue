@@ -48,7 +48,6 @@
 
 <script setup>
 import { reactive, ref, onMounted, onBeforeUnmount } from 'vue'
-import { ElMessage } from 'element-plus'
 import { getMember, updateProfile, changePassword, sendPasswordCode } from '@/api/member'
 import { useAuthStore } from '@/store/auth'
 import PasswordRules from '@/components/PasswordRules.vue'

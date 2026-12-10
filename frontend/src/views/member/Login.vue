@@ -52,7 +52,6 @@
 import BranchSelect from '@/components/BranchSelect.vue'
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { login, getLineAuthorizeUrl, getGoogleAuthorizeUrl } from '@/api/member'
 import { isInLineApp } from '@/utils/liff'
 import heroImg from '@/assets/images/hero-car-front.jpg'

@@ -128,13 +128,11 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAllServices, createService, updateService } from '@/api/service'
 import { listAllBranches, copyServices } from '@/api/branch'
 import { useAdminAuthStore } from '@/store/auth'
 import { getAdminBranchId } from '@/utils/branchContext'
-import { ElMessageBox } from 'element-plus'
 
 const services = ref([])
 const loading = ref(false)

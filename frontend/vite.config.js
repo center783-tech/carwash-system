@@ -1,6 +1,9 @@
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+import AutoImport from 'unplugin-auto-import/vite'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 export default defineConfig(({ mode }) => {
   // 第三個參數 '' 代表讀取所有變數（不限 VITE_ 前綴），可寫在 .env.local 或 shell 環境變數
@@ -20,7 +23,17 @@ export default defineConfig(({ mode }) => {
   return {
     base: '/carwash/',
 
-    plugins: [vue()],
+    // Element Plus 改成按需載入：元件與 ElMessage 等函式只打包有用到的（取代 main.js 的整包 app.use）
+    plugins: [
+      vue(),
+      AutoImport({ resolvers: [ElementPlusResolver()], dts: false }),
+      Components({ resolvers: [ElementPlusResolver()], dts: false })
+    ],
+
+    test: {
+      environment: 'node',
+      include: ['src/**/*.test.js']
+    },
 
     resolve: {
       alias: {

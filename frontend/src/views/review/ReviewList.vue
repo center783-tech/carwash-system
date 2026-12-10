@@ -56,7 +56,6 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { createReview, listReviewsByMember } from '@/api/review'
 import { getReservation } from '@/api/reservation'
 import { useAuthStore } from '@/store/auth'
