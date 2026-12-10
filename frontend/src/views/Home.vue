@@ -70,7 +70,6 @@
           class="svc reveal"
           :style="{ transitionDelay: (i % 3) * 120 + 'ms' }"
         >
-          <span class="svc__no">{{ String(i + 1).padStart(2, '0') }}</span>
           <div class="svc__icon"><ServiceIcon :name="item.name" :category="item.category" /></div>
           <span v-if="item.category" class="svc__tag">{{ item.category }}</span>
           <h3>{{ item.name }}</h3>
@@ -621,19 +620,6 @@ onBeforeUnmount(() => {
 }
 .svc:hover::before {
   transform: translateY(0);
-}
-.svc__no {
-  position: absolute !important;
-  top: 14px;
-  left: 28px;
-  font-family: var(--serif);
-  font-size: 56px;
-  line-height: 1;
-  color: var(--g-pale);
-  transition: color 0.4s ease;
-}
-.svc:hover .svc__no {
-  color: rgba(255, 255, 255, 0.18);
 }
 .svc--skeleton {
   min-height: 260px;
