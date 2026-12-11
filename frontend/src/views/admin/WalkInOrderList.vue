@@ -5,22 +5,14 @@
     <h2>現場訂單</h2>
 
     <div class="filter-panel">
-      <div class="filter-row">
-        <span class="filter-label">快速選擇</span>
-        <el-radio-group v-model="quickRange" @change="onQuickChange">
-          <el-radio-button value="today">今天</el-radio-button>
-          <el-radio-button value="week">近 7 天</el-radio-button>
-          <el-radio-button value="month">本月</el-radio-button>
-        </el-radio-group>
-      </div>
-      <div class="filter-row">
-        <span class="filter-label">自訂日期</span>
-        <DateRangeSelects v-model="dateRange" :years-forward="0" @change="onCustomChange" />
-      </div>
-      <div class="filter-row">
-        <span class="filter-label">搜尋</span>
-        <el-input v-model="keyword" placeholder="車牌、電話、服務、員工" clearable style="max-width: 280px" />
-      </div>
+      <el-radio-group v-model="quickRange" @change="onQuickChange">
+        <el-radio-button value="today">今天</el-radio-button>
+        <el-radio-button value="week">近 7 天</el-radio-button>
+        <el-radio-button value="month">本月</el-radio-button>
+      </el-radio-group>
+      <span class="filter-label">自訂日期</span>
+      <DateRangeSelects v-model="dateRange" inline :years-forward="0" @change="onCustomChange" />
+      <el-input v-model="keyword" placeholder="搜尋：車牌、電話、服務、員工" clearable class="search-input" />
     </div>
 
     <div class="summary">
@@ -42,50 +34,49 @@
           class="pager"
       />
     </div>
-    <el-table :data="paged" v-loading="loading" class="desktop-only"
+    <el-table :data="paged" v-loading="loading" class="desktop-only res-table"
               :default-sort="{ prop: 'orderDate', order: 'descending' }" @sort-change="onSortChange">
-      <el-table-column label="編號" width="80">
+      <el-table-column label="編號" width="84">
         <template #default="{ row }"><span class="order-no">W{{ row.id }}</span></template>
       </el-table-column>
-      <el-table-column v-if="showBranch" prop="branchName" label="分店" width="100" />
-      <el-table-column prop="orderDate" label="日期" width="120" sortable="custom" column-key="date" />
-      <el-table-column label="時間" width="80">
-        <template #default="{ row }">{{ row.orderTime?.slice(0, 5) }}</template>
+      <el-table-column v-if="showBranch" prop="branchName" label="分店" width="80" />
+      <el-table-column label="日期／時間" min-width="130" sortable="custom" column-key="date" prop="orderDate">
+        <template #default="{ row }">
+          <div class="cell-main">{{ row.orderDate }}</div>
+          <div class="cell-sub">{{ row.orderTime?.slice(0, 5) }}</div>
+        </template>
       </el-table-column>
-      <el-table-column prop="plateNumber" label="車牌" sortable="custom" column-key="plate" />
-      <el-table-column prop="phone" label="電話" />
-      <el-table-column prop="serviceName" label="服務項目" min-width="140" />
-      <el-table-column label="負責員工">
-        <template #default="{ row }">{{ row.employeeName || '—' }}</template>
+      <el-table-column label="車牌／電話" min-width="120" sortable="custom" column-key="plate" prop="plateNumber">
+        <template #default="{ row }">
+          <div class="cell-main plate">{{ row.plateNumber }}</div>
+          <div class="cell-sub">{{ row.phone || '—' }}</div>
+        </template>
       </el-table-column>
-      <el-table-column label="原價" align="right">
-        <template #default="{ row }">{{ row.originalAmount }}</template>
+      <el-table-column prop="serviceName" label="服務項目" min-width="120" />
+      <el-table-column label="員工／操作人" min-width="110">
+        <template #default="{ row }">
+          <div class="cell-main">{{ row.employeeName || '—' }}</div>
+          <div class="cell-sub">{{ row.operatorName || '—' }}</div>
+        </template>
       </el-table-column>
-      <el-table-column label="折扣" align="right">
-        <template #default="{ row }">{{ row.discountAmount > 0 ? '-' + row.discountAmount : '—' }}</template>
-      </el-table-column>
-      <el-table-column label="實收" align="right" sortable="custom" column-key="paid">
+      <el-table-column label="金額" width="100" align="right" sortable="custom" column-key="paid">
         <template #default="{ row }">
           <strong v-if="row.paidAmount != null">{{ row.paidAmount }}</strong>
           <span v-else class="muted">應收 {{ row.payableAmount }}</span>
+          <div v-if="row.discountAmount > 0" class="cell-sub">折扣 -{{ row.discountAmount }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="狀態">
+      <el-table-column label="狀態／付款" min-width="120">
         <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)">{{ statusText(row.status) }}</el-tag>
+          <div class="tag-stack">
+            <el-tag size="small" :type="statusTagType(row.status)">{{ statusText(row.status) }}</el-tag>
+            <el-tag size="small" :type="row.paidAt ? 'success' : 'info'">{{ row.paidAt ? '已收現金' : '未付款' }}</el-tag>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column label="付款">
+      <el-table-column label="操作" width="90" fixed="right">
         <template #default="{ row }">
-          <el-tag :type="row.paidAt ? 'success' : 'info'">{{ row.paidAt ? '已收現金' : '未付款' }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="operatorName" label="操作人">
-        <template #default="{ row }">{{ row.operatorName || '—' }}</template>
-      </el-table-column>
-      <el-table-column label="照片" width="80">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openPhotos(row)">照片</el-button>
+          <el-button size="small" @click="openPhotos(row)">照片</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -262,27 +253,29 @@ onMounted(() => {
 
 <style scoped>
 .page-container {
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 24px auto;
   padding: 0 16px;
 }
 .filter-panel {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 8px 0 16px;
-}
-.filter-row {
-  display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  margin: 8px 0 16px;
 }
 .filter-label {
-  width: 64px;
   font-size: 13px;
   color: var(--ink-text-secondary);
+  margin-left: 8px;
 }
+.search-input { max-width: 260px; }
+.res-table :deep(th .cell) { white-space: nowrap; }
+.res-table :deep(td) { padding: 10px 0; }
+.cell-main { line-height: 1.4; }
+.cell-sub { font-size: 12px; line-height: 1.4; color: var(--ink-text-secondary); }
+.plate { font-weight: 500; white-space: nowrap; }
+.tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .summary {
   display: flex;
   gap: 12px;
@@ -335,6 +328,6 @@ onMounted(() => {
   .desktop-only { display: none; }
   .mobile-only { display: block; }
   .page-container { margin: 12px auto; }
-  .filter-label { width: auto; }
+  .filter-label { margin-left: 0; }
 }
 </style>
