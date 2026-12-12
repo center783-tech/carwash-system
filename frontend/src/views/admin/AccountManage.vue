@@ -24,8 +24,21 @@
             <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '啟用' : '已停用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120">
+        <el-table-column label="兩步驟驗證" width="110">
           <template #default="{ row }">
+            <el-tag :type="row.totpEnabled ? 'success' : 'info'">{{ row.totpEnabled ? '已啟用' : '未啟用' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="190">
+          <template #default="{ row }">
+            <el-button
+                v-if="authStore.isHeadquarters && row.totpEnabled && row.id !== Number(authStore.userId)"
+                link
+                type="warning"
+                @click="resetTotp(row)"
+            >
+              重置驗證
+            </el-button>
             <el-button
                 v-if="row.id !== Number(authStore.userId)"
                 link
@@ -73,6 +86,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import AdminNav from '@/components/AdminNav.vue'
 import { listAccounts, createAccount, updateAccountStatus } from '@/api/account'
+import { resetAccountTotp } from '@/api/totp'
 import { listAllBranches, listBranches } from '@/api/branch'
 import { useAdminAuthStore } from '@/store/auth'
 import PasswordRules from '@/components/PasswordRules.vue'
@@ -143,6 +157,15 @@ async function toggleStatus(row) {
   await ElMessageBox.confirm(`確定要${next === 1 ? '啟用' : '停用'}帳號「${row.username}」嗎？`, '確認', { type: 'warning' })
   await updateAccountStatus(row.id, next)
   ElMessage.success('已更新')
+  await fetchAccounts()
+}
+
+async function resetTotp(row) {
+  await ElMessageBox.confirm(
+    `確定要重置帳號「${row.username}」的兩步驟驗證嗎？重置後對方只用帳密就能登入，需要重新設定。請先確認是本人手機遺失。`,
+    '重置兩步驟驗證', { type: 'warning' })
+  await resetAccountTotp(row.id)
+  ElMessage.success('已重置')
   await fetchAccounts()
 }
 

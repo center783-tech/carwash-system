@@ -23,6 +23,7 @@ import '../widgets/reservation_tile.dart';
 import '../widgets/summary_bar.dart';
 import '../widgets/tile_list.dart';
 import 'history_screen.dart';
+import 'totp_setup_screen.dart';
 
 class ConsoleScreen extends StatelessWidget {
   const ConsoleScreen({super.key});
@@ -174,6 +175,18 @@ class _TopBar extends StatelessWidget {
             icon: const Icon(Icons.history),
             label: const Text('歷史訂單'),
           ),
+          if (context.watch<AuthProvider>().canSetupTotp) ...[
+            const SizedBox(width: 8),
+            IconButton(
+              key: const Key('security-button'),
+              tooltip: '帳號安全（兩步驟驗證）',
+              color: Colors.white,
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const TotpSetupScreen()),
+              ),
+              icon: const Icon(Icons.shield_outlined),
+            ),
+          ],
           const SizedBox(width: 8),
           OutlinedButton.icon(
             key: const Key('logout-button'),

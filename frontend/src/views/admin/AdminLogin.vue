@@ -4,7 +4,31 @@
     <div class="auth-shade" aria-hidden="true" />
     <el-card class="auth-card">
       <h2>後台管理登入</h2>
-      <el-form :model="form" label-position="top" @submit.prevent="handleLogin">
+      <!-- 第二步：帳密正確且已啟用兩步驟驗證 -->
+      <el-form v-if="challengeToken" label-position="top" @submit.prevent="handleVerify">
+        <p class="totp-hint">
+          {{ useBackup ? '請輸入一組尚未使用的備用碼。' : '請開啟 Google Authenticator，輸入目前顯示的 6 位數驗證碼。' }}
+        </p>
+        <el-form-item :label="useBackup ? '備用碼' : '驗證碼'">
+          <el-input
+            ref="codeInput"
+            v-model="code"
+            :maxlength="useBackup ? 16 : 6"
+            :inputmode="useBackup ? 'text' : 'numeric'"
+            autocomplete="one-time-code"
+            :placeholder="useBackup ? 'XXXXX-XXXXX' : '000000'"
+            class="totp-code"
+          />
+        </el-form-item>
+        <el-button type="primary" :loading="loading" :disabled="!codeReady" native-type="submit" style="width: 100%">
+          驗證並登入
+        </el-button>
+        <div class="totp-links">
+          <el-button link type="primary" @click="toggleBackup">{{ useBackup ? '改用驗證碼' : '使用備用碼' }}</el-button>
+          <el-button link @click="backToPassword">返回</el-button>
+        </div>
+      </el-form>
+      <el-form v-else :model="form" label-position="top" @submit.prevent="handleLogin">
         <el-form-item label="帳號">
           <el-input v-model="form.username" />
         </el-form-item>
@@ -23,9 +47,10 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { adminLogin } from '@/api/admin'
+import { totpVerify } from '@/api/totp'
 import { useAdminAuthStore } from '@/store/auth'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 
@@ -54,18 +79,71 @@ const form = reactive({ username: saved, password: '' })
 const remember = ref(!!saved)
 const loading = ref(false)
 
+// 兩步驟驗證：challengeToken 只存在這個元件的記憶體，不寫進 localStorage，也不輸出到 console
+const challengeToken = ref('')
+const code = ref('')
+const useBackup = ref(false)
+const codeInput = ref(null)
+const codeReady = computed(() =>
+  useBackup.value ? code.value.replace(/[-\s]/g, '').length === 10 : /^\d{6}$/.test(code.value)
+)
+
+function finishLogin(result) {
+  saveRemembered(remember.value ? form.username.trim() : '')
+  authStore.setAuth(result)
+  ElMessage.success('登入成功')
+  // 政策要求先啟用兩步驟驗證：先帶去設定頁（其他後台 API 在設定完成前都會回 403）
+  if (result.totpSetupRequired) {
+    router.push('/admin/security')
+    return
+  }
+  // 一般員工只能看班表，直接進總班表
+  router.push(result.role === 'EMPLOYEE' ? '/admin/schedule' : '/admin/dashboard')
+}
+
 async function handleLogin() {
   loading.value = true
   try {
     const result = await adminLogin(form)
-    saveRemembered(remember.value ? form.username.trim() : '')
-    authStore.setAuth(result)
-    ElMessage.success('登入成功')
-    // 一般員工只能看班表，直接進總班表
-    router.push(result.role === 'EMPLOYEE' ? '/admin/schedule' : '/admin/dashboard')
+    if (result.status === 'TOTP_REQUIRED') {
+      challengeToken.value = result.challengeToken
+      code.value = ''
+      useBackup.value = false
+      form.password = ''
+      await nextTick()
+      codeInput.value?.focus()
+      return
+    }
+    finishLogin(result)
   } finally {
     loading.value = false
   }
+}
+
+async function handleVerify() {
+  if (!codeReady.value) return
+  loading.value = true
+  try {
+    finishLogin(await totpVerify({ challengeToken: challengeToken.value, code: code.value.trim() }))
+  } catch (e) {
+    // 登入逾時（challengeToken 過期）就回到帳密步驟；其他錯誤（驗證碼錯誤、被鎖定）訊息已由 request.js 顯示
+    if (String(e?.response?.data?.message || '').includes('逾時')) backToPassword()
+    code.value = ''
+  } finally {
+    loading.value = false
+  }
+}
+
+function toggleBackup() {
+  useBackup.value = !useBackup.value
+  code.value = ''
+  nextTick(() => codeInput.value?.focus())
+}
+
+function backToPassword() {
+  challengeToken.value = ''
+  code.value = ''
+  useBackup.value = false
 }
 </script>
 
@@ -102,6 +180,21 @@ async function handleLogin() {
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
   border: 1px solid rgba(255, 255, 255, 0.6);
+}
+.totp-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #475569;
+}
+.totp-code :deep(input) {
+  font-size: 20px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.totp-links {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
 }
 /* 輸入框維持實心白底 */
 .auth-card :deep(.el-input__wrapper) {
