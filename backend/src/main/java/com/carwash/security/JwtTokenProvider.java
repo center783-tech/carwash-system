@@ -42,10 +42,48 @@ public class JwtTokenProvider {
                 .claim(SecurityConstants.CLAIM_USER_ID, principal.getId())
                 .claim(SecurityConstants.CLAIM_ROLE, principal.getRole())
                 .claim(SecurityConstants.CLAIM_BRANCH_ID, principal.getBranchId())
+                .claim(SecurityConstants.CLAIM_SCOPE, SecurityConstants.SCOPE_FULL)
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(signingKey())
                 .compact();
+    }
+
+    /**
+     * 後台帳號密碼通過、但還要輸入 TOTP 驗證碼時發的暫時 token。
+     * scope 是 totp_pending，JwtAuthenticationFilter 不會用它建立登入狀態，所以除了 /api/admin/totp/verify 之外什麼都用不了。
+     */
+    public String generateChallengeToken(UserPrincipal principal, int ttlSeconds) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(principal.getUsername())
+                .claim(SecurityConstants.CLAIM_USER_ID, principal.getId())
+                .claim(SecurityConstants.CLAIM_ROLE, principal.getRole())
+                .claim(SecurityConstants.CLAIM_SCOPE, SecurityConstants.SCOPE_TOTP_PENDING)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + ttlSeconds * 1000L))
+                .signWith(signingKey())
+                .compact();
+    }
+
+    /** 正式 token（含舊版沒有 scope 欄位的 token）才算 full */
+    public boolean isFullToken(String token) {
+        String scope = extractClaim(token, claims -> claims.get(SecurityConstants.CLAIM_SCOPE, String.class));
+        return scope == null || SecurityConstants.SCOPE_FULL.equals(scope);
+    }
+
+    /** 驗證 TOTP 第二步用：token 有效且 scope 是 totp_pending 才回傳後台帳號 id，否則回傳 null */
+    public Long parseChallengeAdminId(String token) {
+        try {
+            Claims claims = extractAllClaims(token);
+            if (!claims.getExpiration().after(new Date())
+                    || !SecurityConstants.SCOPE_TOTP_PENDING.equals(claims.get(SecurityConstants.CLAIM_SCOPE, String.class))) {
+                return null;
+            }
+            return claims.get(SecurityConstants.CLAIM_USER_ID, Long.class).longValue();
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) {
+            return null;
+        }
     }
 
     public String getUsername(String token) {

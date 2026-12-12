@@ -43,6 +43,11 @@ minio:
   access-key: ${MINIO_ACCESS_KEY:minioadmin}
   secret-key: ${MINIO_SECRET_KEY:minioadmin}
 
+# 測試專用的假金鑰（32 bytes），不是真實密鑰
+security:
+  totp:
+    enc-key: dGVzdC1vbmx5LWZha2Uta2V5LW5vdC1hLXNlY3JldCE=
+
 jwt:
   # 請勿將正式環境的 secret 寫死在版控裡，改用環境變數或 Vault/Secrets Manager 注入
   # 產生範例：openssl rand -base64 32

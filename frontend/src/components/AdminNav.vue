@@ -57,6 +57,7 @@
             <router-link v-if="authStore.canManage" to="/admin/reports">營收報表</router-link>
             <router-link v-if="authStore.canManage" to="/admin/accounts">帳號管理</router-link>
             <router-link v-if="authStore.isHeadquarters" to="/admin/branches">分店管理</router-link>
+            <router-link to="/admin/security">帳號安全</router-link>
           </template>
           <router-link v-else to="/admin/schedule">總班表</router-link>
         </nav>

@@ -1,0 +1,21 @@
+title = "carwash-system gitleaks 設定"
+
+# 沿用 gitleaks 內建規則，只額外放行下面這幾個「測試專用假值」。
+# 不用路徑放行整個 test 資料夾，避免日後真的把密鑰寫進測試檔時被漏掉；
+# 也不用 .gitleaksignore 的 commit 指紋，因為 squash 合併或 rebase 後 commit hash 會變，指紋就失效。
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "TOTP 與 JWT 相關測試用的假金鑰、RFC 6238 官方測試向量（都不是真實密鑰）"
+regexes = [
+  # 測試用 AES 金鑰（32 bytes 的 "test-only-fake-key-not-a-secret!"）：backend/src/test/resources/application.yml、TotpStartupTest
+  '''dGVzdC1vbmx5LWZha2Uta2V5LW5vdC1hLXNlY3JldCE=''',
+  # 測試用 JWT_SECRET 範例（解碼後是 "foobarbazqux1234567890abcdefghij"）：SecurityStartupCheckTest
+  '''Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdoaWo=''',
+  '''foobarbazqux1234567890abcdefghij''',
+  # 測試「金鑰長度不對會啟動失敗」用的過短字串：TotpStartupTest
+  '''dG9vLXNob3J0''',
+  # RFC 6238 附錄 B 公開的測試向量密鑰（"12345678901234567890" 的 Base32）：TotpCodeServiceTest
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+]

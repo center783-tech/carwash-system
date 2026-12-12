@@ -80,6 +80,10 @@ request.interceptors.response.use(
       const admin = onAdminPage()
       currentAuthStore().logout()
       router.push(admin ? '/admin/login' : '/login')
+    } else if (status === 403 && message.includes('兩步驟驗證設定')) {
+      // 政策要求先啟用兩步驟驗證：其他後台功能在設定完成前都會被擋，帶去設定頁
+      ElMessage.warning(message)
+      if (router.currentRoute.value.path !== '/admin/security') router.push('/admin/security')
     } else if (status === 403) {
       ElMessage.error('權限不足，無法存取此功能')
     } else {

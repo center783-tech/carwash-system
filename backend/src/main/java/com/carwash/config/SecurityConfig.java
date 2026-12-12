@@ -53,6 +53,7 @@ public class SecurityConfig {
             "/api/members/google/login",
             "/api/line/webhook",               // LINE 機器人 Webhook，無 JWT，靠 X-Line-Signature 驗證
             "/api/admin/login",
+            "/api/admin/totp/verify",          // TOTP 登入第二步，身分靠 challengeToken（controller 內驗證）
             "/api/payments/newebpay/notify",   // 藍新 NotifyURL，無 JWT，靠 TradeSha 驗證
             "/api/payments/newebpay/return",   // 藍新 ReturnURL，使用者瀏覽器導回
             "/api/payments/linepay/confirm",   // LINE Pay confirmUrl，使用者瀏覽器導回，靠 orderId + transactionId 比對
@@ -96,6 +97,10 @@ public class SecurityConfig {
                         // 後台管理相關端點僅限 ADMIN / STAFF
                         // 營收報表涉及財務數字，只開放給 ADMIN，STAFF 不行（必須放在 /api/admin/** 之前）
                         .requestMatchers("/api/admin/reports/**").hasAnyRole("ADMIN", "MANAGER")
+                        // 後台帳號修改自己的密碼：包含只能看班表的 EMPLOYEE（必須放在 /api/admin/** 之前）
+                        .requestMatchers(HttpMethod.POST, "/api/admin/password").hasAnyRole("ADMIN", "MANAGER", "STAFF", "EMPLOYEE")
+                        // 重置別人的兩步驟驗證只有總部 ADMIN（店長不行），必須放在 /api/admin/accounts/** 之前
+                        .requestMatchers(HttpMethod.POST, "/api/admin/accounts/*/totp/reset").hasRole("ADMIN")
                         // 帳號管理（建立後台帳號）只有 ADMIN
                         .requestMatchers("/api/admin/accounts/**").hasAnyRole("ADMIN", "MANAGER")
                         // 分店的新增／修改只有總部 ADMIN（公開的分店列表是 GET /api/branches，放在下面）

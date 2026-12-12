@@ -41,6 +41,13 @@ public final class RedisKeyConstants {
         return LOGIN_FAIL_COUNT_PREFIX + username;
     }
 
+    // ------- 後台 TOTP 驗證碼端點的頻率限制（依 IP、依帳號各一組計數） -------
+    public static final String TOTP_RATE_PREFIX = APP_PREFIX + "totp:rate:";
+
+    public static String totpRateKey(String type, String id) {
+        return TOTP_RATE_PREFIX + type + ":" + id;
+    }
+
     // ------- 修改密碼的 Email 驗證碼：驗證碼本體、重寄冷卻、驗證錯誤次數 -------
     public static final String PASSWORD_CODE_PREFIX = APP_PREFIX + "member:pwd-code:";
     public static final String PASSWORD_CODE_COOLDOWN_PREFIX = APP_PREFIX + "member:pwd-code-cooldown:";

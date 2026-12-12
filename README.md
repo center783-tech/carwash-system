@@ -102,8 +102,8 @@ docker compose up -d --build
 | --- | --- |
 | 網站(會員端) | http://localhost:8080/carwash/ |
 | 後台登入 | http://localhost:8080/carwash/admin/login |
-| MinIO 管理介面 | http://localhost:9001 |
-| MySQL(外部工具連線) | `localhost:3307` |
+| MinIO 管理介面 | http://localhost:9001(只綁本機 127.0.0.1) |
+| MySQL(外部工具連線) | `localhost:3307`(只綁本機 127.0.0.1,區網與外網連不到) |
 
 說明:
 - 容器內由 `docker-compose.yml` 覆蓋 `backend/.env` 的資料庫、Redis、MinIO 連線位址,不需要自己改。
@@ -135,6 +135,7 @@ npm run dev
 | 變數 | 說明 |
 | --- | --- |
 | `MYSQL_ROOT_PASSWORD` | MySQL root 密碼(必填) |
+| `DB_APP_USER` / `DB_APP_PASSWORD` | 後端連資料庫用的專用帳號(只對 `carwash_db` 有權限),建議設定;沒設定時後端退回用 root。見下方「資料庫專用帳號」 |
 | `REDIS_PASSWORD` | Redis 密碼(必填) |
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | MinIO 帳密(必填,密碼至少 8 字元) |
 | `WEB_PORT` | 網站對外埠號,預設 `8080` |
@@ -146,7 +147,10 @@ npm run dev
 
 | 變數 | 說明 |
 | --- | --- |
-| `JWT_SECRET` | JWT 簽章密鑰(必填,至少 32 bytes) |
+| `JWT_SECRET` | JWT 簽章密鑰(必填,至少 32 bytes);不要沿用 `.env.example` 的範例值,否則啟動時會記 ERROR |
+| `REJECT_PLACEHOLDER_SECRETS` | 設 `true` 時,`JWT_SECRET` 仍是範例值就拒絕啟動;預設 `false`(只記 ERROR),換掉範例值後再開 |
+| `TOTP_ENC_KEY` | **必填**:後台兩步驟驗證密鑰的 AES-256 加密金鑰,`openssl rand -base64 32` 產生;缺少或長度不對時後端無法啟動,遺失後已啟用 2FA 的帳號都要重置 |
+| `TOTP_REQUIRED_FOR_ADMIN` | 設 `true` 時,尚未啟用 2FA 的總部管理員登入後只能做設定;預設 `false` |
 | `JWT_EXPIRATION_MS` / `JWT_ADMIN_EXPIRATION_MS` | 會員 / 後台 token 有效期,預設 24 小時 / 8 小時 |
 | `DB_URL` `DB_USERNAME` `DB_PASSWORD` | MySQL 連線(本機開發用) |
 | `REDIS_HOST` `REDIS_PORT` `REDIS_PASSWORD` | Redis 連線(本機開發用) |
@@ -161,7 +165,24 @@ npm run dev
 ## 預設後台帳號
 
 資料庫初始化時會建立一組管理員帳號:`admin` / `admin`。
-**首次登入後請立刻修改密碼,正式環境務必不要沿用。**
+**首次登入後請立刻到後台「帳號安全」頁修改密碼,正式環境務必不要沿用。**
+後端每次啟動時會檢查:後台帳號的密碼是 `admin` 或和帳號相同時,會在 log 記一筆 ERROR(只列帳號名稱)。
+
+## 資料庫專用帳號
+
+後端不需要用 root 連資料庫。在根目錄 `.env` 設定 `DB_APP_USER`、`DB_APP_PASSWORD` 後:
+
+- **全新的資料庫(volume 還不存在)**:`docker compose up` 時 MySQL 會自動建立這個帳號,對 `carwash_db` 有全部權限(Flyway 需要建表),碰不到其他資料庫與系統庫。
+- **已有資料的 volume**:MySQL 不會重新初始化,要手動建立一次,再設定 `.env` 並重啟後端:
+
+```sql
+-- 用 root 登入 MySQL 執行(密碼換成自己的)
+CREATE USER 'carwash_app'@'%' IDENTIFIED BY '請換成強密碼';
+GRANT ALL PRIVILEGES ON carwash_db.* TO 'carwash_app'@'%';
+FLUSH PRIVILEGES;
+```
+
+沒設定 `DB_APP_USER` 時行為和以前相同(後端用 root),所以不會影響既有環境。
 
 ## API 文件
 

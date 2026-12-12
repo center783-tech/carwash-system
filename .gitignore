@@ -8,6 +8,26 @@ backend/note/open.txt
 backup.env
 backups/
 
+# 金鑰與憑證（含簽名金鑰、SSH 金鑰、各種金鑰檔）
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+
+# 其他位置的 .env 變體（範本 .env.example 要保留）
+.env.*
+!.env.example
+
+# 本機設定與資料庫傾印、安全掃描報告（可能含密碼或個資）
+application-local*.yml
+application-secret*.yml
+*.dump
+*.sql.gz
+gitleaks-report*
+
 # AI 助手的工作說明與進度紀錄，只留在本機
 AGENTS.md
 

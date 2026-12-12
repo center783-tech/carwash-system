@@ -8,7 +8,10 @@ import com.carwash.controller.dto.CreateAccountRequest;
 import com.carwash.controller.dto.EmployeeStatusRequest;
 import com.carwash.response.ApiResponse;
 import com.carwash.security.UserPrincipal;
+import com.carwash.security.ClientIp;
 import com.carwash.service.AdminService;
+import com.carwash.service.AdminTotpService;
+import jakarta.servlet.http.HttpServletRequest;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ import java.util.List;
 public class AdminAccountController {
 
     private final AdminService adminService;
+    private final AdminTotpService adminTotpService;
 
     @GetMapping
     public ApiResponse<List<AccountResponse>> list(@RequestParam(required = false) Long branchId,
@@ -44,6 +48,14 @@ public class AdminAccountController {
         }
         return ApiResponse.success("帳號建立成功",
                 AccountResponse.from(adminService.createAccount(req.getUsername(), req.getPassword(), req.getRole(), branchId)));
+    }
+
+    /** 手機遺失時由總部重置「其他」帳號的兩步驟驗證（不能重置自己，見 AdminTotpService.reset） */
+    @PostMapping("/{id}/totp/reset")
+    public ApiResponse<Void> resetTotp(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal,
+                                       HttpServletRequest request) {
+        adminTotpService.reset(id, principal.getId(), principal.getUsername(), ClientIp.resolve(request));
+        return ApiResponse.success("已重置該帳號的兩步驟驗證", null);
     }
 
     @PutMapping("/{id}/status")

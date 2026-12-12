@@ -18,6 +18,10 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?請在 .env 設定 MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: carwash_db          # 第一次啟動自動建立資料庫，資料表交給 Flyway
+      # 後端專用帳號：只對 carwash_db 有權限（Flyway 要建表，所以是該資料庫的全部權限），不必用 root。
+      # 只有「資料庫第一次初始化」時會建立；已有資料的 volume 要自己建，見 README「資料庫專用帳號」
+      MYSQL_USER: ${DB_APP_USER:-}
+      MYSQL_PASSWORD: ${DB_APP_PASSWORD:-}
       TZ: Asia/Taipei
     command:
       - --character-set-server=utf8mb4
@@ -25,7 +29,8 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
     ports:
-      - "3307:3306"   # 本機 Windows MySQL 已占用 3306，所以對外用 3307（DBeaver / Workbench 可連）
+      # 只綁本機（127.0.0.1），區網與外網連不到；本機 Windows MySQL 已占用 3306，所以用 3307（DBeaver / Workbench 可連）
+      - "127.0.0.1:3307:3306"
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 10s
@@ -61,7 +66,7 @@ services:
     volumes:
       - minio-data:/data
     ports:
-      - "9001:9001"   # MinIO 管理介面 http://localhost:9001
+      - "127.0.0.1:9001:9001"   # MinIO 管理介面 http://localhost:9001，只綁本機
 
   # ---------- 後端 Spring Boot ----------
   backend:
@@ -72,8 +77,9 @@ services:
         required: false
     environment:
       DB_URL: jdbc:mysql://mysql:3306/carwash_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Taipei
-      DB_USERNAME: root
-      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # 有設定 DB_APP_USER / DB_APP_PASSWORD 就用專用帳號，沒設定才退回 root（相容舊的環境）
+      DB_USERNAME: ${DB_APP_USER:-root}
+      DB_PASSWORD: ${DB_APP_PASSWORD:-${MYSQL_ROOT_PASSWORD}}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD}

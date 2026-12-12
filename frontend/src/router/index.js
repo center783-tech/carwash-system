@@ -176,6 +176,12 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true, hideNavBar: true }
   },
   {
+    path: '/admin/security',
+    name: 'AdminSecurity',
+    component: () => import('@/views/admin/AdminSecurity.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, hideNavBar: true }
+  },
+  {
     path: '/admin/branches',
     name: 'AdminBranchManage',
     component: () => import('@/views/admin/BranchManage.vue'),

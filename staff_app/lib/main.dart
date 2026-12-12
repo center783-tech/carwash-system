@@ -10,12 +10,14 @@ import 'api/mock_staff_api.dart';
 import 'api/photo_api.dart';
 import 'api/staff_api.dart';
 import 'api/staff_events.dart';
+import 'api/totp_api.dart';
 import 'config.dart';
 import 'providers/auth_provider.dart';
 import 'providers/console_provider.dart';
 import 'providers/session_store.dart';
 import 'screens/console_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/totp_setup_screen.dart';
 import 'theme.dart';
 import 'update/update_gate.dart';
 
@@ -45,6 +47,7 @@ Future<void> main() async {
         Provider<ApiClient>.value(value: client),
         Provider<StaffApi>.value(value: staffApi),
         Provider<PhotoApi>.value(value: PhotoApi(client)),
+        Provider<TotpApi>.value(value: TotpApi(client)),
         Provider<SessionStore>.value(value: store),
       ],
       child: const CarwashStaffApp(),
@@ -73,6 +76,9 @@ class CarwashStaffApp extends StatelessWidget {
                 body: Center(child: CircularProgressIndicator()),
               ),
               AuthStatus.loggedOut => const LoginScreen(),
+              // 系統要求先啟用兩步驟驗證：完成前其他 API 都會被後端擋下，只顯示設定畫面
+              AuthStatus.loggedIn when auth.totpSetupRequired =>
+                const TotpSetupScreen(forced: true),
               // 登出後重新進入會建立新的 ConsoleProvider，狀態不殘留。
               AuthStatus.loggedIn => ChangeNotifierProvider(
                 create: (_) => ConsoleProvider(

@@ -166,6 +166,17 @@
 			<artifactId>spring-dotenv</artifactId>
 			<version>4.0.0</version>
 		</dependency>
+		<!-- 後台 TOTP 兩步驟驗證：googleauth 負責產生密鑰與計算驗證碼，ZXing 產 QR code -->
+		<dependency>
+			<groupId>com.warrenstrange</groupId>
+			<artifactId>googleauth</artifactId>
+			<version>1.5.0</version>
+		</dependency>
+		<dependency>
+			<groupId>com.google.zxing</groupId>
+			<artifactId>javase</artifactId>
+			<version>3.5.4</version>
+		</dependency>
 		<!-- 健康檢查端點 /actuator/health：部署後確認服務真的起來，也方便掛監控 -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

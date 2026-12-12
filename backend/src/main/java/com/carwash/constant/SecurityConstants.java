@@ -15,6 +15,10 @@ public final class SecurityConstants {
     public static final String CLAIM_USER_ID = "id";
     public static final String CLAIM_ROLE = "role";
     public static final String CLAIM_BRANCH_ID = "branchId";
+    /** token 用途：正式 token 為 full（舊 token 沒有此欄位，視為 full）；TOTP 第二步前的暫時 token 為 totp_pending */
+    public static final String CLAIM_SCOPE = "scope";
+    public static final String SCOPE_FULL = "full";
+    public static final String SCOPE_TOTP_PENDING = "totp_pending";
 
     // ------- Spring Security 角色前綴（hasRole("ADMIN") 實際比對的是 ROLE_ADMIN） -------
     public static final String ROLE_PREFIX = "ROLE_";
