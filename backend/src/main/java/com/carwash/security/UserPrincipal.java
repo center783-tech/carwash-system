@@ -25,24 +25,28 @@ public class UserPrincipal implements UserDetails {
     private final Integer status; // 1:啟用 0:停用
     /** 所屬分店；總部 ADMIN 為 null（可看全部分店） */
     private final Long branchId;
+    /** 後台帳號是否已啟用 TOTP 兩步驟驗證（會員固定 false） */
+    private final boolean totpEnabled;
 
-    private UserPrincipal(Long id, String username, String password, String role, Integer status, Long branchId) {
+    private UserPrincipal(Long id, String username, String password, String role, Integer status, Long branchId,
+                          boolean totpEnabled) {
         this.id = id;
         this.username = username;
         this.password = password;
         this.role = role;
         this.status = status;
         this.branchId = branchId;
+        this.totpEnabled = totpEnabled;
     }
 
     public static UserPrincipal fromMember(Member member) {
         return new UserPrincipal(member.getId(), member.getUsername(), member.getPassword(),
-                "MEMBER", member.getStatus(), member.getBranchId());
+                "MEMBER", member.getStatus(), member.getBranchId(), false);
     }
 
     public static UserPrincipal fromAdmin(Admin admin) {
         return new UserPrincipal(admin.getId(), admin.getUsername(), admin.getPassword(),
-                admin.getRole().name(), admin.getStatus(), admin.getBranchId());
+                admin.getRole().name(), admin.getStatus(), admin.getBranchId(), Boolean.TRUE.equals(admin.getTotpEnabled()));
     }
 
     @Override

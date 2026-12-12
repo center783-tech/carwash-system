@@ -84,6 +84,15 @@ minio:
   access-key: ${MINIO_ACCESS_KEY}
   secret-key: ${MINIO_SECRET_KEY}
 
+# 後台兩步驟驗證（TOTP）。TOTP_ENC_KEY 必填：用 `openssl rand -base64 32` 產生；缺失或長度不對時應用程式會啟動失敗
+security:
+  totp:
+    enc-key: ${TOTP_ENC_KEY:}
+    required-for-admin: ${TOTP_REQUIRED_FOR_ADMIN:false}   # 全部總部 ADMIN 都設定完成後才改 true
+    issuer: ${TOTP_ISSUER:CarwashAdmin}
+  # JWT_SECRET 還是範例值時是否拒絕啟動；預設只記 ERROR，替換掉範例值後再改 true
+  reject-placeholder-secrets: ${REJECT_PLACEHOLDER_SECRETS:false}
+
 jwt:
   # 請勿將正式環境的 secret 寫死在版控裡，改用環境變數或 Vault/Secrets Manager 注入
   # 產生範例：openssl rand -base64 32
