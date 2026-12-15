@@ -75,6 +75,8 @@ app:
 
 server:
   port: ${SERVER_PORT}
+  # 在反向代理（Nginx）後面時設 framework，才會採用 X-Forwarded-Proto 等標頭；預設 none，EC2 與本機行為不變
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
 minio:
   endpoint: ${MINIO_ENDPOINT}
