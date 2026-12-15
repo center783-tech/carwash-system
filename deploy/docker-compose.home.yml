@@ -73,7 +73,7 @@ services:
     image: ghcr.io/center783-tech/carwash-system:${IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file:
-      - ${CARWASH_ENV_FILE:-/home/charlie/carwash/.env}
+      - ${CARWASH_ENV_FILE:-/home/center783/carwash/.env}
     environment:
       # 連線資訊指向 compose 內部的服務；密碼用 ${} 從 --env-file 帶入，不寫在這裡
       DB_URL: jdbc:mysql://mysql:3306/carwash_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Taipei

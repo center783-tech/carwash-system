@@ -8,12 +8,12 @@ MySQL、Redis、MinIO 不發布任何埠。映像：`ghcr.io/center783-tech/carw
 
 ## 伺服器端要手動做的事（只做一次）
 
-1. **安裝 Docker**：`sudo apt install -y docker.io docker-compose-v2`，`sudo usermod -aG docker charlie`，重新登入後 `docker compose version` 確認。
+1. **安裝 Docker**：`sudo apt install -y docker.io docker-compose-v2`，`sudo usermod -aG docker center783`，重新登入後 `docker compose version` 確認。
 2. **建立 `~/carwash/.env`**：依 `deploy/.env.example` 填值，`chmod 600 ~/carwash/.env`。強密碼用 `openssl rand -hex 24`。此檔只存在伺服器，不進 Git。
-3. **安裝 self-hosted runner**：repo → Settings → Actions → Runners → New self-hosted runner（Linux／x64），labels 填 `home-server`，`sudo ./svc.sh install charlie && sudo ./svc.sh start`。repo 必須維持 Private。
+3. **安裝 self-hosted runner**：repo → Settings → Actions → Runners → New self-hosted runner（Linux／x64），labels 填 `home-server`，`sudo ./svc.sh install center783 && sudo ./svc.sh start`。repo 必須維持 Private。
 4. **建立 GitHub Environment**：Settings → Environments → New environment，名稱 `home-test`（可限制只允許 `dev` 分支）。
 5. **網域與 nginx**：DuckDNS 建子網域；主機 nginx 站台 `proxy_pass http://127.0.0.1:8080;`，並加 `X-Forwarded-For`、`X-Forwarded-Proto`、`Host` 標頭（`client_max_body_size 6m`；SSE 路徑 `/api/staff/events` 建議另加 `proxy_buffering off; proxy_read_timeout 1h;`）；`sudo certbot --nginx -d <網域>`。
-6. 若 `~/carwash/.env` 不在 `/home/charlie/carwash/.env`，部署指令前設 `CARWASH_ENV_FILE=<路徑>`。
+6. 若 `~/carwash/.env` 不在 `/home/center783/carwash/.env`，部署指令前設 `CARWASH_ENV_FILE=<路徑>`。
 
 ## 第一次部署
 
