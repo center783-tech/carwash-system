@@ -21,7 +21,7 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 
 ENV TZ=Asia/Taipei \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Taipei"
+    JAVA_OPTS="-Xms256m -Xmx512m -Duser.timezone=Asia/Taipei"
 
 # 不用 root 執行，降低被入侵時的風險
 RUN useradd --system --uid 1001 spring

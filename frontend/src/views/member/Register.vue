@@ -14,6 +14,12 @@
           <el-input v-model="form.password" type="password" :placeholder="PASSWORD_PLACEHOLDER" show-password />
           <PasswordRules :password="form.password" />
         </el-form-item>
+        <el-form-item label="確認密碼">
+          <el-input v-model="confirmPassword" type="password" placeholder="再輸入一次密碼" show-password />
+          <p v-if="confirmPassword && confirmPassword !== form.password" class="field-rule" style="color: #e02424">
+            兩次輸入的密碼不一致
+          </p>
+        </el-form-item>
         <el-form-item label="Email">
           <el-input v-model="form.email" placeholder="example@mail.com" />
           <p class="field-rule">必填，不能和其他會員重複；用來接收預約通知、找回帳號與重設密碼。</p>
@@ -64,11 +70,16 @@ import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
 
 const router = useRouter()
 const form = reactive({ username: '', password: '', email: '', phone: '', realName: '' })
+const confirmPassword = ref('')
 const loading = ref(false)
 
 async function handleRegister() {
   if (!isValidPassword(form.password)) {
     ElMessage.warning(PASSWORD_MESSAGE)
+    return
+  }
+  if (form.password !== confirmPassword.value) {
+    ElMessage.warning('兩次輸入的密碼不一致')
     return
   }
   if (!isValidPhone(form.phone)) {
