@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest'
 import { isValidPassword, PASSWORD_RULES } from './password'
 
 describe('密碼規則', () => {
-  it('大小寫＋數字且 8 碼以上才通過', () => {
+  it('英文＋數字且 8 碼以上才通過（大小寫不拘）', () => {
     expect(isValidPassword('Abcdefg1')).toBe(true)
-    expect(isValidPassword('abcdefg1')).toBe(false)
-    expect(isValidPassword('ABCDEFG1')).toBe(false)
+    expect(isValidPassword('abcdefg1')).toBe(true)
+    expect(isValidPassword('ABCDEFG1')).toBe(true)
     expect(isValidPassword('Abcdefgh')).toBe(false)
     expect(isValidPassword('Abc1')).toBe(false)
   })
