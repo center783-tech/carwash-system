@@ -90,6 +90,35 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # 推到 dev 時，把 APK 和 latest.json 放到家裡伺服器的 ~/carwash/staff-app，
+  # 由主機 nginx 的 /carwash/staff-app/ 提供下載（設定見 deploy/README-home.md）
+  publish-home:
+    name: Publish update to home server
+    needs: build
+    if: github.ref == 'refs/heads/dev'
+    runs-on: [self-hosted, home-server]
+    timeout-minutes: 10
+    environment: home-test
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: carwash-staff-apk
+          path: dist
+
+      # 先放 APK，最後才換 latest.json，平板不會在 APK 還沒就緒時就收到更新通知
+      - name: Copy APK and latest.json
+        run: |
+          APP_DIR="$HOME/carwash/staff-app"
+          mkdir -p "$APP_DIR"
+          cp dist/*.apk "$APP_DIR/"
+          cp dist/latest.json "$APP_DIR/latest.json.new"
+          mv "$APP_DIR/latest.json.new" "$APP_DIR/latest.json"
+          chmod 644 "$APP_DIR"/*
+          cd "$APP_DIR"
+          ls -1t carwash-staff-*.apk | tail -n +4 | xargs -r rm -f
+          cat latest.json
+
   publish:
     name: Publish update to EC2
     needs: build

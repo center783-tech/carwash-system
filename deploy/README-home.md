@@ -15,6 +15,22 @@ MySQL、Redis、MinIO 不發布任何埠。映像：`ghcr.io/center783-tech/carw
 5. **網域與 nginx**：DuckDNS 建子網域；主機 nginx 站台 `proxy_pass http://127.0.0.1:8080;`，並加 `X-Forwarded-For`、`X-Forwarded-Proto`、`Host` 標頭（`client_max_body_size 6m`；SSE 路徑 `/api/staff/events` 建議另加 `proxy_buffering off; proxy_read_timeout 1h;`）；`sudo certbot --nginx -d <網域>`。
 6. 若 `~/carwash/.env` 不在 `/home/center783/carwash/.env`，部署指令前設 `CARWASH_ENV_FILE=<路徑>`。
 
+## 平板 App 更新檔（只做一次）
+
+平板 App 預設連 `https://carwash-home.duckdns.org/api`，更新檔網址是 `/carwash/staff-app/latest.json`。
+push 到 `dev` 且改到 `staff_app/` 時，`staff-app.yml` 的 `publish-home` 會把 APK 與 `latest.json` 放進伺服器的 `~/carwash/staff-app/`。
+主機 nginx 要多加一段，**放在 `location /` 之前**（較具體的路徑會優先）：
+
+```
+location /carwash/staff-app/ {
+    alias /home/center783/carwash/staff-app/;
+    default_type application/octet-stream;
+}
+```
+
+`sudo nginx -t && sudo systemctl reload nginx` 後驗證：`curl -s https://carwash-home.duckdns.org/carwash/staff-app/latest.json` 要看到 JSON（不是網站首頁 HTML）。
+nginx 的 `www-data` 要讀得到該資料夾：Ubuntu 的家目錄預設可能是 750，必要時 `chmod o+x /home/center783`。
+
 ## 第一次部署
 
 push 到 `dev`（或 Actions 頁面手動執行 `Deploy carwash-system to home server (test)`）。第一次 MySQL 初始化與 Flyway 建表較久，健康檢查最多等 5 分鐘。

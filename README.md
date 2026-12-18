@@ -260,8 +260,8 @@ flutter test
 
 | 變數 | 預設值 |
 | --- | --- |
-| `API_BASE_URL` | `https://gta-ch.edwardforce.tw/api` |
-| `UPDATE_BASE_URL` | `https://gta-ch.edwardforce.tw/carwash/staff-app` |
+| `API_BASE_URL` | `https://gta-charlie.duckdns.org/api` |
+| `UPDATE_BASE_URL` | `https://gta-charlie.duckdns.org/carwash/staff-app` |
 | `MOCK_STAFF` | `false` |
 
 **正式版 APK**:店裡平板是 ARM 架構,只 build arm64:
@@ -293,7 +293,7 @@ Release APK 用固定的簽名金鑰(`upload-keystore.jks`,別名 `upload`),平�
 
 - 推送 `staff_app/` 的修改到 `main` 後,`staff-app.yml` 會跑 analyze、test,build 簽好名的 APK,
   上傳到 EC2 的 `/home/ubuntu/carwash/staff-app/`,
-  網址是 `https://gta-ch.edwardforce.tw/carwash/staff-app/latest.json`。
+  網址是 `https://gta-charlie.duckdns.org/carwash/staff-app/latest.json`。
   其他分支只 build,APK 可在 Actions 頁面的 Artifacts 下載(保留 14 天)。
 - 版本號(versionCode)由 CI 自動設為 `1000 + 執行編號`,不用手動改 `pubspec.yaml`。
 - 平板 App 開啟時、從背景回來時、以及每 3 小時檢查一次;有新版就跳出**強制更新**視窗(不能關閉),
@@ -325,7 +325,7 @@ Release APK 用固定的簽名金鑰(`upload-keystore.jks`,別名 `upload`),平�
 
 - **EC2 主機 Nginx 要手動加的設定**(`frontend/nginx/default.conf` 是 Docker 版,EC2 另有自己的 Nginx,這些要在主機上設):
   1. 上傳圖片:先啟動 MinIO(Docker,`--restart unless-stopped`,埠只綁 `127.0.0.1:9000`),
-     `backend/.env` 設 `MINIO_*` 與 `MINIO_PUBLIC_URL=https://gta-ch.edwardforce.tw/files`,Nginx 加
+     `backend/.env` 設 `MINIO_*` 與 `MINIO_PUBLIC_URL=https://gta-charlie.duckdns.org/files`,Nginx 加
      `location /files/ { proxy_pass http://127.0.0.1:9000/; proxy_set_header Host 127.0.0.1:9000; expires 7d; }`。
      沒做這步,洗車前照片與評價附圖都無法上傳或顯示。
   2. 平板推播:`/api/staff/events` 要關緩衝(見上面「線上預約與現場操作台互通」)。
