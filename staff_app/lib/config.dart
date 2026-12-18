@@ -3,7 +3,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://gta-ch.edwardforce.tw/api',
+    defaultValue: 'https://carwash-home.duckdns.org/api',
   );
 
   /// 預設使用後端 /api/staff/** 真實資料；
@@ -15,10 +15,10 @@ class AppConfig {
 
   static const Duration refreshInterval = Duration(seconds: 20);
 
-  /// App 更新檔位置（latest.json 與 APK），由 GitHub Actions 上傳到 EC2。
+  /// App 更新檔位置（latest.json 與 APK），由 GitHub Actions 上傳到家裡伺服器。
   static const String updateBaseUrl = String.fromEnvironment(
     'UPDATE_BASE_URL',
-    defaultValue: 'https://gta-ch.edwardforce.tw/carwash/staff-app',
+    defaultValue: 'https://carwash-home.duckdns.org/carwash/staff-app',
   );
 
   /// 開啟後每隔多久再檢查一次新版。
