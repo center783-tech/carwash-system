@@ -68,7 +68,7 @@ public class LinePayServiceImpl implements LinePayService {
     private final ReservationMailNotifier mailNotifier;
     private final TransactionTemplate transactionTemplate;
 
-    /** 前端網址（例如 https://gta-ch.edwardforce.tw/carwash）；沒設定 confirmUrl / cancelUrl 時取它的網域組出後端網址 */
+    /** 前端網址（例如 https://gta-charlie.duckdns.org/carwash）；沒設定 confirmUrl / cancelUrl 時取它的網域組出後端網址 */
     @Value("${app.base-url:http://localhost:5300/carwash}")
     private String appBaseUrl;
 

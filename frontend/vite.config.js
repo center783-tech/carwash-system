@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   // 第三個參數 '' 代表讀取所有變數（不限 VITE_ 前綴），可寫在 .env.local 或 shell 環境變數
   const env = loadEnv(mode, process.cwd(), '')
 
-  // 只有「透過 Nginx 以網域存取」時才設 HMR_HOST，例如 HMR_HOST=gta-ch.edwardforce.tw。
+  // 只有「透過 Nginx 以網域存取」時才設 HMR_HOST，例如 HMR_HOST=gta-charlie.duckdns.org。
   // 本機用 localhost 開發時不要設，否則 HMR WebSocket 會連去外部網域失敗，
   // Vite 客戶端就會不斷重連並整頁重新載入（畫面一直跳動）。
   const hmr = env.HMR_HOST
@@ -45,7 +45,7 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: 5300,
       allowedHosts: [
-        'gta-ch.edwardforce.tw',
+        'gta-charlie.duckdns.org',
         '.ngrok-free.app', // 本機用 ngrok 對外測試（開頭的點代表所有子網域）
         '.ngrok-free.dev'
       ],

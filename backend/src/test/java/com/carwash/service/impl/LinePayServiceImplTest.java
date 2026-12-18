@@ -136,12 +136,12 @@ class LinePayServiceImplTest {
     @Test
     void redirectUrlFallsBackToAppBaseUrlDomain() {
         org.springframework.test.util.ReflectionTestUtils.setField(service, "appBaseUrl",
-                "https://gta-ch.edwardforce.tw/carwash");
+                "https://gta-charlie.duckdns.org/carwash");
 
         assertThat(service.redirectUrl("", "confirm"))
-                .isEqualTo("https://gta-ch.edwardforce.tw/api/payments/linepay/confirm");
+                .isEqualTo("https://gta-charlie.duckdns.org/api/payments/linepay/confirm");
         assertThat(service.redirectUrl(null, "cancel"))
-                .isEqualTo("https://gta-ch.edwardforce.tw/api/payments/linepay/cancel");
+                .isEqualTo("https://gta-charlie.duckdns.org/api/payments/linepay/cancel");
         assertThat(service.redirectUrl("http://localhost:8081/x", "confirm")).isEqualTo("http://localhost:8081/x");
     }
 

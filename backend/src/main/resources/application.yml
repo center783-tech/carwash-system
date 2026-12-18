@@ -72,7 +72,7 @@ app:
   cors:
     # 允許跨來源呼叫 API 的前端網域（逗號分隔，不含路徑與結尾斜線）。
     # 經 Nginx 反向代理時，瀏覽器送出的 Origin 仍會被當成跨來源檢查，所以正式網域一定要列在這裡
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5300,https://gta-ch.edwardforce.tw}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5300,https://gta-charlie.duckdns.org}
 
 server:
   port: ${SERVER_PORT}
@@ -143,7 +143,7 @@ line:
     channel-secret: ${LINE_LOGIN_CHANNEL_SECRET:}
     # 必須和 LINE Developers 後台 LINE Login → Callback URL 完全一致
     redirect-uri: ${LINE_LOGIN_REDIRECT_URI:${APP_BASE_URL:http://localhost:5300/carwash}/line-callback}
-    # LIFF App（建在上面的 LINE Login channel 底下），Endpoint URL 設為前端網址，例如 https://gta-ch.edwardforce.tw/carwash/
+    # LIFF App（建在上面的 LINE Login channel 底下），Endpoint URL 設為前端網址，例如 https://gta-charlie.duckdns.org/carwash/
     liff-id: ${LIFF_ID:}
   bot:
     channel-secret: ${LINE_CHANNEL_SECRET:}
