@@ -19,6 +19,7 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        default_batch_fetch_size: 20   # 列表讀集合時合併成 where ... in (?,?,...)，避免每筆各查一次
   flyway:
     enabled: true
     locations: classpath:db/migration,classpath:db/seeder            
