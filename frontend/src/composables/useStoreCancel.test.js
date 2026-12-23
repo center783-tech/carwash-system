@@ -126,4 +126,63 @@ describe('取消流程', () => {
     expect(m.alert).not.toHaveBeenCalled()
     expect(m.success).toHaveBeenCalledWith('這筆預約已取消')
   })
+
+  it('確認視窗開著時剛收了現金：成功後用需手動關閉的視窗提醒退現金', async () => {
+    m.cancel.mockResolvedValue(row({ status: 'CANCELLED', paymentStatus: 'PAID', manualRefundAmount: 500 }))
+    await flow.storeCancel(row())
+    expect(textOf(m.alert.mock.calls[0][0])).toContain('已收款 NT$ 500')
+    expect(m.success).not.toHaveBeenCalled()
+    expect(onCancelled).toHaveBeenCalledTimes(1)
+  })
+
+  it('確認視窗開著時客人剛線上付款：成功後說明已自動退款', async () => {
+    m.cancel.mockResolvedValue(row({ status: 'CANCELLED', paymentStatus: 'REFUNDED' }))
+    await flow.storeCancel(row())
+    expect(textOf(m.alert.mock.calls[0][0])).toContain('系統已自動退款')
+  })
+
+  it('確認時已說明過的款項不重複跳視窗', async () => {
+    m.get.mockResolvedValue(row({ autoRefundAmount: 500, manualRefundAmount: 300, paymentStatus: 'PAID' }))
+    m.cancel.mockResolvedValue(row({ status: 'CANCELLED', paymentStatus: 'PAID', manualRefundAmount: 300 }))
+    await flow.storeCancel(row())
+    expect(m.alert).not.toHaveBeenCalled()
+    expect(m.success).toHaveBeenCalledWith('已取消預約，並已辦理線上退款')
+  })
+
+  it('逾時後查到已取消，款項變動一樣要提醒', async () => {
+    m.get.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ status: 'CANCELLED', manualRefundAmount: 500 }))
+    m.cancel.mockRejectedValue(new Error('timeout'))
+    await flow.storeCancel(row())
+    expect(textOf(m.alert.mock.calls[0][0])).toContain('已收款 NT$ 500')
+    expect(onCancelled).toHaveBeenCalledTimes(1)
+  })
+
+  it('逾時後仍未取消：說明可能還在處理，不說成確定沒取消', async () => {
+    m.cancel.mockRejectedValue(new Error('timeout'))
+    await flow.storeCancel(row())
+    const text = textOf(m.alert.mock.calls[0][0])
+    expect(text).toContain('系統目前仍顯示未取消，但可能還在處理中')
+    expect(text).not.toContain('這筆預約目前沒有取消')
+    expect(m.alert.mock.calls[0][1]).toBe('尚未確認取消結果')
+  })
+
+  it.each([
+    [403, '權限不足', 'CONFIRMED'],
+    [400, '已完成的預約無法取消', 'COMPLETED']
+  ])('後端明確拒絕（%s %s）時不說退款可能沒成功', async (status, message, after) => {
+    const paid = row({ autoRefundAmount: 500 })
+    m.get.mockResolvedValueOnce(paid).mockResolvedValueOnce({ ...paid, status: after })
+    m.cancel.mockRejectedValue({ response: { status, data: { message } } })
+    await flow.storeCancel(row())
+    const text = textOf(m.alert.mock.calls[0][0])
+    expect(text).toContain(message)
+    expect(text).not.toContain('退款')
+  })
+
+  it('401 已由共用攔截器提示並導回登入頁，不再重查也不跳視窗', async () => {
+    m.cancel.mockRejectedValue({ response: { status: 401, data: { message: '請先登入' } } })
+    await flow.storeCancel(row())
+    expect(m.get).toHaveBeenCalledTimes(1)
+    expect(m.alert).not.toHaveBeenCalled()
+  })
 })
