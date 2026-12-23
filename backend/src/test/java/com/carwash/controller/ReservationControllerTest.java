@@ -80,7 +80,7 @@ class ReservationControllerTest {
         when(reservationService.getById(10L)).thenReturn(reservationOf(1L));
 
         assertThatThrownBy(() -> controller.cancel(10L, bob)).isInstanceOf(AccessDeniedException.class);
-        verify(reservationService, never()).cancel(any());
+        verify(reservationService, never()).cancel(any(), any());
         verify(reservationService, never()).cancelByMember(any());
     }
 
@@ -93,7 +93,7 @@ class ReservationControllerTest {
         controller.cancel(10L, alice);
 
         verify(reservationService).cancelByMember(10L);
-        verify(reservationService, never()).cancel(any());
+        verify(reservationService, never()).cancel(any(), any());
     }
 
     @Test

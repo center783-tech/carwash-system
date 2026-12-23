@@ -14,6 +14,7 @@ import '../models/employee.dart';
 import '../models/order.dart';
 import '../models/plate.dart';
 import '../models/reservation.dart';
+import '../models/reservation_cancel.dart';
 import '../models/service_item.dart';
 import 'pending_orders.dart';
 import 'session_store.dart';
@@ -44,6 +45,10 @@ class ConsoleProvider extends ChangeNotifier {
   Timer? _eventDebounce;
   bool _flushing = false;
   bool _disposed = false;
+  final _closed = Completer<void>();
+
+  /// 登出（操作台關閉）時完成；還開著的操作人、確認視窗據此自動關閉。
+  Future<void> get closed => _closed.future;
   bool _refreshing = false;
 
   List<Employee> employees = const [];
@@ -56,6 +61,12 @@ class ConsoleProvider extends ChangeNotifier {
   String? reservationError;
   final Set<int> busyReservationIds = {};
   final Set<int> busyOrderIds = {};
+
+  /// 正在取消的預約；一次只處理一筆。
+  int? cancellingReservationId;
+
+  /// 已確認取消的預約：較早送出的查詢晚回來時，不會讓它重新出現。
+  final Set<int> _cancelledReservationIds = {};
 
   /// 有新的線上預約進來時呼叫（播提示音），參數是新增幾筆。
   final void Function(int count)? onNewReservations;
@@ -162,7 +173,10 @@ class ConsoleProvider extends ChangeNotifier {
         queueError = e.message;
       }
       try {
-        reservations = await _api.todayReservations();
+        final loaded = await _api.todayReservations();
+        reservations = loaded
+            .where((r) => !_cancelledReservationIds.contains(r.id))
+            .toList();
         reservationError = null;
         _detectNewReservations();
       } on ApiException catch (e) {
@@ -333,6 +347,113 @@ class ConsoleProvider extends ChangeNotifier {
     }
   }
 
+  /// 店家取消預約，從按下按鈕到處理完都鎖住，期間再按不會有作用。
+  ///
+  /// - [ensureOperator]：還沒選操作人時請現場人員選（含 PIN）；回傳 null 代表可以繼續。
+  /// - [confirm]：用剛查到的最新資料讓店員確認。
+  /// - 一定要連線：不進離線暫存，也不自動重送；沒收到結果時只重新查詢狀態。
+  ///
+  /// 回傳 null 代表店員按了返回，或已有取消正在處理。
+  Future<CancelOutcome?> cancelReservation(
+    OnlineReservation r, {
+    required Future<String?> Function() ensureOperator,
+    required Future<bool> Function(OnlineReservation current) confirm,
+  }) async {
+    if (cancellingReservationId != null || !busyReservationIds.add(r.id)) {
+      return null;
+    }
+    cancellingReservationId = r.id;
+    _notify();
+    // 登出（可能已換帳號）後就中止，不能用新的登入身分送出舊的取消
+    const loggedOut = CancelOutcome.message('已登出，取消沒有送出');
+    try {
+      if (operatorId == null) {
+        final err = await ensureOperator();
+        if (_disposed) return loggedOut;
+        if (err != null) return CancelOutcome.message(err);
+      }
+      final OnlineReservation current;
+      try {
+        // 列表可能是舊的（客人也許剛付款），確認視窗要顯示最新狀態
+        current = await _api.getReservation(r.id);
+      } on ApiException catch (e) {
+        return CancelOutcome.message(
+            e.statusCode == 401 ? sessionExpired : e.message);
+      } catch (_) {
+        return const CancelOutcome.message('讀不到這筆預約的最新資料，取消沒有送出，請重新整理後再試');
+      }
+      if (_disposed) return loggedOut;
+      _replaceReservation(current);
+      if (!current.canCancel) {
+        return const CancelOutcome.message('這筆預約的狀態已改變，無法取消');
+      }
+      final confirmed = await confirm(current);
+      if (_disposed) return loggedOut;
+      if (!confirmed) return null;
+      final op = operatorId;
+      if (op == null) return const CancelOutcome.message('請先選擇操作人');
+      final OnlineReservation after;
+      try {
+        after = await _api.cancelReservation(r.id, op);
+      } on ApiException catch (e) {
+        return await _cancelFailed(e, current);
+      } catch (_) {
+        // 已送出但看不懂回應：當作沒收到結果，重新查詢狀態
+        return await _cancelFailed(const ApiException('', null, true), current);
+      }
+      _removeCancelled(r.id);
+      return successOutcome(current, after);
+    } finally {
+      cancellingReservationId = null;
+      busyReservationIds.remove(r.id);
+      _notify();
+    }
+  }
+
+  Future<CancelOutcome> _cancelFailed(
+      ApiException error, OnlineReservation before) async {
+    // 清掉操作人並重載名單，下次按取消會先請店員選人；不可改成不帶操作人重送
+    if (!_disposed && operatorRejected(error)) {
+      await setOperator(null);
+      await reloadEmployees();
+    }
+    OnlineReservation? fresh;
+    // 登入已失效就不重查（查不到，也不能用新的登入身分查）
+    if (!_disposed && error.statusCode != 401) {
+      try {
+        fresh = await _api.getReservation(before.id);
+      } catch (_) {
+        fresh = null; // 任何原因讀不到，都請店員重新整理確認
+      }
+    }
+    if (fresh?.status == OrderStatus.cancelled) {
+      // 例如回應逾時，但後端其實已經處理完
+      _removeCancelled(before.id);
+      return successOutcome(before, fresh!, message: '這筆預約已取消');
+    }
+    if (fresh != null) _replaceReservation(fresh);
+    return CancelOutcome.dialog(
+        failureTitle(error), failureLines(error, before, fresh));
+  }
+
+  void _replaceReservation(OnlineReservation fresh) {
+    if (fresh.status == OrderStatus.cancelled) {
+      _removeCancelled(fresh.id);
+      return;
+    }
+    reservations = [for (final r in reservations) r.id == fresh.id ? fresh : r];
+    _notify();
+  }
+
+  /// 先從畫面拿掉，再在背景重新載入，不讓店員等。
+  void _removeCancelled(int id) {
+    if (_disposed) return;
+    _cancelledReservationIds.add(id);
+    reservations = reservations.where((r) => r.id != id).toList();
+    _notify();
+    unawaited(refresh());
+  }
+
   /// 推進訂單狀態；成功回傳 null，失敗回傳錯誤訊息。
   Future<String?> advance(Order order) async {
     final next = order.status.next;
@@ -470,6 +591,7 @@ class ConsoleProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _closed.complete();
     _timer?.cancel();
     _eventDebounce?.cancel();
     _events?.stop();

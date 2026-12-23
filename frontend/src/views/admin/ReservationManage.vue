@@ -72,6 +72,7 @@
             <el-tag size="small" :type="rowStatusTagType(row)">{{ rowStatusText(row) }}</el-tag>
             <el-tag size="small" :type="paymentTagType(row.paymentStatus)">{{ paymentText(row) }}</el-tag>
           </div>
+          <div v-for="x in cancelRecord(row)" :key="x.label" class="cell-sub cancel-record">{{ x.label }}：{{ x.value }}</div>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
@@ -133,6 +134,9 @@
           <el-button v-if="canAssign(row)" link type="primary" @click="openAssign(row)">
             {{ row.employeeName ? '改派' : '指派' }}
           </el-button>
+        </div>
+        <div v-if="row.status === 'CANCELLED'" class="rcard-sub cancel-record">
+          取消紀錄：<template v-for="(x, i) in cancelRecord(row)" :key="x.label">{{ i ? '・' : '' }}{{ x.label }} {{ x.value }}</template>
         </div>
         <div class="rcard-actions">
           <el-button v-if="row.status === 'PENDING'" size="small" type="primary" @click="handleConfirm(row.id)">確認</el-button>
@@ -227,6 +231,7 @@ import {
 } from '@/api/reservation'
 import { collectCashPayment } from '@/api/payment'
 import { canStoreCancel, useStoreCancel } from '@/composables/useStoreCancel'
+import { cancelRecord } from '@/utils/cancelRecord'
 
 const reservations = ref([])
 const loading = ref(false)
@@ -601,6 +606,7 @@ onMounted(fetchData)
 .cell-sub { font-size: 12px; line-height: 1.4; color: var(--ink-text-secondary); }
 .plate { font-weight: 500; white-space: nowrap; }
 .tag-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cancel-record { overflow-wrap: anywhere; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .row-actions .el-button { margin: 0; }
 .unassigned {

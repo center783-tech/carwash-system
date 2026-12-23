@@ -35,8 +35,11 @@ public interface ReservationService {
     /** 這筆預約目前可指派的員工清單（已套用 assignEmployee 的全部條件） */
     List<Employee> listAssignableEmployees(Long reservationId);
 
-    /** 後台取消：不受會員自行取消期限的限制 */
-    Reservation cancel(Long reservationId);
+    /**
+     * 後台取消：不受會員自行取消期限的限制，並記錄操作人。
+     * 有指定員工時，必須是該預約分店的在職員工，否則拒絕（不改狀態也不退款）。
+     */
+    Reservation cancel(Long reservationId, StoreCancelOperator operator);
 
     /** 會員自行取消：超過期限（見 SelfCancelPolicy）會被拒絕，不改狀態也不退款 */
     Reservation cancelByMember(Long reservationId);

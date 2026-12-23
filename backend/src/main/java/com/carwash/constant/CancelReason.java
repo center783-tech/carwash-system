@@ -1,6 +1,6 @@
 package com.carwash.constant;
 
-/** 預約取消的原因，寫在取消通知信裡 */
+/** 預約取消的原因，寫在取消通知信裡，也存進 reservations.cancel_source（名稱不可改） */
 public enum CancelReason {
     MEMBER("客人取消"),
     STORE("店家取消"),

@@ -31,12 +31,36 @@ export function cancelDialogLines(r) {
   ]
 }
 
+/**
+ * 取消成功後，確認視窗沒提過的款項變動（例如視窗開著時另一台剛收了現金）。
+ * before 是確認視窗顯示的資料，after 是取消後的資料
+ */
+export function paymentChangeNotes(before, after) {
+  const notes = []
+  if ((after?.manualRefundAmount || 0) > (before.manualRefundAmount || 0)) {
+    notes.push(`已收款 NT$ ${after.manualRefundAmount}，系統不會自動退款，請由店家退款給客人。`)
+  }
+  if (after?.paymentStatus === 'REFUNDED' && before.paymentStatus !== 'REFUNDED' && !(before.autoRefundAmount > 0)) {
+    notes.push('客人在確認期間完成線上付款，系統已自動退款。')
+  }
+  if (after?.autoRefundAmount > 0) {
+    notes.push(`線上付款 NT$ ${after.autoRefundAmount} 尚未退款，請到金流後台確認。`)
+  }
+  return notes
+}
+
 /** 取消失敗時給店員看的說明；fresh 是失敗後重新讀到的預約，讀不到為 null */
 export function failureLines(error, before, fresh) {
   const reason = error.response?.data?.message
-  const lines = [reason || '沒有收到伺服器的處理結果，可能還在處理中。']
-  lines.push(fresh ? '這筆預約目前沒有取消。' : '無法確認這筆預約目前的狀態，請重新整理頁面查看。')
-  if (before.autoRefundAmount > 0) {
+  const completed = fresh?.status === 'COMPLETED'
+  const lines = [reason || '沒有收到伺服器的處理結果。']
+  if (completed) lines.push('這筆預約已完成，沒有取消。')
+  else if (!fresh) lines.push('無法確認這筆預約目前的狀態，請重新整理頁面查看，確認前不要再次取消。')
+  else if (!reason) lines.push('系統目前仍顯示未取消，但可能還在處理中，請稍後重新整理確認，確認前不要再次取消。')
+  else lines.push('這筆預約目前沒有取消。')
+  // 分店不符、已完成：後端在退款之前就擋下，不用查金流
+  const rejected = error.response?.status === 403 || completed
+  if (before.autoRefundAmount > 0 && !rejected) {
     lines.push('退款可能沒有成功：請先到金流後台確認這筆款項是否已退款，再決定要不要重試，避免漏退或重複退款。')
   }
   return lines
@@ -81,26 +105,40 @@ export function useStoreCancel({ onCancelled, onRowReloaded }) {
       onRowReloaded(current)
       return
     }
+    let after
     try {
-      await cancelReservation(id)
+      after = await cancelReservation(id)
     } catch (error) {
       await handleFailure(error, current)
       return
     }
-    ElMessage.success(current.autoRefundAmount > 0 ? '已取消預約，並已辦理線上退款' : '已取消預約')
+    await showCancelled(current, after, '已取消預約')
+  }
+
+  async function showCancelled(before, after, message) {
     onCancelled()
+    const notes = paymentChangeNotes(before, after)
+    if (notes.length) {
+      await ElMessageBox.alert(toMessage(notes), '預約已取消，請處理款項', {
+        type: 'warning', confirmButtonText: '我知道了'
+      }).catch(() => {})
+      return
+    }
+    ElMessage.success(before.autoRefundAmount > 0 ? `${message}，並已辦理線上退款` : message)
   }
 
   async function handleFailure(error, before) {
+    if (error.response?.status === 401) return // 攔截器已提示登入過期並導回登入頁
     const fresh = await getReservation(before.id).catch(() => null)
     if (fresh) onRowReloaded(fresh)
     if (fresh?.status === 'CANCELLED') {
       // 例如回應逾時，但後端其實已經處理完
-      ElMessage.success('這筆預約已取消')
+      await showCancelled(before, fresh, '這筆預約已取消')
       return
     }
     // 用要手動關閉的視窗，退款失敗才不會一閃而過
-    await ElMessageBox.alert(toMessage(failureLines(error, before, fresh)), '取消失敗', {
+    const title = error.response?.data?.message ? '取消失敗' : '尚未確認取消結果'
+    await ElMessageBox.alert(toMessage(failureLines(error, before, fresh)), title, {
       type: 'error', confirmButtonText: '我知道了'
     }).catch(() => {})
   }

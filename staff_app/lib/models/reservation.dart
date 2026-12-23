@@ -5,6 +5,9 @@ class OnlineReservation {
   final int id;
   final String start;
   final String end;
+
+  /// 預約日期 yyyy-MM-dd。
+  final String date;
   final String plateNumber;
   final String memberName;
   final String serviceName;
@@ -15,6 +18,14 @@ class OnlineReservation {
 
   /// 已付款時的付款方式代碼（CASH / NEWEBPAY ...），未付款為 null。
   final String? paymentMethod;
+
+  /// 取消時後端會自動線上退款的金額，以及要由店家自行退款的金額（現金等）；沒有為 0。
+  final num autoRefundAmount;
+  final num manualRefundAmount;
+
+  /// 線上付款是否已退款。
+  final bool refunded;
+  final String? branchName;
 
   const OnlineReservation({
     required this.id,
@@ -28,6 +39,11 @@ class OnlineReservation {
     required this.paid,
     this.employeeName,
     this.paymentMethod,
+    this.date = '',
+    this.autoRefundAmount = 0,
+    this.manualRefundAmount = 0,
+    this.refunded = false,
+    this.branchName,
   });
 
   factory OnlineReservation.fromJson(Map<String, dynamic> j) {
@@ -44,6 +60,11 @@ class OnlineReservation {
       totalAmount: j['totalAmount'] as num? ?? 0,
       paid: j['paymentStatus'] == 'PAID',
       paymentMethod: j['paymentMethod'] as String?,
+      date: j['reservationDate'] as String? ?? '',
+      autoRefundAmount: j['autoRefundAmount'] as num? ?? 0,
+      manualRefundAmount: j['manualRefundAmount'] as num? ?? 0,
+      refunded: j['paymentStatus'] == 'REFUNDED',
+      branchName: j['branchName'] as String?,
     );
   }
 
@@ -69,6 +90,12 @@ class OnlineReservation {
   /// 未付款且還在進行中的預約都可以直接現場收現金（後端收款時會一併確認待確認的預約）。
   bool get canCollectCash =>
       !paid && status != OrderStatus.completed && status != OrderStatus.cancelled;
+
+  /// 店家可以取消的狀態（與後端、後台網頁相同）。
+  bool get canCancel =>
+      status == OrderStatus.pending ||
+      status == OrderStatus.confirmed ||
+      status == OrderStatus.inProgress;
 
   String get paymentLabel {
     if (!paid) return '未付款';

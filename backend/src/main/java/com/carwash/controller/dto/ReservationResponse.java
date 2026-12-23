@@ -1,5 +1,6 @@
 package com.carwash.controller.dto;
 
+import com.carwash.constant.CancelReason;
 import com.carwash.constant.PaymentMethod;
 import com.carwash.constant.PaymentStatus;
 import com.carwash.constant.ReservationStatus;
@@ -60,7 +61,25 @@ public class ReservationResponse {
     private BigDecimal autoRefundAmount;
     /** 已付款、但取消時要由店家自行退款的金額（現金等） */
     private BigDecimal manualRefundAmount;
+    /** 取消紀錄；只給後台看，會員的回應一律為 null（見 {@link #forStaff}）。沒有資料也是 null */
+    private LocalDateTime cancelledAt;
+    private CancelReason cancelSource;
+    /** 店家取消時登入的後台帳號 */
+    private String cancelledByAccountName;
+    /** 店家取消時平板選的操作人；網頁取消為 null */
+    private String cancelledByEmployeeName;
 
+    /** 後台用：多了取消紀錄 */
+    public static ReservationResponse forStaff(Reservation r) {
+        ReservationResponse response = from(r);
+        response.setCancelledAt(r.getCancelledAt());
+        response.setCancelSource(r.getCancelSource());
+        response.setCancelledByAccountName(r.getCancelledByAccountName());
+        response.setCancelledByEmployeeName(r.getCancelledByEmployeeName());
+        return response;
+    }
+
+    /** 會員也能看的內容，不含取消紀錄 */
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
                 r.getId(),
@@ -93,7 +112,11 @@ public class ReservationResponse {
                 null,
                 SelfCancelPolicy.HOURS,
                 paidAmount(r, true),
-                paidAmount(r, false)
+                paidAmount(r, false),
+                null,
+                null,
+                null,
+                null
         );
     }
 

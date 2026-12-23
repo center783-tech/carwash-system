@@ -3,6 +3,7 @@ package com.carwash.controller;
 import com.carwash.constant.ReservationStatus;
 import com.carwash.constant.SelfCancelPolicy;
 import com.carwash.controller.dto.AssignEmployeeRequest;
+import com.carwash.controller.dto.CancelReservationRequest;
 import com.carwash.controller.dto.CreateReservationRequest;
 import com.carwash.controller.dto.EmployeeResponse;
 import com.carwash.controller.dto.MemberOrderPhotosResponse;
@@ -15,12 +16,14 @@ import com.carwash.security.UserPrincipal;
 import com.carwash.service.OrderPhotoService;
 import com.carwash.service.ReservationService;
 import com.carwash.service.ReviewService;
+import com.carwash.service.StoreCancelOperator;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -71,10 +74,16 @@ public class ReservationController {
                                                      @AuthenticationPrincipal UserPrincipal principal) {
         Reservation reservation = reservationService.getById(id);
         memberAccess.requireSelfOrStaff(reservation.getMember().getId(), principal);
-        ReservationResponse response = ReservationResponse.from(reservation);
+        ReservationResponse response = respond(reservation, principal);
         response.setSelfCancelClosed(reservationService.isSelfCancelClosed(reservation));
         response.setReviewed(!reviewService.reviewedReservationIds(List.of(id)).isEmpty());
         return ApiResponse.success(response);
+    }
+
+    /** 取消紀錄（操作人帳號與姓名）只給後台看 */
+    private static ReservationResponse respond(Reservation reservation, UserPrincipal principal) {
+        return AccessGuard.isStaff(principal)
+                ? ReservationResponse.forStaff(reservation) : ReservationResponse.from(reservation);
     }
 
     /** 後台只能操作自己分店的預約（總部不受限） */
@@ -87,7 +96,7 @@ public class ReservationController {
                                                       @RequestParam(required = false) Long employeeId,
                                                       @AuthenticationPrincipal UserPrincipal principal) {
         guardBranch(id, principal);
-        return ApiResponse.success("預約已確認", ReservationResponse.from(reservationService.confirm(id, employeeId)));
+        return ApiResponse.success("預約已確認", ReservationResponse.forStaff(reservationService.confirm(id, employeeId)));
     }
 
     @PutMapping("/{id}/assign")
@@ -97,7 +106,7 @@ public class ReservationController {
         guardBranch(id, principal);
         Reservation reservation = reservationService.assignEmployee(id, req.getEmployeeId());
         return ApiResponse.success(req.getEmployeeId() == null ? "已取消指派" : "指派員工成功",
-                ReservationResponse.from(reservation));
+                ReservationResponse.forStaff(reservation));
     }
 
     @GetMapping("/{id}/assignable-employees")
@@ -108,26 +117,39 @@ public class ReservationController {
                 .map(EmployeeResponse::from).collect(Collectors.toList()));
     }
 
+    /**
+     * 不帶內容的取消：會員、後台網頁、舊版平板。和下面的方法分開，
+     * 因為網頁的 axios 送空內容時 Content-Type 是 x-www-form-urlencoded，合在一起會被 @RequestBody 拒絕。
+     */
     @PutMapping("/{id}/cancel")
     public ApiResponse<ReservationResponse> cancel(@PathVariable Long id,
+                                                    @AuthenticationPrincipal UserPrincipal principal) {
+        return cancel(id, new CancelReservationRequest(null), principal);
+    }
+
+    /** 平板取消：帶操作人。操作人只在後台取消時採用，會員帶了也不理會 */
+    @PutMapping(value = "/{id}/cancel", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ApiResponse<ReservationResponse> cancel(@PathVariable Long id,
+                                                    @RequestBody CancelReservationRequest req,
                                                     @AuthenticationPrincipal UserPrincipal principal) {
         memberAccess.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
         // 會員自行取消有期限；後台不受限，但只能取消自己分店的預約
         Reservation cancelled;
         if (AccessGuard.isStaff(principal)) {
             guardBranch(id, principal);
-            cancelled = reservationService.cancel(id);
+            cancelled = reservationService.cancel(id,
+                    new StoreCancelOperator(principal.getId(), principal.getUsername(), req.operatedByEmployeeId()));
         } else {
             cancelled = reservationService.cancelByMember(id);
         }
-        return ApiResponse.success("預約已取消", ReservationResponse.from(cancelled));
+        return ApiResponse.success("預約已取消", respond(cancelled, principal));
     }
 
     @PutMapping("/{id}/complete")
     public ApiResponse<ReservationResponse> complete(@PathVariable Long id,
                                                      @AuthenticationPrincipal UserPrincipal principal) {
         guardBranch(id, principal);
-        return ApiResponse.success("預約已完成", ReservationResponse.from(reservationService.complete(id)));
+        return ApiResponse.success("預約已完成", ReservationResponse.forStaff(reservationService.complete(id)));
     }
 
     @GetMapping("/member/{memberId}")
@@ -144,7 +166,7 @@ public class ReservationController {
                                 org.springframework.data.domain.Sort.Order.desc("timeSlotStart"),
                                 org.springframework.data.domain.Sort.Order.desc("id"))))
                 .map(r -> {
-                    ReservationResponse response = ReservationResponse.from(r);
+                    ReservationResponse response = respond(r, principal);
                     response.setSelfCancelClosed(reservationService.isSelfCancelClosed(r));
                     return response;
                 });
@@ -198,6 +220,6 @@ public class ReservationController {
             @AuthenticationPrincipal UserPrincipal principal) {
         return ApiResponse.success(reservationService
                 .listByDateRange(AccessGuard.scopeBranch(principal, branchId), startDate, endDate).stream()
-                .map(ReservationResponse::from).collect(Collectors.toList()));
+                .map(ReservationResponse::forStaff).collect(Collectors.toList()));
     }
 }

@@ -5,10 +5,13 @@ import com.carwash.constant.PaymentMethod;
 import com.carwash.constant.PaymentProviders;
 import com.carwash.constant.PaymentStatus;
 import com.carwash.constant.ReservationStatus;
+import com.carwash.entity.Admin;
+import com.carwash.entity.Employee;
 import com.carwash.entity.Member;
 import com.carwash.entity.Payment;
 import com.carwash.entity.Reservation;
 import com.carwash.entity.Vehicle;
+import com.carwash.repository.EmployeeRepository;
 import com.carwash.repository.MemberRepository;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
@@ -18,15 +21,18 @@ import com.carwash.service.LinePayService;
 import com.carwash.service.MailService;
 import com.carwash.service.NewebPayService;
 import com.carwash.service.ReservationService;
+import com.carwash.service.StoreCancelOperator;
 import com.carwash.service.UnpaidReservationScheduler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
@@ -41,6 +47,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -60,11 +67,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 會員自行取消的 2 小時期限，以及取消通知信。走真正的 Security、交易與資料庫；
+ * 會員自行取消的 2 小時期限、取消通知信，以及取消紀錄（誰、何時、從哪裡取消）。走真正的 Security、交易與資料庫；
  * 金流與寄信都是 mock，不會連到真實服務。時鐘固定，不受執行時間影響。
  */
 @SpringBootTest
 class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest {
+
+    private static final StoreCancelOperator OPERATOR = new StoreCancelOperator(1L, "staff", null);
 
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
     private static final LocalDateTime START = LocalDateTime.of(2027, 3, 10, 14, 0);
@@ -84,6 +93,7 @@ class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest 
     @Autowired ServiceItemRepository serviceItemRepository;
     @Autowired ReservationRepository reservationRepository;
     @Autowired PaymentRepository paymentRepository;
+    @Autowired EmployeeRepository employeeRepository;
     @Autowired JwtTokenProvider jwtTokenProvider;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired JdbcTemplate db;
@@ -91,6 +101,7 @@ class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest 
     private Member member;
     private Vehicle vehicle;
     private Reservation reservation;
+    private final List<Long> createdEmployeeIds = new ArrayList<>();
 
     @BeforeEach
     void setUpReservation() {
@@ -109,6 +120,7 @@ class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest 
         db.update("delete from reservations where member_id = ?", member.getId());
         db.update("delete from vehicles where id = ?", vehicle.getId());
         db.update("delete from members where id = ?", member.getId());
+        createdEmployeeIds.forEach(id -> db.update("delete from employees where id = ?", id));
     }
 
     // ------------------------------------------------------------------ 2 小時期限
@@ -359,7 +371,7 @@ class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest 
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         tx.executeWithoutResult(s -> {
-            reservationService.cancel(reservation.getId());
+            reservationService.cancel(reservation.getId(), OPERATOR);
             s.setRollbackOnly();
         });
 
@@ -386,6 +398,181 @@ class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest 
 
         assertThat(reservationStatus()).isEqualTo(ReservationStatus.CANCELLED);
         noMail();
+    }
+
+    // ------------------------------------------------------------------ 取消紀錄
+
+    private static final String[] RECORD_FIELDS =
+            {"cancelledAt", "cancelSource", "cancelledByAccountName", "cancelledByEmployeeName"};
+
+    @Test
+    void record_webCancel_hasAccountOnly() throws Exception {
+        Admin staff = createAdmin(AdminRole.STAFF);
+
+        cancelAs(UserPrincipal.fromAdmin(staff)).andExpect(status().isOk());
+
+        assertRecord(staff, "2027-03-09T14:00:00", "STORE", staff.getUsername(), null);
+    }
+
+    @Test
+    void record_tabletCancel_hasAccountAndEmployee() throws Exception {
+        Admin staff = createAdmin(AdminRole.STAFF);
+        long employeeId = newEmployee("小李", 1L, 1);
+
+        cancelAs(UserPrincipal.fromAdmin(staff), operatorBody(employeeId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cancelledByAccountName").value(staff.getUsername()))
+                .andExpect(jsonPath("$.data.cancelledByEmployeeName").value("小李"));
+
+        assertRecord(staff, "2027-03-09T14:00:00", "STORE", staff.getUsername(), "小李");
+        // 後台預約管理的列表也看得到
+        mvc.perform(get("/api/reservations/by-date-range").param("startDate", "2027-03-10").param("endDate", "2027-03-10")
+                        .header("Authorization", bearer(UserPrincipal.fromAdmin(staff))))
+                .andExpect(jsonPath("$.data[?(@.id == " + reservation.getId() + ")].cancelledByEmployeeName").value("小李"));
+    }
+
+    /** 總部帳號沒有分店：員工要屬於「預約」的分店 */
+    @Test
+    void record_headquarters_employeeOfReservationBranch() throws Exception {
+        Admin admin = createAdmin(AdminRole.ADMIN);
+
+        cancelAs(UserPrincipal.fromAdmin(admin), operatorBody(newEmployee("小李", 1L, 1))).andExpect(status().isOk());
+
+        assertRecord(admin, "2027-03-09T14:00:00", "STORE", admin.getUsername(), "小李");
+    }
+
+    @Test
+    void operator_otherBranchInactiveOrMissing_rejectedBeforeRefund() throws Exception {
+        Payment payment = paidByCard();
+        db.update("insert into branches (code, name) values ('it-cancel', '取消測試分店')");
+        Long otherBranch = db.queryForObject("select max(id) from branches", Long.class);
+        try {
+            long outsider = newEmployee("別店員工", otherBranch, 1);
+            long resigned = newEmployee("離職員工", 1L, 0);
+            for (AdminRole role : List.of(AdminRole.STAFF, AdminRole.ADMIN)) {
+                UserPrincipal principal = UserPrincipal.fromAdmin(createAdmin(role));
+                for (long id : new long[]{outsider, resigned, Long.MAX_VALUE}) {
+                    cancelAs(principal, operatorBody(id)).andExpect(status().isBadRequest())
+                            .andExpect(jsonPath("$.message", containsString("操作人")));
+                }
+            }
+
+            assertThat(reservationStatus()).isEqualTo(ReservationStatus.PENDING);
+            assertThat(paymentStatus(payment)).isEqualTo(PaymentStatus.PAID);
+            verify(newebPayService, never()).refundCreditCard(any());
+            noMail();
+            assertRecord(createAdmin(AdminRole.STAFF), null, null, null, null);
+        } finally {
+            db.update("delete from employees where branch_id = ?", otherBranch);
+            db.update("delete from branches where id = ?", otherBranch);
+        }
+    }
+
+    /** 舊版平板不帶 body；舊版網頁的 axios 送空 body，但 Content-Type 是 x-www-form-urlencoded */
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "form", "form-charset", "{}", "{\"operatedByEmployeeId\":null}"})
+    void operator_omitted_stillCancels(String body) throws Exception {
+        Admin staff = createAdmin(AdminRole.STAFF);
+        var request = put("/api/reservations/" + reservation.getId() + "/cancel")
+                .header("Authorization", bearer(UserPrincipal.fromAdmin(staff)));
+        switch (body) {
+            case "none" -> { }
+            case "form" -> request.contentType(MediaType.APPLICATION_FORM_URLENCODED);
+            case "form-charset" -> request.contentType("application/x-www-form-urlencoded;charset=UTF-8").content("");
+            default -> request.contentType(MediaType.APPLICATION_JSON).content(body);
+        }
+
+        mvc.perform(request).andExpect(status().isOk());
+
+        assertRecord(staff, "2027-03-09T14:00:00", "STORE", staff.getUsername(), null);
+    }
+
+    @Test
+    void record_repeatedCancel_keepsFirst() throws Exception {
+        Admin first = createAdmin(AdminRole.STAFF);
+        Admin second = createAdmin(AdminRole.MANAGER);
+        cancelAs(UserPrincipal.fromAdmin(first), operatorBody(newEmployee("小李", 1L, 1))).andExpect(status().isOk());
+
+        now(START.minusHours(3));
+        cancelAs(UserPrincipal.fromAdmin(second), operatorBody(newEmployee("小王", 1L, 1))).andExpect(status().isOk());
+        memberCancels().andExpect(status().isOk());
+        reservationService.cancelIfStillUnpaid(reservation.getId());
+
+        assertRecord(first, "2027-03-09T14:00:00", "STORE", first.getUsername(), "小李");
+    }
+
+    /** 會員自己帶 operatedByEmployeeId 也不採用 */
+    @Test
+    void record_memberCancel_hasSourceAndTimeOnly() throws Exception {
+        cancelAs(UserPrincipal.fromMember(member), operatorBody(newEmployee("小李", 1L, 1))).andExpect(status().isOk());
+
+        assertRecord(createAdmin(AdminRole.STAFF), "2027-03-09T14:00:00", "MEMBER", null, null);
+    }
+
+    @Test
+    void record_unpaidTimeout_hasSourceAndTimeOnly() throws Exception {
+        overdueUnpaid();
+
+        runScheduler();
+
+        assertRecord(createAdmin(AdminRole.STAFF), "2027-03-09T14:00:00", "UNPAID_TIMEOUT", null, null);
+    }
+
+    @Test
+    void record_isHiddenFromMember() throws Exception {
+        Admin staff = createAdmin(AdminRole.STAFF);
+        cancelAs(UserPrincipal.fromAdmin(staff), operatorBody(newEmployee("操作員工甲", 1L, 1))).andExpect(status().isOk());
+
+        UserPrincipal self = UserPrincipal.fromMember(member);
+        List<ResultActions> responses = List.of(
+                mvc.perform(get("/api/reservations/" + reservation.getId()).header("Authorization", bearer(self))),
+                mvc.perform(get("/api/reservations/member/" + member.getId()).header("Authorization", bearer(self))),
+                memberCancels());
+        for (ResultActions response : responses) {
+            String json = response.andExpect(status().isOk()).andReturn().getResponse()
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(json).contains("CXL-1234").doesNotContain(staff.getUsername()).doesNotContain("操作員工甲");
+            assertThat(json).doesNotContain("\"STORE\"").doesNotContain("2027-03-09");
+        }
+        // 同一個列表，後台看得到
+        mvc.perform(get("/api/reservations/member/" + member.getId())
+                        .header("Authorization", bearer(UserPrincipal.fromAdmin(staff))))
+                .andExpect(jsonPath("$.data.content[0].cancelledByAccountName").value(staff.getUsername()));
+    }
+
+    /** 帳號、員工之後改名、停用、刪除，都不影響紀錄，也不影響再按一次取消 */
+    @Test
+    void record_survivesOperatorRemoval() throws Exception {
+        Admin staff = createAdmin(AdminRole.STAFF);
+        Admin viewer = createAdmin(AdminRole.MANAGER);
+        long employeeId = newEmployee("小李", 1L, 1);
+        cancelAs(UserPrincipal.fromAdmin(staff), operatorBody(employeeId)).andExpect(status().isOk());
+
+        db.update("update employees set status = 0, name = '改名' where id = ?", employeeId);
+        assertRecord(viewer, "2027-03-09T14:00:00", "STORE", staff.getUsername(), "小李");
+        db.update("delete from employees where id = ?", employeeId);
+        db.update("delete from admins where id = ?", staff.getId());
+        assertRecord(viewer, "2027-03-09T14:00:00", "STORE", staff.getUsername(), "小李");
+        cancelAs(UserPrincipal.fromAdmin(viewer), operatorBody(employeeId)).andExpect(status().isOk());
+    }
+
+    /** 退款失敗整筆回滾，不留紀錄 */
+    @Test
+    void record_rolledBackWithCancel() throws Exception {
+        paidByCard();
+        doThrow(new com.carwash.exception.BusinessException("信用卡退款失敗")).when(newebPayService).refundCreditCard(any());
+        Admin staff = createAdmin(AdminRole.STAFF);
+
+        cancelAs(UserPrincipal.fromAdmin(staff), operatorBody(newEmployee("小李", 1L, 1))).andExpect(status().isBadRequest());
+
+        assertRecord(staff, null, null, null, null);
+    }
+
+    /** 這個功能上線前取消的舊資料 */
+    @Test
+    void record_legacyCancelled_isNull() throws Exception {
+        db.update("update reservations set status = 'CANCELLED' where id = ?", reservation.getId());
+
+        assertRecord(createAdmin(AdminRole.STAFF), null, null, null, null);
     }
 
     // ------------------------------------------------------------------ 工具
@@ -433,6 +620,35 @@ class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest 
     private ResultActions cancelAs(UserPrincipal principal) throws Exception {
         return mvc.perform(put("/api/reservations/" + reservation.getId() + "/cancel")
                 .header("Authorization", "Bearer " + jwtTokenProvider.generateToken(principal)));
+    }
+
+    private ResultActions cancelAs(UserPrincipal principal, String body) throws Exception {
+        return mvc.perform(put("/api/reservations/" + reservation.getId() + "/cancel")
+                .header("Authorization", bearer(principal))
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private String bearer(UserPrincipal principal) {
+        return "Bearer " + jwtTokenProvider.generateToken(principal);
+    }
+
+    private static String operatorBody(long employeeId) {
+        return "{\"operatedByEmployeeId\":" + employeeId + "}";
+    }
+
+    private long newEmployee(String name, Long branchId, int status) {
+        Employee employee = employeeRepository.save(Employee.builder().name(name).branchId(branchId).status(status).build());
+        createdEmployeeIds.add(employee.getId());
+        return employee.getId();
+    }
+
+    /** 用後台帳號查單筆預約，比對四個取消紀錄欄位（null 代表欄位存在但沒有資料） */
+    private void assertRecord(Admin viewer, String... expected) throws Exception {
+        ResultActions response = mvc.perform(get("/api/reservations/" + reservation.getId())
+                .header("Authorization", bearer(UserPrincipal.fromAdmin(viewer)))).andExpect(status().isOk());
+        for (int i = 0; i < RECORD_FIELDS.length; i++) {
+            response.andExpect(jsonPath("$.data." + RECORD_FIELDS[i]).value(expected[i]));
+        }
     }
 
     private void assertRejected(String reason, Payment payment) throws Exception {

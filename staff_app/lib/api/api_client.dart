@@ -38,19 +38,29 @@ class ApiClient {
       _send('POST', path, data: data, noAuth: noAuth);
   Future<dynamic> delete(String path, {Object? data}) =>
       _send('DELETE', path, data: data);
-  Future<dynamic> put(String path, {Map<String, dynamic>? query}) =>
-      _send('PUT', path, query: query);
+  Future<dynamic> put(String path,
+          {Object? data,
+          Map<String, dynamic>? query,
+          Duration? receiveTimeout}) =>
+      _send('PUT', path,
+          data: data, query: query, receiveTimeout: receiveTimeout);
   Future<dynamic> patch(String path, {Object? data}) =>
       _send('PATCH', path, data: data);
 
   Future<dynamic> _send(String method, String path,
-      {Object? data, Map<String, dynamic>? query, bool noAuth = false}) async {
+      {Object? data,
+      Map<String, dynamic>? query,
+      bool noAuth = false,
+      Duration? receiveTimeout}) async {
     try {
       final res = await dio.request<dynamic>(
         path,
         data: data,
         queryParameters: query,
-        options: Options(method: method, extra: {'noAuth': noAuth}),
+        options: Options(
+            method: method,
+            extra: {'noAuth': noAuth},
+            receiveTimeout: receiveTimeout),
       );
       return _unwrap(res.data);
     } on DioException catch (e) {

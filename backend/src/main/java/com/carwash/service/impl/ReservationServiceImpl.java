@@ -16,6 +16,7 @@ import com.carwash.service.NewebPayService;
 import com.carwash.service.PaymentLock;
 import com.carwash.service.ReservationMailNotifier;
 import com.carwash.service.ReservationService;
+import com.carwash.service.StoreCancelOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -301,14 +302,14 @@ public class ReservationServiceImpl implements ReservationService {
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED) // PaymentLock 需要
-    public Reservation cancel(Long reservationId) {
-        return cancel(reservationId, CancelReason.STORE);
+    public Reservation cancel(Long reservationId, StoreCancelOperator operator) {
+        return cancel(reservationId, CancelReason.STORE, operator);
     }
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED) // PaymentLock 需要
     public Reservation cancelByMember(Long reservationId) {
-        return cancel(reservationId, CancelReason.MEMBER);
+        return cancel(reservationId, CancelReason.MEMBER, null);
     }
 
     @Override
@@ -316,7 +317,8 @@ public class ReservationServiceImpl implements ReservationService {
         return SelfCancelPolicy.isClosed(reservation, LocalDateTime.now(clock));
     }
 
-    private Reservation cancel(Long reservationId, CancelReason reason) {
+    /** operator 只有店家取消時才有，其餘為 null */
+    private Reservation cancel(Long reservationId, CancelReason reason, StoreCancelOperator operator) {
         Reservation reservation = getById(reservationId);
         // 和付款成功通知互斥：不會把剛付款成功的單蓋成作廢而漏退款
         List<Payment> payments = paymentLock.lock(reservation);
@@ -324,7 +326,7 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BusinessException("已完成的預約無法取消");
         }
         if (reservation.getStatus() == ReservationStatus.CANCELLED) {
-            return reservation; // 已經取消（例如兩邊同時按取消）：不重複退款，也不重複寄信
+            return reservation; // 已經取消（例如兩邊同時按取消）：不重複退款、不重複寄信，也不覆蓋取消紀錄
         }
         if (reason == CancelReason.MEMBER) {
             // 拿到鎖之後才看時間，且在退款之前就擋下
@@ -332,6 +334,9 @@ public class ReservationServiceImpl implements ReservationService {
             if (rejectReason != null) {
                 throw new BusinessException(rejectReason);
             }
+        }
+        if (operator != null) {
+            recordOperator(reservation, operator); // 員工不符時要在退款之前就擋下
         }
         refundOrVoidPayments(payments);
         return markCancelled(reservation, reason, payments);
@@ -351,9 +356,24 @@ public class ReservationServiceImpl implements ReservationService {
         return true;
     }
 
-    /** 改成已取消並寄通知信；呼叫前已鎖住預約並確認還沒取消，所以每筆預約只會寄一次 */
+    private void recordOperator(Reservation reservation, StoreCancelOperator operator) {
+        if (operator.employeeId() != null) {
+            Employee employee = employeeRepository.findById(operator.employeeId())
+                    .filter(e -> reservation.getBranchId().equals(e.getBranchId()))
+                    .filter(e -> Integer.valueOf(1).equals(e.getStatus()))
+                    .orElseThrow(() -> new BusinessException("操作人不存在或已離職，請重新選擇操作人"));
+            reservation.setCancelledByEmployeeId(employee.getId());
+            reservation.setCancelledByEmployeeName(employee.getName());
+        }
+        reservation.setCancelledByAdminId(operator.adminId());
+        reservation.setCancelledByAccountName(operator.accountName());
+    }
+
+    /** 改成已取消、記錄來源與時間並寄通知信；呼叫前已鎖住預約並確認還沒取消，所以每筆預約只會寄一次 */
     private Reservation markCancelled(Reservation reservation, CancelReason reason, List<Payment> payments) {
         reservation.setStatus(ReservationStatus.CANCELLED);
+        reservation.setCancelSource(reason);
+        reservation.setCancelledAt(LocalDateTime.now(clock));
         Reservation saved = reservationRepository.save(reservation);
         mailNotifier.reservationCancelled(saved, reason, payments);
         return saved;

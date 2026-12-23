@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'close_when.dart';
+
 /// 選操作人時輸入 PIN 碼；取消回傳 null。
-Future<String?> showPinDialog(BuildContext context, String name) =>
-    showDialog<String>(context: context, builder: (_) => _PinDialog(name: name));
+Future<String?> showPinDialog(BuildContext context, String name,
+        {Future<void>? closeWhen}) =>
+    showDialog<String>(
+        context: context,
+        builder: (_) =>
+            CloseWhen(signal: closeWhen, child: _PinDialog(name: name)));
 
 /// controller 由對話框自己管理，關閉動畫結束後才釋放。
 class _PinDialog extends StatefulWidget {
