@@ -46,6 +46,10 @@ abstract class StaffApi {
   Future<void> confirmReservation(int id);
   Future<void> collectReservationCash(int id);
   Future<void> completeReservation(int id);
+  Future<OnlineReservation> getReservation(int id);
+
+  /// 店家取消預約並記錄操作人；線上已付款的由後端一併退款。回傳取消後的預約。
+  Future<OnlineReservation> cancelReservation(int id, int operatorId);
 }
 
 /// 員工、服務清單與線上預約使用後端既有端點；/api/staff/** 為現場訂單端點。
@@ -194,4 +198,16 @@ class HttpStaffApi implements StaffApi {
   @override
   Future<void> completeReservation(int id) =>
       _client.put('/reservations/$id/complete');
+
+  @override
+  Future<OnlineReservation> getReservation(int id) async =>
+      OnlineReservation.fromJson(
+          await _client.get('/reservations/$id') as Map<String, dynamic>);
+
+  /// 後端要等金流退款完成才回應，等待時間比一般請求長。
+  @override
+  Future<OnlineReservation> cancelReservation(int id, int operatorId) async =>
+      OnlineReservation.fromJson(await _client.put('/reservations/$id/cancel',
+          data: {'operatedByEmployeeId': operatorId},
+          receiveTimeout: const Duration(seconds: 60)) as Map<String, dynamic>);
 }

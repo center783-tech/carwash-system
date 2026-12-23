@@ -135,6 +135,12 @@ class MockStaffApi implements StaffApi {
       _real.collectReservationCash(id);
   @override
   Future<void> completeReservation(int id) => _real.completeReservation(id);
+  @override
+  Future<OnlineReservation> getReservation(int id) => _real.getReservation(id);
+  /// 取消無法復原（會退款、寄信），示範模式不轉給真實 API。
+  @override
+  Future<OnlineReservation> cancelReservation(int id, int operatorId) async =>
+      throw const ApiException('示範模式不可取消預約', 403);
 
   String _names(List<int> ids) => ids
       .map((id) => _services.where((s) => s.id == id).map((s) => s.name).firstOrNull ?? '服務 #$id')

@@ -14,11 +14,13 @@ import '../models/reservation.dart';
 import '../providers/auth_provider.dart';
 import '../providers/console_provider.dart';
 import '../theme.dart';
+import '../widgets/close_when.dart';
 import '../widgets/order_edit_dialog.dart';
 import '../widgets/order_form.dart';
 import '../widgets/order_photos_dialog.dart';
 import '../widgets/pin_dialog.dart';
 import '../widgets/queue_tile.dart';
+import '../widgets/reservation_cancel_dialog.dart';
 import '../widgets/reservation_tile.dart';
 import '../widgets/summary_bar.dart';
 import '../widgets/tile_list.dart';
@@ -204,27 +206,28 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// 有設定 PIN 的員工要先驗證才能切換為操作人。
-Future<void> _selectOperator(
+/// 有設定 PIN 的員工要先驗證才能切換為操作人；PIN 錯誤時提示並回傳錯誤訊息。
+Future<String?> _selectOperator(
   BuildContext context,
   ConsoleProvider c,
   int? id,
 ) async {
-  if (id == null || id == c.operatorId) return;
+  if (id == null || id == c.operatorId) return null;
   final messenger = ScaffoldMessenger.of(context);
   final emp = c.employees.firstWhere((e) => e.id == id);
   if (emp.hasPin) {
-    final pin = await showPinDialog(context, emp.name);
-    if (pin == null) return;
+    final pin = await showPinDialog(context, emp.name, closeWhen: c.closed);
+    if (pin == null) return null;
     final err = await c.verifyPin(id, pin);
     if (err != null) {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(err)));
-      return;
+      return err;
     }
   }
   await c.setOperator(id);
+  return null;
 }
 
 /// 最後更新時間；連線有問題時變紅色。點一下立即重新整理。
@@ -584,6 +587,9 @@ Widget _reservationTile(
       );
       _toast(messenger, err ?? '已收款 ${r.plateNumber}');
     },
+    onCancel: () => _cancelReservation(context, c, r),
+    cancelEnabled: c.cancellingReservationId == null,
+    cancelling: c.cancellingReservationId == r.id,
     onPhotos: () => showOrderPhotosDialog(
       context,
       api: context.read<PhotoApi>(),
@@ -593,6 +599,32 @@ Widget _reservationTile(
       operatorId: c.operatorId,
     ),
   );
+}
+
+/// 取消預約：和刪除訂單一樣要先有操作人（有 PIN 的要驗證），再確認。
+Future<void> _cancelReservation(
+  BuildContext context,
+  ConsoleProvider c,
+  OnlineReservation r,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  // 處理期間列表可能更新、這一列可能消失，視窗改掛在 Navigator 上才一定跳得出來
+  final root = Navigator.of(context, rootNavigator: true).context;
+  final outcome = await c.cancelReservation(
+    r,
+    ensureOperator: () async =>
+        root.mounted ? await _pickOperator(root, c) : '請先選擇操作人',
+    confirm: (current) async =>
+        root.mounted &&
+        await confirmCancelReservation(root, current, closeWhen: c.closed),
+  );
+  if (outcome == null) return;
+  if (messenger.mounted) _toast(messenger, outcome.message);
+  if (outcome.lines.isNotEmpty && root.mounted) {
+    // 加上車牌，登出後或列表更新後仍看得出是哪一筆
+    await showCancelResultDialog(
+        root, '${r.plateNumber} ${outcome.title}', outcome.lines);
+  }
 }
 
 Widget _orderTile(BuildContext context, ConsoleProvider c, Order o) {
@@ -693,30 +725,33 @@ Future<String?> _pickOperator(BuildContext context, ConsoleProvider c) async {
   if (c.employees.isEmpty) return '讀不到員工名單，請確認網路連線後再試一次';
   final id = await showDialog<int>(
     context: context,
-    builder: (ctx) => SimpleDialog(
-      key: const Key('operator-picker'),
-      title: const Text('請先選擇操作人'),
-      children: [
-        for (final e in c.employees)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, e.id),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(e.name, style: const TextStyle(fontSize: 18)),
-                ),
-                if (e.hasPin)
-                  const Icon(Icons.lock_outline, size: 18, color: AppColors.grey),
-              ],
+    builder: (ctx) => CloseWhen(
+      signal: c.closed,
+      child: SimpleDialog(
+        key: const Key('operator-picker'),
+        title: const Text('請先選擇操作人'),
+        children: [
+          for (final e in c.employees)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, e.id),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(e.name, style: const TextStyle(fontSize: 18)),
+                  ),
+                  if (e.hasPin)
+                    const Icon(Icons.lock_outline, size: 18, color: AppColors.grey),
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     ),
   );
   if (id == null || !context.mounted) return '請先選擇操作人';
-  await _selectOperator(context, c, id);
-  return c.operatorId == null ? '請先選擇操作人' : null;
+  final err = await _selectOperator(context, c, id);
+  return c.operatorId == null ? (err ?? '請先選擇操作人') : null;
 }
 
 /// 車位已滿或員工正在忙：讓現場人員決定要不要照樣建立／指派。
