@@ -64,12 +64,13 @@
       <el-table-column label="操作">
         <template #default="{ row }">
           <el-button
-              v-if="row.status === 'PENDING' || row.status === 'CONFIRMED'"
+              v-if="canSelfCancel(row)"
               type="danger" link
               @click="handleCancel(row)"
           >
             取消預約
           </el-button>
+          <div v-else-if="isSelfCancelClosed(row)" class="cancel-closed">{{ selfCancelRuleText(row.selfCancelHours) }}</div>
           <template v-if="row.status === 'COMPLETED'">
             <el-button v-if="row.reviewed" type="success" link @click="router.push('/reviews')">已評價</el-button>
             <el-button v-else type="warning" link @click="router.push(`/reviews?reservationId=${row.id}`)">
@@ -132,6 +133,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { listReservationsByMember, cancelReservation } from '@/api/reservation'
 import { getMyReservationPhotos } from '@/api/photo'
 import { photoLabel } from '@/utils/photoLabel'
+import { canSelfCancel, isSelfCancelClosed, selfCancelRuleText } from '@/utils/selfCancel'
 import {
   payByNewebPay, payByLinePay, queryLinePay, getPendingLinePay, clearPendingLinePay,
   queryPendingNewebPayTrades, chooseCashPayment
@@ -256,8 +258,15 @@ async function handleCancel(row) {
   if (paidByCard) message = '確定要取消這筆預約嗎？取消後會自動退款至原信用卡。'
   if (paidByLinePay) message = '確定要取消這筆預約嗎？取消後會自動退款至 LINE Pay。'
   if (paidOther) message = '確定要取消這筆預約嗎？此筆款項無法線上退款，請聯絡店家處理退款。'
+  message += `（${selfCancelRuleText(row.selfCancelHours)}）`
   await ElMessageBox.confirm(message, '取消預約', { type: 'warning' })
-  await cancelReservation(row.id)
+  try {
+    await cancelReservation(row.id)
+  } catch {
+    // 原因已由 request 攔截器顯示（例如停在頁面上直到超過期限）；重新載入讓按鈕與狀態更新
+    fetchData()
+    return
+  }
   if (paidByCard) ElMessage.success('已取消預約，款項將退回原信用卡')
   else if (paidByLinePay) ElMessage.success('已取消預約，款項將退回 LINE Pay')
   else ElMessage.success('已取消預約')
@@ -266,7 +275,7 @@ async function handleCancel(row) {
 
 async function handlePay(id, method) {
   if (method === 'CASH') {
-    await chooseCashPayment(id)
+    if (!(await chooseCashPayment(id))) return
     ElMessage.success('已選擇現場付現，請於到場時付款')
     fetchData()
     return
@@ -429,6 +438,10 @@ onMounted(async () => {
 }
 .line-pay-actions .el-button {
   margin: 0;
+}
+.cancel-closed {
+  font-size: 13px;
+  color: var(--ink-text-secondary);
 }
 .staff-message {
   margin-top: 4px;

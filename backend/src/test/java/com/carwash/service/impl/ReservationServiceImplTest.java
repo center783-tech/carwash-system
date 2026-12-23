@@ -46,6 +46,7 @@ class ReservationServiceImplTest {
     @Mock private WalkInOrderRepository walkInOrderRepository;
     @Mock private ReservationMailNotifier mailNotifier;
     @Mock private com.carwash.service.PaymentLock paymentLock;
+    @org.mockito.Spy private java.time.Clock clock = java.time.Clock.systemDefaultZone();
 
     @InjectMocks
     private ReservationServiceImpl reservationService;
@@ -478,7 +479,7 @@ class ReservationServiceImplTest {
 
         assertThat(result.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
         verify(reservationRepository, never()).save(any());
-        verifyNoInteractions(newebPayService, linePayService);
+        verifyNoInteractions(newebPayService, linePayService, mailNotifier);
     }
 
     @Test

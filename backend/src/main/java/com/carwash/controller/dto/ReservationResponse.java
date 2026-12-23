@@ -3,6 +3,7 @@ package com.carwash.controller.dto;
 import com.carwash.constant.PaymentMethod;
 import com.carwash.constant.PaymentStatus;
 import com.carwash.constant.ReservationStatus;
+import com.carwash.constant.SelfCancelPolicy;
 import com.carwash.entity.Payment;
 import com.carwash.entity.Reservation;
 import lombok.AllArgsConstructor;
@@ -51,6 +52,10 @@ public class ReservationResponse {
     private String branchName;
     /** 預約編號（星期字母＋當天流水號，和後台一致）；只有「我的預約」列表會填 */
     private String orderNo;
+    /** 是否已超過會員自行取消的期限（以伺服器時間判斷，不看預約狀態）；只有「我的預約」列表與單筆查詢會填 */
+    private Boolean selfCancelClosed;
+    /** 會員自行取消的期限：開始前幾小時 */
+    private int selfCancelHours;
 
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
@@ -80,7 +85,9 @@ public class ReservationResponse {
                 false,
                 r.getBranchId(),
                 r.getBranch() != null ? r.getBranch().getName() : null,
-                null
+                null,
+                null,
+                SelfCancelPolicy.HOURS
         );
     }
 

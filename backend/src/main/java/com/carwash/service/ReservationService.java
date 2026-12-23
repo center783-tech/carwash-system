@@ -35,7 +35,14 @@ public interface ReservationService {
     /** 這筆預約目前可指派的員工清單（已套用 assignEmployee 的全部條件） */
     List<Employee> listAssignableEmployees(Long reservationId);
 
+    /** 後台取消：不受會員自行取消期限的限制 */
     Reservation cancel(Long reservationId);
+
+    /** 會員自行取消：超過期限（見 SelfCancelPolicy）會被拒絕，不改狀態也不退款 */
+    Reservation cancelByMember(Long reservationId);
+
+    /** 這筆預約現在是否已超過會員自行取消的期限（以伺服器時間判斷） */
+    boolean isSelfCancelClosed(Reservation reservation);
 
     /** 逾時自動取消用：只有仍待確認且沒有任何已付款單才取消，回傳是否真的取消（不會觸發退款） */
     boolean cancelIfStillUnpaid(Long reservationId);
