@@ -6,6 +6,7 @@ import com.carwash.entity.*;
 import com.carwash.service.LinePayService;
 import com.carwash.service.NewebPayService;
 import com.carwash.service.ReservationMailNotifier;
+import com.carwash.service.StoreCancelOperator;
 import com.carwash.exception.BusinessException;
 import com.carwash.repository.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceImplTest {
+
+    private static final StoreCancelOperator OPERATOR = new StoreCancelOperator(1L, "staff", null);
 
     @Mock
     private com.carwash.repository.BranchRepository branchRepository;
@@ -475,7 +478,7 @@ class ReservationServiceImplTest {
         Reservation r = Reservation.builder().id(5L).member(member).status(ReservationStatus.CANCELLED).build();
         when(reservationRepository.findById(5L)).thenReturn(Optional.of(r));
 
-        Reservation result = reservationService.cancel(5L);
+        Reservation result = reservationService.cancel(5L, OPERATOR);
 
         assertThat(result.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
         verify(reservationRepository, never()).save(any());
@@ -488,7 +491,7 @@ class ReservationServiceImplTest {
                 .id(1L).status(ReservationStatus.COMPLETED).build();
         when(reservationRepository.findById(1L)).thenReturn(Optional.of(reservation));
 
-        assertThatThrownBy(() -> reservationService.cancel(1L))
+        assertThatThrownBy(() -> reservationService.cancel(1L, OPERATOR))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無法取消");
     }
@@ -500,7 +503,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.findById(1L)).thenReturn(Optional.of(reservation));
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Reservation result = reservationService.cancel(1L);
+        Reservation result = reservationService.cancel(1L, OPERATOR);
 
         assertThat(result.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
     }
@@ -526,7 +529,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.findById(1L)).thenReturn(Optional.of(reservation));
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Reservation result = reservationService.cancel(1L);
+        Reservation result = reservationService.cancel(1L, OPERATOR);
 
         verify(newebPayService).refundCreditCard(reservation.getPayments().get(0));
         assertThat(result.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
@@ -540,7 +543,7 @@ class ReservationServiceImplTest {
         when(reservationRepository.findById(1L)).thenReturn(Optional.of(reservation));
         doThrow(new BusinessException("信用卡退款失敗")).when(newebPayService).refundCreditCard(any());
 
-        assertThatThrownBy(() -> reservationService.cancel(1L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> reservationService.cancel(1L, OPERATOR)).isInstanceOf(BusinessException.class);
 
         assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
         verify(reservationRepository, never()).save(any(Reservation.class));

@@ -1,5 +1,6 @@
 package com.carwash.entity;
 
+import com.carwash.constant.CancelReason;
 import com.carwash.constant.ReservationStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -128,6 +129,28 @@ public class Reservation {
     public String serviceNames() {
         return allServices().stream().map(ServiceItem::getName).collect(java.util.stream.Collectors.joining("、"));
     }
+
+    /** 取消時間；未取消，或取消紀錄功能（V041）上線前取消的為 null。以下取消欄位只在取消當下寫入一次 */
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancel_source", length = 20)
+    private CancelReason cancelSource;
+
+    /** 店家取消時登入的後台帳號；和員工一樣只存 id 與當下的名稱、不建關聯，對方之後被刪除也讀得到 */
+    @Column(name = "cancelled_by_admin_id")
+    private Long cancelledByAdminId;
+
+    @Column(name = "cancelled_by_account_name", length = 50)
+    private String cancelledByAccountName;
+
+    /** 店家取消時平板選的操作人；網頁取消為 null */
+    @Column(name = "cancelled_by_employee_id")
+    private Long cancelledByEmployeeId;
+
+    @Column(name = "cancelled_by_employee_name", length = 50)
+    private String cancelledByEmployeeName;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

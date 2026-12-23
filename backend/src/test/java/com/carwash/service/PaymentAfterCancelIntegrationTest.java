@@ -70,6 +70,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 class PaymentAfterCancelIntegrationTest {
 
+    private static final StoreCancelOperator OPERATOR = new StoreCancelOperator(1L, "staff", null);
+
     private static final String KEY = "12345678901234567890123456789012";
     private static final String IV = "1234567890123456";
     private static final String LINE_TX = "2026122300000000001";
@@ -198,7 +200,7 @@ class PaymentAfterCancelIntegrationTest {
     @Test
     void cancelledThenPaid_isRefunded() throws Exception {
         Payment payment = payment(PaymentProviders.NEWEBPAY, PaymentMethod.CREDIT_CARD);
-        reservationService.cancel(reservation.getId());
+        reservationService.cancel(reservation.getId(), OPERATOR);
 
         newebPayService.handleNotify(successNotify());
 
@@ -211,7 +213,7 @@ class PaymentAfterCancelIntegrationTest {
     @RepeatedTest(5)
     void repeatedAndConcurrentNotifies_refundOnlyOnce() throws Exception {
         Payment payment = payment(PaymentProviders.NEWEBPAY, PaymentMethod.CREDIT_CARD);
-        reservationService.cancel(reservation.getId());
+        reservationService.cancel(reservation.getId(), OPERATOR);
         String body = successNotify();
 
         ExecutorService pool = Executors.newFixedThreadPool(4);
@@ -262,7 +264,7 @@ class PaymentAfterCancelIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             var notify = pool.submit(() -> newebPayService.handleNotify(body));
-            var cancel = pool.submit(() -> reservationService.cancel(reservation.getId()));
+            var cancel = pool.submit(() -> reservationService.cancel(reservation.getId(), OPERATOR));
             notify.get();
             cancel.get();
         } finally {
@@ -278,7 +280,7 @@ class PaymentAfterCancelIntegrationTest {
     void refundFailure_isTraceableAndNotRetriedByRepeatedNotify() throws Exception {
         refundOk = false;
         Payment payment = payment(PaymentProviders.NEWEBPAY, PaymentMethod.CREDIT_CARD);
-        reservationService.cancel(reservation.getId());
+        reservationService.cancel(reservation.getId(), OPERATOR);
 
         newebPayService.handleNotify(successNotify());
         newebPayService.handleNotify(successNotify());
@@ -368,7 +370,7 @@ class PaymentAfterCancelIntegrationTest {
     @Test
     void linePay_completedAfterCancel_isRefunded() {
         Payment payment = payment(PaymentProviders.LINE_PAY, PaymentMethod.LINE_PAY);
-        reservationService.cancel(reservation.getId());
+        reservationService.cancel(reservation.getId(), OPERATOR);
         lineCheckCode = "0123"; // LINE Pay 端其實已扣款
 
         linePayService.queryPaymentStatus(payment.getId(), member.getId());
@@ -383,7 +385,7 @@ class PaymentAfterCancelIntegrationTest {
     @Test
     void linePay_cancelledWhileConfirming_isRefunded() throws Exception {
         Payment payment = payment(PaymentProviders.LINE_PAY, PaymentMethod.LINE_PAY);
-        duringConfirm = () -> reservationService.cancel(reservation.getId());
+        duringConfirm = () -> reservationService.cancel(reservation.getId(), OPERATOR);
 
         boolean paid = linePayService.confirm(LINE_TX, orderNo);
 
@@ -396,7 +398,7 @@ class PaymentAfterCancelIntegrationTest {
     void linePay_refundFailure_isTraceable() {
         refundOk = false;
         Payment payment = payment(PaymentProviders.LINE_PAY, PaymentMethod.LINE_PAY);
-        reservationService.cancel(reservation.getId());
+        reservationService.cancel(reservation.getId(), OPERATOR);
         lineCheckCode = "0123";
 
         linePayService.queryPaymentStatus(payment.getId(), member.getId());
