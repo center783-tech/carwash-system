@@ -10,7 +10,9 @@ public interface VehicleService {
 
     List<Vehicle> listByMember(Long memberId);
 
-    Vehicle update(Long vehicleId, Vehicle updates);
+    /** 車輛不屬於 memberId 時丟 AccessDeniedException（403） */
+    Vehicle update(Long memberId, Long vehicleId, Vehicle updates);
 
-    void delete(Long vehicleId);
+    /** 車輛不屬於 memberId 時丟 AccessDeniedException（403） */
+    void delete(Long memberId, Long vehicleId);
 }

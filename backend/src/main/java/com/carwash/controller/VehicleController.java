@@ -62,14 +62,14 @@ public class VehicleController {
                 .color(req.getColor())
                 .carType(req.getCarType())
                 .build();
-        return ApiResponse.success("更新成功", VehicleResponse.from(vehicleService.update(vehicleId, updates)));
+        return ApiResponse.success("更新成功", VehicleResponse.from(vehicleService.update(memberId, vehicleId, updates)));
     }
 
     @DeleteMapping("/{vehicleId}")
     public ApiResponse<Void> delete(@PathVariable Long memberId, @PathVariable Long vehicleId,
                                     @AuthenticationPrincipal UserPrincipal principal) {
         AccessGuard.requireSelf(memberId, principal);
-        vehicleService.delete(vehicleId);
+        vehicleService.delete(memberId, vehicleId);
         return ApiResponse.success("刪除成功", null);
     }
 }
