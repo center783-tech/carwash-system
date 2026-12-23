@@ -7,12 +7,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.UUID;
 
@@ -30,7 +33,15 @@ public class LinePayClient {
     private final LinePayProperties props;
     private final ObjectMapper objectMapper;
 
-    private final RestClient restClient = RestClient.create();
+    /** LINE Pay 官方要求 Confirm 的讀取逾時至少 40 秒；太短會在其實已扣款時誤判失敗 */
+    private final RestClient restClient = RestClient.builder().requestFactory(timeoutFactory()).build();
+
+    private static JdkClientHttpRequestFactory timeoutFactory() {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+        factory.setReadTimeout(Duration.ofSeconds(60));
+        return factory;
+    }
 
     /** POST JSON 到 LINE Pay；uri 例如 /v3/payments/request，回傳完整回應（含 returnCode） */
     public JsonNode post(String uri, Object body) {

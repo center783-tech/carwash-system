@@ -13,8 +13,10 @@ import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
+import com.carwash.service.AutoRefundService;
 import com.carwash.service.LinePayClient;
 import com.carwash.service.LinePayService;
+import com.carwash.service.PaymentLock;
 import com.carwash.service.ReservationMailNotifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,8 @@ public class LinePayServiceImpl implements LinePayService {
     private final ReservationRepository reservationRepository;
     private final ReservationMailNotifier mailNotifier;
     private final TransactionTemplate transactionTemplate;
+    private final PaymentLock paymentLock;
+    private final AutoRefundService autoRefundService;
 
     /** 前端網址（例如 https://gta-charlie.duckdns.org/carwash）；沒設定 confirmUrl / cancelUrl 時取它的網域組出後端網址 */
     @Value("${app.base-url:http://localhost:5300/carwash}")
@@ -187,22 +191,20 @@ public class LinePayServiceImpl implements LinePayService {
         return doConfirm(payment);
     }
 
-    /** 呼叫 Confirm API；失敗時再用 Check API 確認實際狀態（例如已經 Confirm 過） */
+    /** 呼叫 Confirm API；失敗時再用 Check API 確認實際狀態（例如已經 Confirm 過）。回傳是否付款成功且沒有被退款 */
     private boolean doConfirm(Payment payment) {
         String transactionId = payment.getProviderTradeNo();
         JsonNode res = client.post("/v3/payments/" + transactionId + "/confirm",
                 Map.of("amount", toIntAmount(payment.getAmount()), "currency", CURRENCY));
         String returnCode = res.path("returnCode").asText();
         if (SUCCESS.equals(returnCode)) {
-            applyPaid(payment.getId());
-            return true;
+            return applyPaid(payment.getId());
         }
         log.warn("LINE Pay Confirm 失敗 paymentId={} returnCode={} message={}",
                 payment.getId(), returnCode, res.path("returnMessage").asText());
         String status = checkStatus(transactionId);
         if (CHECK_COMPLETED.equals(status)) {
-            applyPaid(payment.getId());
-            return true;
+            return applyPaid(payment.getId());
         }
         if (CHECK_CANCELLED.equals(status) || CHECK_FAILED.equals(status)) {
             markFailed(payment.getId());
@@ -233,16 +235,7 @@ public class LinePayServiceImpl implements LinePayService {
             throw new BusinessException("無權限查詢此付款單");
         }
 
-        String status = checkStatus(payment.getProviderTradeNo());
-        if (payment.getPaymentStatus() == PaymentStatus.UNPAID) {
-            if (CHECK_AUTHORIZED.equals(status)) {
-                doConfirm(payment); // 已授權但還沒 Confirm：補做扣款
-            } else if (CHECK_COMPLETED.equals(status)) {
-                applyPaid(paymentId);
-            } else if (CHECK_CANCELLED.equals(status) || CHECK_FAILED.equals(status)) {
-                markFailed(paymentId);
-            }
-        }
+        String status = checkAndSync(payment);
 
         return transactionTemplate.execute(tx -> {
             Payment latest = paymentRepository.findById(paymentId).orElseThrow();
@@ -250,6 +243,31 @@ public class LinePayServiceImpl implements LinePayService {
                     latest.getProviderTradeNo(), latest.getPaymentStatus().name(),
                     latest.getReservation().getStatus().name(), status, statusMessage(status));
         });
+    }
+
+    @Override
+    public boolean confirmUnpaid(Long paymentId) {
+        Payment payment = paymentRepository.findById(paymentId).orElseThrow();
+        if (payment.getProviderTradeNo() == null) {
+            return true; // 沒拿到 LINE Pay 交易序號就不可能 Confirm，也就不會扣款
+        }
+        String status = checkAndSync(payment);
+        return SUCCESS.equals(status) || CHECK_CANCELLED.equals(status) || CHECK_FAILED.equals(status);
+    }
+
+    /** 查詢 LINE Pay 並同步付款單，回傳查詢當下的 returnCode */
+    private String checkAndSync(Payment payment) {
+        String status = checkStatus(payment.getProviderTradeNo());
+        if (CHECK_COMPLETED.equals(status)) {
+            applyPaid(payment.getId()); // 已作廢（預約取消）的單也要處理：錢其實已經扣了
+        } else if (payment.getPaymentStatus() == PaymentStatus.UNPAID) {
+            if (CHECK_AUTHORIZED.equals(status)) {
+                doConfirm(payment); // 已授權但還沒 Confirm：補做扣款
+            } else if (CHECK_CANCELLED.equals(status) || CHECK_FAILED.equals(status)) {
+                markFailed(payment.getId());
+            }
+        }
+        return status;
     }
 
     /** 回傳 Check Payment Status 的 returnCode */
@@ -290,40 +308,36 @@ public class LinePayServiceImpl implements LinePayService {
 
     // ------------------------------------------------------------------ 共用
 
-    /** 標記已付款；若同預約已經有別筆付款成功（重複扣款），自動退款這筆 */
-    private void applyPaid(Long paymentId) {
-        boolean duplicate = Boolean.TRUE.equals(transactionTemplate.execute(tx -> {
-            Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-            if (payment.getPaymentStatus() != PaymentStatus.UNPAID) {
-                return false; // 已經處理過（例如同時有兩個請求）
+    /**
+     * 標記已付款；若預約已取消，或同預約已經有別筆付款成功（重複扣款），自動退款這筆。
+     * 回傳這筆付款是否有效（被退款則為 false）。
+     */
+    private boolean applyPaid(Long paymentId) {
+        PaidOutcome outcome = paymentLock.callLocked(paymentId, (payment, siblings) -> {
+            if (payment.getPaymentStatus() == PaymentStatus.PAID || payment.getPaymentStatus() == PaymentStatus.REFUNDED) {
+                // 已經處理過（例如同時有兩個請求），不再退款一次
+                return new PaidOutcome(payment.getPaymentStatus() == PaymentStatus.PAID, null, null);
             }
-            return markPaid(payment);
-        }));
-        if (!duplicate) {
-            return;
+            // UNPAID，或 Confirm 途中預約被取消而作廢的 FAILED：錢都已經扣了
+            return markPaid(payment, siblings);
+        });
+        if (outcome.refundReason() != null) {
+            autoRefundService.execute(paymentId, outcome.refundRecordId(), outcome.refundReason(), this::refund);
         }
-        Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-        try {
-            refund(payment);
-            transactionTemplate.executeWithoutResult(tx -> {
-                Payment latest = paymentRepository.findById(paymentId).orElseThrow();
-                latest.setPaymentStatus(PaymentStatus.REFUNDED);
-                paymentRepository.save(latest);
-            });
-            log.warn("LINE Pay 付款單 {} 重複付款，已自動退款", paymentId);
-        } catch (BusinessException e) {
-            log.error("LINE Pay 付款單 {} 重複付款，自動退款失敗，請人工退款：{}", paymentId, e.getMessage());
-        }
+        return outcome.valid();
+    }
+
+    /** valid：付款有效；refundReason：這筆錢不該收、需要退款時才有值 */
+    private record PaidOutcome(boolean valid, Long refundRecordId, String refundReason) {
     }
 
     /**
-     * 必須在交易內呼叫：付款單標記已付款，並把待付款的預約改為已確認，
+     * 必須在交易內、鎖住預約後呼叫：付款單標記已付款，並把待付款的預約改為已確認，
      * 同時作廢同預約還沒收款的現場付現單。
-     * 若同預約已經有別筆付款成功，這筆是重複扣款：仍標記 PAID，但不動預約，回傳 true 讓呼叫端在交易外退款。
+     * 若預約已取消或同預約已經有別筆付款成功，仍標記 PAID，但不動預約，並建立待退款紀錄讓呼叫端在交易外退款。
      */
-    private boolean markPaid(Payment payment) {
+    private PaidOutcome markPaid(Payment payment, List<Payment> siblings) {
         Reservation reservation = payment.getReservation();
-        List<Payment> siblings = paymentRepository.findByReservationId(reservation.getId());
         boolean duplicate = siblings.stream()
                 .anyMatch(p -> !p.getId().equals(payment.getId()) && p.getPaymentStatus() == PaymentStatus.PAID);
 
@@ -331,8 +345,9 @@ public class LinePayServiceImpl implements LinePayService {
         payment.setPaidAt(LocalDateTime.now());
         payment.setTransactionNo(payment.getProviderTradeNo());
         paymentRepository.save(payment);
-        if (duplicate) {
-            return true;
+        if (duplicate || reservation.getStatus() == ReservationStatus.CANCELLED) {
+            String reason = duplicate ? "重複付款" : "預約取消後才付款成功";
+            return new PaidOutcome(false, autoRefundService.open(payment, reason), reason);
         }
 
         siblings.stream()
@@ -346,16 +361,18 @@ public class LinePayServiceImpl implements LinePayService {
             reservationRepository.save(reservation);
             mailNotifier.reservationConfirmed(reservation);
         }
-        return false;
+        return new PaidOutcome(true, null, null);
     }
 
+    /** 也要上鎖：不能把同時間剛付款成功的單蓋成 FAILED */
     private void markFailed(Long paymentId) {
-        transactionTemplate.executeWithoutResult(tx -> paymentRepository.findById(paymentId)
-                .filter(p -> p.getPaymentStatus() == PaymentStatus.UNPAID)
-                .ifPresent(p -> {
-                    p.setPaymentStatus(PaymentStatus.FAILED);
-                    paymentRepository.save(p);
-                }));
+        paymentLock.callLocked(paymentId, (payment, siblings) -> {
+            if (payment.getPaymentStatus() == PaymentStatus.UNPAID) {
+                payment.setPaymentStatus(PaymentStatus.FAILED);
+                paymentRepository.save(payment);
+            }
+            return null;
+        });
     }
 
     /** LINE Pay TWD 只收整數元；有小數就無條件進位避免少收 */

@@ -10,6 +10,8 @@ import com.carwash.exception.BusinessException;
 import com.carwash.repository.PaymentNotificationRepository;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
+import com.carwash.service.AutoRefundService;
+import com.carwash.service.PaymentLock;
 import com.carwash.service.ReservationMailNotifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +48,7 @@ class NewebPayServiceImplTest {
     private NewebPayServiceImpl service;
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         NewebPayProperties props = new NewebPayProperties();
         props.setMerchantId("MS123");
@@ -57,8 +60,19 @@ class NewebPayServiceImplTest {
         mailNotifier = mock(ReservationMailNotifier.class);
         TransactionTemplate tx = mock(TransactionTemplate.class);
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<?>) inv.getArgument(0)).doInTransaction(null));
+        doAnswer(inv -> {
+            ((java.util.function.Consumer<?>) inv.getArgument(0)).accept(null);
+            return null;
+        }).when(tx).executeWithoutResult(any());
+        PaymentLock lock = mock(PaymentLock.class);
+        when(lock.callLocked(any(), any())).thenAnswer(inv -> {
+            Payment p = paymentRepository.findById(inv.getArgument(0)).orElseThrow();
+            return ((java.util.function.BiFunction<Payment, List<Payment>, ?>) inv.getArgument(1))
+                    .apply(p, paymentRepository.findByReservationId(p.getReservation().getId()));
+        });
         service = new NewebPayServiceImpl(props, paymentRepository, notificationRepository,
-                reservationRepository, mailNotifier, tx, new ObjectMapper());
+                reservationRepository, mailNotifier, tx, new ObjectMapper(), lock,
+                new AutoRefundService(paymentRepository, notificationRepository, tx));
     }
 
     private String encrypt(String plain) throws Exception {
@@ -175,6 +189,16 @@ class NewebPayServiceImplTest {
         spied.handleNotify(notifyBody(SUCCESS_JSON, null));
 
         assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
+    }
+
+    @Test
+    void notify_afterRefunded_isIgnored() throws Exception {
+        Payment payment = pendingPayment();
+        payment.setPaymentStatus(PaymentStatus.REFUNDED);
+
+        service.handleNotify(notifyBody(SUCCESS_JSON, null));
+
+        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
     }
 
     @Test

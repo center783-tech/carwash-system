@@ -12,12 +12,14 @@ import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.*;
 import com.carwash.service.LinePayService;
 import com.carwash.service.NewebPayService;
+import com.carwash.service.PaymentLock;
 import com.carwash.service.ReservationMailNotifier;
 import com.carwash.service.ReservationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -46,6 +48,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final LinePayService linePayService;
     private final WalkInOrderRepository walkInOrderRepository;
     private final ReservationMailNotifier mailNotifier;
+    private final PaymentLock paymentLock;
 
     @Override
     public Reservation createReservation(Long memberId, Long vehicleId, List<Long> serviceIds, Long employeeId, Long zoneId,
@@ -294,17 +297,35 @@ public class ReservationServiceImpl implements ReservationService {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED) // PaymentLock 需要
     public Reservation cancel(Long reservationId) {
         Reservation reservation = getById(reservationId);
+        // 和付款成功通知互斥：不會把剛付款成功的單蓋成作廢而漏退款
+        List<Payment> payments = paymentLock.lock(reservation);
         if (reservation.getStatus() == ReservationStatus.COMPLETED) {
             throw new BusinessException("已完成的預約無法取消");
         }
         if (reservation.getStatus() == ReservationStatus.CANCELLED) {
             return reservation; // 已經取消（例如兩邊同時按取消）：不重複退款
         }
-        refundOrVoidPayments(reservation);
+        refundOrVoidPayments(payments);
         reservation.setStatus(ReservationStatus.CANCELLED);
         return reservationRepository.save(reservation);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED) // PaymentLock 需要
+    public boolean cancelIfStillUnpaid(Long reservationId) {
+        Reservation reservation = getById(reservationId);
+        List<Payment> payments = paymentLock.lock(reservation);
+        if (reservation.getStatus() != ReservationStatus.PENDING
+                || payments.stream().anyMatch(p -> p.getPaymentStatus() == PaymentStatus.PAID)) {
+            return false;
+        }
+        refundOrVoidPayments(payments); // 沒有已付款單，這裡只會作廢未付款單
+        reservation.setStatus(ReservationStatus.CANCELLED);
+        reservationRepository.save(reservation);
+        return true;
     }
 
     /**
@@ -312,8 +333,8 @@ public class ReservationServiceImpl implements ReservationService {
      * 信用卡、LINE Pay 已付款 → 線上退款（失敗會丟例外，預約不會被取消）；
      * 未付款的線上付款單 → 作廢；現場現金／ATM 已付款 → 無法線上退款，保留 PAID 由店家手動處理。
      */
-    private void refundOrVoidPayments(Reservation reservation) {
-        for (Payment payment : reservation.getPayments()) {
+    private void refundOrVoidPayments(List<Payment> payments) {
+        for (Payment payment : payments) {
             if (payment.getPaymentStatus() == PaymentStatus.PAID
                     && payment.getPaymentMethod() == PaymentMethod.CREDIT_CARD
                     && PaymentProviders.NEWEBPAY.equals(payment.getProvider())) {

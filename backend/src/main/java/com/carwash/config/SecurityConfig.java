@@ -122,6 +122,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/services/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         // 服務項目封面圖只有後台可以上傳；評價附圖/會員大頭照登入即可，走下面的 anyRequest()
                         .requestMatchers(HttpMethod.POST, "/api/files/service-images").hasAnyRole("ADMIN", "MANAGER", "STAFF")
+                        // 刪檔只限後台：沒有記錄上傳者，無法判斷檔案是不是會員自己的，所以會員一律不能刪
+                        .requestMatchers(HttpMethod.DELETE, "/api/files").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         .requestMatchers("/api/coupons/**").hasAnyRole("ADMIN", "MANAGER", "STAFF", "MEMBER")
                         // 其餘會員相關端點（預約、付款、評價、車輛）；明確排除 EMPLOYEE，
                         // 否則一般員工的 id 會被會員端 API 當成 memberId 使用

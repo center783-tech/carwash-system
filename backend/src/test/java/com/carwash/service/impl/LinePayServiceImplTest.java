@@ -13,7 +13,9 @@ import com.carwash.entity.ServiceItem;
 import com.carwash.exception.BusinessException;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
+import com.carwash.service.AutoRefundService;
 import com.carwash.service.LinePayClient;
+import com.carwash.service.PaymentLock;
 import com.carwash.service.ReservationMailNotifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -67,7 +69,14 @@ class LinePayServiceImplTest {
             return null;
         }).when(tx).executeWithoutResult(any());
         when(paymentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        service = new LinePayServiceImpl(props, client, paymentRepository, reservationRepository, mailNotifier, tx);
+        PaymentLock lock = mock(PaymentLock.class);
+        when(lock.callLocked(any(), any())).thenAnswer(inv -> {
+            Payment p = paymentRepository.findById(inv.getArgument(0)).orElseThrow();
+            return ((java.util.function.BiFunction<Payment, List<Payment>, ?>) inv.getArgument(1))
+                    .apply(p, paymentRepository.findByReservationId(p.getReservation().getId()));
+        });
+        service = new LinePayServiceImpl(props, client, paymentRepository, reservationRepository, mailNotifier, tx, lock,
+                new AutoRefundService(paymentRepository, mock(com.carwash.repository.PaymentNotificationRepository.class), tx));
     }
 
     private JsonNode json(String text) throws Exception {

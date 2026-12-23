@@ -16,13 +16,16 @@ import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.PaymentNotificationRepository;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
+import com.carwash.service.AutoRefundService;
 import com.carwash.service.NewebPayService;
+import com.carwash.service.PaymentLock;
 import com.carwash.service.ReservationMailNotifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,8 +40,10 @@ import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLDecoder;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -46,6 +51,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -66,6 +72,16 @@ public class NewebPayServiceImpl implements NewebPayService {
     /** 補查只看最近幾天內建立的付款單 */
     private static final int STALE_LOOKBACK_DAYS = 5;
 
+    /**
+     * 付款頁有效秒數（TradeLimit）。藍新只接受 60～900 秒（手冊 NDNF-1.2.6），無法直接設成 2 小時；
+     * 用上限 15 分鐘，付款頁一定比 UnpaidReservationScheduler 的 2 小時自動取消更早失效。
+     */
+    private static final int TRADE_LIMIT_SECONDS = 900;
+    /** 交易查詢：查無該筆交易（會員開了付款頁但沒送出） */
+    private static final String QUERY_NOT_FOUND = "TRA10021";
+    /** 查詢的 TradeStatus 中，確定沒有收到錢的狀態：未付款、付款失敗、取消付款、已退款 */
+    private static final Set<String> UNPAID_TRADE_STATUSES = Set.of("0", "2", "3", "6");
+
     private final NewebPayProperties props;
     private final PaymentRepository paymentRepository;
     private final PaymentNotificationRepository notificationRepository;
@@ -73,8 +89,18 @@ public class NewebPayServiceImpl implements NewebPayService {
     private final ReservationMailNotifier mailNotifier;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
+    private final PaymentLock paymentLock;
+    private final AutoRefundService autoRefundService;
 
-    private final RestClient restClient = RestClient.create();
+    /** 一定要有逾時：定時取消與取消預約會在等待期間占住排程或資料鎖 */
+    private final RestClient restClient = RestClient.builder().requestFactory(timeoutFactory()).build();
+
+    private static JdkClientHttpRequestFactory timeoutFactory() {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+        factory.setReadTimeout(Duration.ofSeconds(60));
+        return factory;
+    }
 
     // ------------------------------------------------------------------ 建立付款表單
 
@@ -122,6 +148,7 @@ public class NewebPayServiceImpl implements NewebPayService {
         // 藍新 ItemDesc 上限 50 字
         String itemDesc = reservation.serviceNames();
         params.put("ItemDesc", itemDesc.length() > 50 ? itemDesc.substring(0, 50) : itemDesc);
+        params.put("TradeLimit", String.valueOf(TRADE_LIMIT_SECONDS));
         params.put("ReturnURL", props.getReturnUrl());
         params.put("NotifyURL", props.getNotifyUrl());
         // 藍新付款結果頁的「返回商店」按鈕
@@ -183,8 +210,8 @@ public class NewebPayServiceImpl implements NewebPayService {
 
             NotifyOutcome outcome = applyNotifyResult(payment.getId(), success, result);
             String savedMessage = message;
-            if (outcome.duplicate()) {
-                savedMessage = "重複付款：" + resolveDuplicatePayment(payment.getId());
+            if (outcome.refund() != null) {
+                savedMessage = outcome.refund().reason() + "：" + refundUnwantedPayment(payment.getId(), outcome.refund());
             }
             saveNotification(payment, merchantOrderNo, rawBody, outcome.status(), savedMessage);
         } catch (BusinessException e) {
@@ -228,55 +255,44 @@ public class NewebPayServiceImpl implements NewebPayService {
 
     /** 在單一交易內更新付款單與預約狀態，回傳要記錄的 NotifyStatus */
     private NotifyOutcome applyNotifyResult(Long paymentId, boolean success, JsonNode result) {
-        return transactionTemplate.execute(tx -> {
-            Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-            if (payment.getPaymentStatus() == PaymentStatus.PAID) {
-                return new NotifyOutcome(NotifyStatus.IGNORED, false); // 重複通知
+        return paymentLock.callLocked(paymentId, (payment, siblings) -> {
+            if (payment.getPaymentStatus() == PaymentStatus.PAID || payment.getPaymentStatus() == PaymentStatus.REFUNDED) {
+                return new NotifyOutcome(NotifyStatus.IGNORED, null); // 重複通知（含已自動退款的）
             }
             if (!success) {
                 payment.setPaymentStatus(PaymentStatus.FAILED);
                 paymentRepository.save(payment);
-                return new NotifyOutcome(NotifyStatus.PROCESSED, false);
+                return new NotifyOutcome(NotifyStatus.PROCESSED, null);
             }
             // 金額必須與我們自己建立的付款單一致
             if (result.path("Amt").asInt(-1) != toIntAmount(payment.getAmount())) {
                 log.warn("藍新通知金額不符 paymentId={} amt={}", paymentId, result.path("Amt").asText());
-                return new NotifyOutcome(NotifyStatus.INVALID, false);
+                return new NotifyOutcome(NotifyStatus.INVALID, null);
             }
-            boolean duplicate = markPaid(payment, result.path("TradeNo").asText(null));
-            return new NotifyOutcome(NotifyStatus.PROCESSED, duplicate);
+            return new NotifyOutcome(NotifyStatus.PROCESSED,
+                    markPaid(payment, siblings, result.path("TradeNo").asText(null)));
         });
     }
 
-    /** status：要記錄的 NotifyStatus；duplicate：這筆付款成功時，同一預約已經有別筆付款（重複扣款） */
-    private record NotifyOutcome(String status, boolean duplicate) {
+    /** status：要記錄的 NotifyStatus；refund：這筆錢不該收、需要退款時才有值 */
+    private record NotifyOutcome(String status, PendingRefund refund) {
+    }
+
+    /** 已在標記付款的交易內建立待退款紀錄，等交易結束後執行退款 */
+    private record PendingRefund(Long recordId, String reason) {
     }
 
     /**
-     * 重複付款善後（在交易外呼叫，因為退款要打藍新）：信用卡自動退款並標記 REFUNDED；
+     * 不該收的錢（重複付款、預約已取消）善後，在交易外呼叫，因為退款要打藍新：信用卡自動退款並標記 REFUNDED；
      * 其他方式或退款失敗則保留 PAID 並記錄錯誤，讓店家人工退款。回傳處理結果說明。
      */
-    private String resolveDuplicatePayment(Long paymentId) {
-        Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-        if (payment.getPaymentMethod() == PaymentMethod.CREDIT_CARD) {
-            try {
-                refundCreditCard(payment);
-                transactionTemplate.execute(tx -> {
-                    Payment latest = paymentRepository.findById(paymentId).orElseThrow();
-                    latest.setPaymentStatus(PaymentStatus.REFUNDED);
-                    return paymentRepository.save(latest);
-                });
-                log.warn("預約 {} 重複付款，付款單 {} 已自動退款", payment.getReservation().getId(), paymentId);
-                return "已自動退款";
-            } catch (BusinessException e) {
-                log.error("預約 {} 重複付款，付款單 {} 自動退款失敗，請人工退款：{}",
-                        payment.getReservation().getId(), paymentId, e.getMessage());
-                return "自動退款失敗，需人工退款：" + e.getMessage();
+    private String refundUnwantedPayment(Long paymentId, PendingRefund refund) {
+        return autoRefundService.execute(paymentId, refund.recordId(), refund.reason(), payment -> {
+            if (payment.getPaymentMethod() != PaymentMethod.CREDIT_CARD) {
+                throw new BusinessException("付款方式 " + payment.getPaymentMethod() + " 無法自動退款");
             }
-        }
-        log.error("預約 {} 重複付款，付款單 {}（{}）無法自動退款，請人工處理",
-                payment.getReservation().getId(), paymentId, payment.getPaymentMethod());
-        return "無法自動退款，需人工處理";
+            refundCreditCard(payment);
+        });
     }
 
     // ------------------------------------------------------------------ 交易查詢
@@ -310,7 +326,35 @@ public class NewebPayServiceImpl implements NewebPayService {
         return responses;
     }
 
+    @Override
+    public boolean confirmUnpaid(Long paymentId) {
+        JsonNode root = queryTradeAndSync(paymentRepository.findById(paymentId).orElseThrow());
+        String status = root.path("Status").asText();
+        if ("SUCCESS".equals(status)) {
+            return UNPAID_TRADE_STATUSES.contains(root.path("Result").path("TradeStatus").asText());
+        }
+        if (QUERY_NOT_FOUND.equals(status)) {
+            return true;
+        }
+        throw new BusinessException("藍新查詢失敗：" + status + " " + root.path("Message").asText());
+    }
+
     private NewebPayTradeQueryResponse queryAndSync(Payment payment) {
+        JsonNode root = queryTradeAndSync(payment);
+        JsonNode result = root.path("Result");
+
+        // 同一筆交易取最新狀態回傳
+        return transactionTemplate.execute(tx -> {
+            Payment latest = paymentRepository.findById(payment.getId()).orElseThrow();
+            return new NewebPayTradeQueryResponse(latest.getId(), latest.getMerchantOrderNo(),
+                    latest.getPaymentStatus().name(), latest.getReservation().getStatus().name(),
+                    result.path("TradeStatus").asText(null), result.path("TradeNo").asText(null),
+                    result.path("PaymentType").asText(null), root.path("Message").asText());
+        });
+    }
+
+    /** 呼叫交易查詢 API 並同步付款單狀態，回傳藍新的完整回應；連不上或驗證失敗會丟例外 */
+    private JsonNode queryTradeAndSync(Payment payment) {
         int amount = toIntAmount(payment.getAmount());
         // CheckValue 的參數順序固定為 IV、Amt、MerchantID、MerchantOrderNo、Key
         String checkValue = sha256Upper("IV=" + props.getHashIv() + "&Amt=" + amount
@@ -341,44 +385,34 @@ public class NewebPayServiceImpl implements NewebPayService {
             throw new BusinessException("解析藍新查詢結果失敗");
         }
         JsonNode result = root.path("Result");
-        String message = root.path("Message").asText();
-        String tradeStatus = result.path("TradeStatus").asText(null);
-
         if ("SUCCESS".equals(root.path("Status").asText())) {
             if (!verifyQueryCheckCode(result)) {
                 throw new BusinessException("藍新查詢結果驗證失敗");
             }
-            if (syncFromTradeStatus(payment.getId(), tradeStatus, result)) {
-                resolveDuplicatePayment(payment.getId());
+            PendingRefund refund = syncFromTradeStatus(payment.getId(), result.path("TradeStatus").asText(null), result);
+            if (refund != null) {
+                refundUnwantedPayment(payment.getId(), refund);
             }
         }
-
-        // 同一筆交易取最新狀態回傳
-        return transactionTemplate.execute(tx -> {
-            Payment latest = paymentRepository.findById(payment.getId()).orElseThrow();
-            return new NewebPayTradeQueryResponse(latest.getId(), latest.getMerchantOrderNo(),
-                    latest.getPaymentStatus().name(), latest.getReservation().getStatus().name(), tradeStatus,
-                    result.path("TradeNo").asText(null), result.path("PaymentType").asText(null), message);
-        });
+        return root;
     }
 
-    /** TradeStatus：0 未付款、1 付款成功、2 付款失敗、3 付款取消、6 已退款 */
-    private boolean syncFromTradeStatus(Long paymentId, String tradeStatus, JsonNode result) {
-        return Boolean.TRUE.equals(transactionTemplate.execute(tx -> {
-            Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-            if (payment.getPaymentStatus() != PaymentStatus.UNPAID) {
-                return false;
-            }
+    /** TradeStatus：0 未付款、1 付款成功、2 付款失敗、3 付款取消、6 已退款。需要退款時回傳待退款紀錄，否則 null */
+    private PendingRefund syncFromTradeStatus(Long paymentId, String tradeStatus, JsonNode result) {
+        return paymentLock.callLocked(paymentId, (payment, siblings) -> {
+            PaymentStatus current = payment.getPaymentStatus();
             if ("1".equals(tradeStatus)) {
-                if (result.path("Amt").asInt(-1) == toIntAmount(payment.getAmount())) {
-                    return markPaid(payment, result.path("TradeNo").asText(null));
+                // FAILED 也要處理：預約取消時未付款單會被作廢，但藍新那邊可能其實已收款
+                if ((current == PaymentStatus.UNPAID || current == PaymentStatus.FAILED)
+                        && result.path("Amt").asInt(-1) == toIntAmount(payment.getAmount())) {
+                    return markPaid(payment, siblings, result.path("TradeNo").asText(null));
                 }
-            } else if ("2".equals(tradeStatus) || "3".equals(tradeStatus)) {
+            } else if (current == PaymentStatus.UNPAID && ("2".equals(tradeStatus) || "3".equals(tradeStatus))) {
                 payment.setPaymentStatus(PaymentStatus.FAILED);
                 paymentRepository.save(payment);
             }
-            return false;
-        }));
+            return null;
+        });
     }
 
     /** CheckCode = SHA256("HashIV=..&Amt=..&MerchantID=..&MerchantOrderNo=..&TradeNo=..&HashKey=..") 大寫 */
@@ -454,14 +488,13 @@ public class NewebPayServiceImpl implements NewebPayService {
     // ------------------------------------------------------------------ 共用
 
     /**
-     * 必須在交易內呼叫：付款單標記已付款，並把待付款的預約改為已確認，
+     * 必須在交易內、鎖住預約後呼叫：付款單標記已付款，並把待付款的預約改為已確認，
      * 同時作廢同預約還沒收款的現場付現單（會員改刷卡後它就不該再存在）。
-     * 若同預約已經有別筆付款成功（例如店家已收現金），這筆是重複扣款：
-     * 仍如實標記 PAID（錢確實被收了），但不動預約，回傳 true 讓呼叫端在交易外退款。
+     * 若預約已取消，或同預約已經有別筆付款成功（例如店家已收現金），這筆錢不該收：
+     * 仍如實標記 PAID（錢確實被收了），但不動預約，回傳待退款紀錄讓呼叫端在交易外退款；正常付款回 null。
      */
-    private boolean markPaid(Payment payment, String tradeNo) {
+    private PendingRefund markPaid(Payment payment, List<Payment> siblings, String tradeNo) {
         Reservation reservation = payment.getReservation();
-        List<Payment> siblings = paymentRepository.findByReservationId(reservation.getId());
         boolean duplicate = siblings.stream()
                 .anyMatch(p -> !p.getId().equals(payment.getId()) && p.getPaymentStatus() == PaymentStatus.PAID);
 
@@ -470,8 +503,9 @@ public class NewebPayServiceImpl implements NewebPayService {
         payment.setProviderTradeNo(tradeNo);
         payment.setTransactionNo(tradeNo);
         paymentRepository.save(payment);
-        if (duplicate) {
-            return true;
+        if (duplicate || reservation.getStatus() == ReservationStatus.CANCELLED) {
+            String reason = duplicate ? "重複付款" : "預約取消後才付款成功";
+            return new PendingRefund(autoRefundService.open(payment, reason), reason);
         }
 
         siblings.stream()
@@ -485,7 +519,7 @@ public class NewebPayServiceImpl implements NewebPayService {
             reservationRepository.save(reservation);
             mailNotifier.reservationConfirmed(reservation);
         }
-        return false;
+        return null;
     }
 
     private void saveNotification(Payment payment, String merchantOrderNo, String rawBody,

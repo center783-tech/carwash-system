@@ -31,9 +31,10 @@ public class FileController {
         return ApiResponse.success("上傳成功", fileStorageService.uploadMemberAvatar(file));
     }
 
+    /** 僅限後台使用，權限規則見 SecurityConfig；訂單照片不能從這裡刪（見 deleteImage） */
     @DeleteMapping
     public ApiResponse<Void> delete(@RequestParam String url) {
-        fileStorageService.delete(url);
+        fileStorageService.deleteImage(url);
         return ApiResponse.success("刪除成功", null);
     }
 }
