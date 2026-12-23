@@ -27,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -54,6 +55,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -137,6 +142,8 @@ class PaymentAfterCancelIntegrationTest {
         server.stop(0);
     }
 
+    /** 不可寄出真實信件 */
+    @MockitoBean MailService mailService;
     @Autowired NewebPayService newebPayService;
     @Autowired LinePayService linePayService;
     @Autowired ReservationService reservationService;
@@ -167,7 +174,8 @@ class PaymentAfterCancelIntegrationTest {
         orderNo = "CWT" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
 
         member = memberRepository.save(Member.builder()
-                .username("it_pay_" + orderNo).password("x").phone("0912345678").build());
+                .username("it_pay_" + orderNo).password("x").phone("0912345678")
+                .email("pay-test@example.invalid").build());
         vehicle = vehicleRepository.save(Vehicle.builder().member(member).plateNumber("PAY-1234").build());
         reservation = reservationRepository.save(Reservation.builder().member(member).vehicle(vehicle)
                 .serviceItem(serviceItemRepository.findAll().get(0))
@@ -240,6 +248,10 @@ class PaymentAfterCancelIntegrationTest {
 
         assertThat(paymentStatus(payment)).isEqualTo(PaymentStatus.REFUNDED);
         assertThat(refundCalls).hasValue(1);
+        // 取消信只寄一次，之後的付款通知與退款不會重寄；取消當下還沒付款，所以不提退款
+        verify(mailService, after(300).times(1)).sendEmail(eq("pay-test@example.invalid"), contains("已取消"),
+                argThat(body -> !body.contains("退款")));
+        verifyNoMoreInteractions(mailService);
     }
 
     /** 不論誰先完成，錢都不能留在已取消的預約上，也不能退兩次 */

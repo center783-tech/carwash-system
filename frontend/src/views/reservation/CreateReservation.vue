@@ -230,6 +230,10 @@
 
       <el-input v-model="form.remark" placeholder="備註（選填）" style="margin-top: 16px" />
 
+      <el-alert v-if="selfCancelRule" type="info" :closable="false" show-icon style="margin-top: 16px">
+        {{ selfCancelRule }}
+      </el-alert>
+
       <div class="step-actions">
         <el-button @click="activeStep = 2">上一步</el-button>
         <el-button type="primary" :loading="submitting" @click="handleSubmit">送出預約</el-button>
@@ -269,6 +273,7 @@ import { listMyCoupons } from '@/api/coupon'
 import { createReservation } from '@/api/reservation'
 import { payByNewebPay, payByLinePay, chooseCashPayment } from '@/api/payment'
 import { getZoneAvailability, getSlotAvailability, listClosedDates, listSessionOverrides } from '@/api/zone'
+import { loadSelfCancelRuleText } from '@/utils/selfCancel'
 import { useAuthStore } from '@/store/auth'
 import VehicleFormDialog from '@/components/VehicleFormDialog.vue'
 
@@ -281,6 +286,7 @@ const services = ref([])
 const vehicles = ref([])
 const myCoupons = ref([])
 const submitting = ref(false)
+const selfCancelRule = ref('') // 自行取消期限的說明，顯示在送出預約前
 const zones = ref([])
 const zonesLoading = ref(false)
 const closedDates = ref([])
@@ -579,8 +585,7 @@ async function handleSubmit() {
     const payMethod = await askPayMethod()
     if (payMethod === 'CASH') {
       try {
-        await chooseCashPayment(reservation.id)
-        ElMessage.success('已選擇現場付現，請於到場時付款')
+        if (await chooseCashPayment(reservation.id)) ElMessage.success('已選擇現場付現，請於到場時付款')
       } catch {
         // 建立現金付款單失敗不影響預約，到場時店家仍可收款
       }
@@ -588,11 +593,11 @@ async function handleSubmit() {
       try {
         if (payMethod === 'LINE_PAY') {
           // 手機會開 LINE App 付款，先切到「我的預約」顯示等待視窗；電腦則整頁跳到 LINE Pay
-          await payByLinePay(reservation.id, () => router.push('/reservations'))
-        } else {
-          await payByNewebPay(reservation.id, payMethod)
+          if (await payByLinePay(reservation.id, () => router.push('/reservations'))) return
+        } else if (await payByNewebPay(reservation.id, payMethod)) {
+          return
         }
-        return
+        // 在提醒視窗按了返回：預約保留、沒有付款，回預約列表
       } catch {
         // 付款表單建立失敗：預約已建立，回預約列表可再按付款按鈕重試
       }
@@ -605,6 +610,7 @@ async function handleSubmit() {
 
 onMounted(async () => {
   getMember(authStore.userId).then((m) => { member.value = m }).catch(() => {})
+  loadSelfCancelRuleText().then((text) => { selfCancelRule.value = text })
   services.value = await listServices()
   vehicles.value = await listVehicles(authStore.userId)
   // 只有一輛車就直接選好，少點一次

@@ -1,6 +1,7 @@
 package com.carwash.controller;
 
 import com.carwash.constant.ReservationStatus;
+import com.carwash.constant.SelfCancelPolicy;
 import com.carwash.controller.dto.AssignEmployeeRequest;
 import com.carwash.controller.dto.CreateReservationRequest;
 import com.carwash.controller.dto.EmployeeResponse;
@@ -59,12 +60,19 @@ public class ReservationController {
         return ApiResponse.success("預約建立成功", ReservationResponse.from(reservation));
     }
 
+    /** 會員自行取消的期限（開始前幾小時），給預約流程顯示說明；還沒有預約時才需要查這裡 */
+    @GetMapping("/self-cancel-policy")
+    public ApiResponse<Map<String, Integer>> selfCancelPolicy() {
+        return ApiResponse.success(Map.of("hours", SelfCancelPolicy.HOURS));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<ReservationResponse> getById(@PathVariable Long id,
                                                      @AuthenticationPrincipal UserPrincipal principal) {
         Reservation reservation = reservationService.getById(id);
         memberAccess.requireSelfOrStaff(reservation.getMember().getId(), principal);
         ReservationResponse response = ReservationResponse.from(reservation);
+        response.setSelfCancelClosed(reservationService.isSelfCancelClosed(reservation));
         response.setReviewed(!reviewService.reviewedReservationIds(List.of(id)).isEmpty());
         return ApiResponse.success(response);
     }
@@ -104,7 +112,15 @@ public class ReservationController {
     public ApiResponse<ReservationResponse> cancel(@PathVariable Long id,
                                                     @AuthenticationPrincipal UserPrincipal principal) {
         memberAccess.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
-        return ApiResponse.success("預約已取消", ReservationResponse.from(reservationService.cancel(id)));
+        // 會員自行取消有期限；後台不受限，但只能取消自己分店的預約
+        Reservation cancelled;
+        if (AccessGuard.isStaff(principal)) {
+            guardBranch(id, principal);
+            cancelled = reservationService.cancel(id);
+        } else {
+            cancelled = reservationService.cancelByMember(id);
+        }
+        return ApiResponse.success("預約已取消", ReservationResponse.from(cancelled));
     }
 
     @PutMapping("/{id}/complete")
@@ -127,7 +143,11 @@ public class ReservationController {
                                 org.springframework.data.domain.Sort.Order.desc("reservationDate"),
                                 org.springframework.data.domain.Sort.Order.desc("timeSlotStart"),
                                 org.springframework.data.domain.Sort.Order.desc("id"))))
-                .map(ReservationResponse::from);
+                .map(r -> {
+                    ReservationResponse response = ReservationResponse.from(r);
+                    response.setSelfCancelClosed(reservationService.isSelfCancelClosed(r));
+                    return response;
+                });
         List<Long> ids = result.getContent().stream().map(ReservationResponse::getId).toList();
         Map<Long, String> messages = photoService.messagesOfReservations(ids);
         Set<Long> withPhotos = photoService.reservationsWithPhotos(ids);

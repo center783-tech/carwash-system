@@ -1,6 +1,7 @@
 package com.carwash.entity;
 
 import com.carwash.constant.PaymentMethod;
+import com.carwash.constant.PaymentProviders;
 import com.carwash.constant.PaymentStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -67,4 +68,10 @@ public class Payment {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    /** 取消預約時能否由系統線上退款（藍新信用卡、LINE Pay）；現金、ATM 等要由店家自行退款 */
+    public boolean supportsOnlineRefund() {
+        return PaymentProviders.LINE_PAY.equals(provider)
+                || (paymentMethod == PaymentMethod.CREDIT_CARD && PaymentProviders.NEWEBPAY.equals(provider));
+    }
 }

@@ -81,17 +81,19 @@ class ReservationControllerTest {
 
         assertThatThrownBy(() -> controller.cancel(10L, bob)).isInstanceOf(AccessDeniedException.class);
         verify(reservationService, never()).cancel(any());
+        verify(reservationService, never()).cancelByMember(any());
     }
 
     @Test
     void cancel_owner_allowed() {
         Reservation reservation = reservationOf(1L);
         when(reservationService.getById(10L)).thenReturn(reservation);
-        when(reservationService.cancel(10L)).thenReturn(reservation);
+        when(reservationService.cancelByMember(10L)).thenReturn(reservation);
 
         controller.cancel(10L, alice);
 
-        verify(reservationService).cancel(10L);
+        verify(reservationService).cancelByMember(10L);
+        verify(reservationService, never()).cancel(any());
     }
 
     @Test

@@ -23,8 +23,14 @@ export function listAssignableEmployees(id) {
   return request.get(`/reservations/${id}/assignable-employees`)
 }
 
+// 會員自行取消的期限 { hours }；已有預約時直接看預約資料的 selfCancelClosed、selfCancelHours
+export function getSelfCancelPolicy() {
+  return request.get('/reservations/self-cancel-policy')
+}
+
 export function cancelReservation(id) {
-  return request.put(`/reservations/${id}/cancel`)
+  // 已線上付款的會同時連金流退款，可能超過預設的 10 秒；60 秒和 Nginx 的等待上限一致
+  return request.put(`/reservations/${id}/cancel`, null, { timeout: 60000 })
 }
 
 export function completeReservation(id) {

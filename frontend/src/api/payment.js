@@ -1,5 +1,6 @@
 import request from './request'
 import { isInLineApp } from '@/utils/liff'
+import { confirmPayAfterDeadline } from '@/utils/selfCancel'
 
 export function createPayment(reservationId, method) {
   return request.post('/payments', null, { params: { reservationId, method } })
@@ -19,10 +20,14 @@ export function queryPendingNewebPayTrades() {
   return request.get('/payments/newebpay/query-pending')
 }
 
+// 會員付款的三個入口（藍新、LINE Pay、現場付現）都在建立付款單之前先提醒「已無法自行取消」，
+// 放在這裡而不是頁面上，每次付款只會提醒一次，也不會有頁面漏掉
+
 /**
- * 建立並送出隱藏表單到藍新付款頁（信用卡，整頁跳轉）
+ * 建立並送出隱藏表單到藍新付款頁（信用卡，整頁跳轉）；會員在提醒視窗按返回時回傳 false，不建立付款單
  */
 export async function payByNewebPay(reservationId, method = 'CREDIT_CARD') {
+  if (!(await confirmPayAfterDeadline(reservationId))) return false
   const f = await createNewebPayForm(reservationId, method)
   const form = document.createElement('form')
   form.method = 'POST'
@@ -37,6 +42,7 @@ export async function payByNewebPay(reservationId, method = 'CREDIT_CARD') {
   })
   document.body.appendChild(form)
   form.submit()
+  return true
 }
 
 /** 建立 LINE Pay 付款，回傳 { paymentId, orderId, transactionId, paymentUrl, appPaymentUrl } */
@@ -78,11 +84,13 @@ export function clearPendingLinePay() {
 /**
  * 建立 LINE Pay 付款：
  * 手機直接開 LINE App 付款，記下付款單讓「我的預約」顯示等待視窗、切回來時查結果，回傳 'app'；
- * 電腦整頁跳到 LINE Pay 網頁（QR Code），回傳 'web'。
+ * 電腦整頁跳到 LINE Pay 網頁（QR Code），回傳 'web'；
+ * 會員在提醒視窗按返回時回傳 false，不建立付款單。
  * 付款完成或取消後，LINE Pay 會導回 /reservations?payment=linepay&result=...
  * beforeOpen：開 App 前要先做的事（例如先切到「我的預約」頁），因為開 App 時目前頁面不會離開
  */
 export async function payByLinePay(reservationId, beforeOpen) {
+  if (!(await confirmPayAfterDeadline(reservationId))) return false
   const res = await requestLinePay(reservationId)
   if (!isMobile() || !res.appPaymentUrl) {
     window.location.href = res.paymentUrl
@@ -99,9 +107,11 @@ export async function payByLinePay(reservationId, beforeOpen) {
   return 'app'
 }
 
-/** 會員選擇現場付現：建立現金付款單（未收款） */
-export function chooseCashPayment(reservationId) {
-  return request.post(`/payments/reservations/${reservationId}/cash`)
+/** 會員選擇現場付現：建立現金付款單（未收款）；在提醒視窗按返回時回傳 false，不建立付款單 */
+export async function chooseCashPayment(reservationId) {
+  if (!(await confirmPayAfterDeadline(reservationId))) return false
+  await request.post(`/payments/reservations/${reservationId}/cash`)
+  return true
 }
 
 /** 後台現場收到現金：標記已付款並確認預約 */

@@ -1,11 +1,12 @@
 package com.carwash.service.impl;
 
 import com.carwash.constant.BusinessHours;
+import com.carwash.constant.CancelReason;
 import com.carwash.constant.DiscountType;
-import com.carwash.constant.PaymentMethod;
 import com.carwash.constant.PaymentProviders;
 import com.carwash.constant.PaymentStatus;
 import com.carwash.constant.ReservationStatus;
+import com.carwash.constant.SelfCancelPolicy;
 import com.carwash.entity.*;
 import com.carwash.exception.BusinessException;
 import com.carwash.exception.ResourceNotFoundException;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -49,6 +51,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final WalkInOrderRepository walkInOrderRepository;
     private final ReservationMailNotifier mailNotifier;
     private final PaymentLock paymentLock;
+    private final Clock clock;
 
     @Override
     public Reservation createReservation(Long memberId, Long vehicleId, List<Long> serviceIds, Long employeeId, Long zoneId,
@@ -299,6 +302,21 @@ public class ReservationServiceImpl implements ReservationService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED) // PaymentLock 需要
     public Reservation cancel(Long reservationId) {
+        return cancel(reservationId, CancelReason.STORE);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED) // PaymentLock 需要
+    public Reservation cancelByMember(Long reservationId) {
+        return cancel(reservationId, CancelReason.MEMBER);
+    }
+
+    @Override
+    public boolean isSelfCancelClosed(Reservation reservation) {
+        return SelfCancelPolicy.isClosed(reservation, LocalDateTime.now(clock));
+    }
+
+    private Reservation cancel(Long reservationId, CancelReason reason) {
         Reservation reservation = getById(reservationId);
         // 和付款成功通知互斥：不會把剛付款成功的單蓋成作廢而漏退款
         List<Payment> payments = paymentLock.lock(reservation);
@@ -306,11 +324,17 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BusinessException("已完成的預約無法取消");
         }
         if (reservation.getStatus() == ReservationStatus.CANCELLED) {
-            return reservation; // 已經取消（例如兩邊同時按取消）：不重複退款
+            return reservation; // 已經取消（例如兩邊同時按取消）：不重複退款，也不重複寄信
+        }
+        if (reason == CancelReason.MEMBER) {
+            // 拿到鎖之後才看時間，且在退款之前就擋下
+            String rejectReason = SelfCancelPolicy.rejectReason(reservation, LocalDateTime.now(clock));
+            if (rejectReason != null) {
+                throw new BusinessException(rejectReason);
+            }
         }
         refundOrVoidPayments(payments);
-        reservation.setStatus(ReservationStatus.CANCELLED);
-        return reservationRepository.save(reservation);
+        return markCancelled(reservation, reason, payments);
     }
 
     @Override
@@ -323,9 +347,16 @@ public class ReservationServiceImpl implements ReservationService {
             return false;
         }
         refundOrVoidPayments(payments); // 沒有已付款單，這裡只會作廢未付款單
-        reservation.setStatus(ReservationStatus.CANCELLED);
-        reservationRepository.save(reservation);
+        markCancelled(reservation, CancelReason.UNPAID_TIMEOUT, payments);
         return true;
+    }
+
+    /** 改成已取消並寄通知信；呼叫前已鎖住預約並確認還沒取消，所以每筆預約只會寄一次 */
+    private Reservation markCancelled(Reservation reservation, CancelReason reason, List<Payment> payments) {
+        reservation.setStatus(ReservationStatus.CANCELLED);
+        Reservation saved = reservationRepository.save(reservation);
+        mailNotifier.reservationCancelled(saved, reason, payments);
+        return saved;
     }
 
     /**
@@ -335,14 +366,12 @@ public class ReservationServiceImpl implements ReservationService {
      */
     private void refundOrVoidPayments(List<Payment> payments) {
         for (Payment payment : payments) {
-            if (payment.getPaymentStatus() == PaymentStatus.PAID
-                    && payment.getPaymentMethod() == PaymentMethod.CREDIT_CARD
-                    && PaymentProviders.NEWEBPAY.equals(payment.getProvider())) {
-                newebPayService.refundCreditCard(payment);
-                payment.setPaymentStatus(PaymentStatus.REFUNDED);
-            } else if (payment.getPaymentStatus() == PaymentStatus.PAID
-                    && PaymentProviders.LINE_PAY.equals(payment.getProvider())) {
-                linePayService.refund(payment);
+            if (payment.getPaymentStatus() == PaymentStatus.PAID && payment.supportsOnlineRefund()) {
+                if (PaymentProviders.LINE_PAY.equals(payment.getProvider())) {
+                    linePayService.refund(payment);
+                } else {
+                    newebPayService.refundCreditCard(payment);
+                }
                 payment.setPaymentStatus(PaymentStatus.REFUNDED);
             } else if (payment.getPaymentStatus() == PaymentStatus.UNPAID) {
                 payment.setPaymentStatus(PaymentStatus.FAILED);

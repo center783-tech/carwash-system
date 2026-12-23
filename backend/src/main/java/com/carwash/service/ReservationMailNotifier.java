@@ -1,6 +1,10 @@
 package com.carwash.service;
 
+import com.carwash.constant.CancelReason;
+import com.carwash.constant.PaymentStatus;
+import com.carwash.constant.SelfCancelPolicy;
 import com.carwash.entity.Member;
+import com.carwash.entity.Payment;
 import com.carwash.entity.Reservation;
 import com.carwash.entity.ServiceItem;
 import jakarta.annotation.PreDestroy;
@@ -10,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.List;
@@ -19,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 /**
- * 預約的 Email 通知：預約建立成功、店家確認預約、店家在洗車前照片留言時寄給會員。
+ * 預約的 Email 通知：預約建立成功、店家確認預約、預約取消、店家在洗車前照片留言時寄給會員。
  * 信件內容在交易內組好（避免交易結束後讀不到關聯資料），交易成功提交後才在背景寄出；
  * 寄信慢或失敗都不影響預約本身。沒有 Email 的會員（例如 LINE 自動建立）不寄。
  */
@@ -57,7 +62,49 @@ public class ReservationMailNotifier {
     public void reservationConfirmed(Reservation reservation) {
         send(reservation, "【洗車預約系統】預約已確認",
                 "店家已確認您的洗車預約，以下是預約內容：",
-                "目前狀態：已確認。請於預約時間準時到店，如需取消請提前登入網站操作。");
+                "目前狀態：已確認。請於預約時間準時到店。如需取消，請在預約開始 " + SelfCancelPolicy.HOURS
+                        + " 小時前登入網站操作；之後無法自行取消，請聯絡店家。");
+    }
+
+    /**
+     * 預約已取消（客人、店家或逾時未付款）。payments 是取消處理完之後的付款單，退款文字依實際狀態寫：
+     * 已退款才寫已退款；仍是已付款（現金等無法線上退款）就請客人聯絡店家；沒付過款就不提。
+     */
+    public void reservationCancelled(Reservation reservation, CancelReason reason, List<Payment> payments) {
+        if (!hasEmail(reservation.getMember())) {
+            log.info("預約已取消，會員沒有 Email，不寄通知信 reservationId={}", reservation.getId());
+            return;
+        }
+        send(reservation, "【洗車預約系統】預約已取消",
+                "您的洗車預約已取消，以下是原本的預約內容：",
+                "目前狀態：已取消\n取消原因：" + reason.label() + refundLines(payments));
+    }
+
+    private static String refundLines(List<Payment> payments) {
+        BigDecimal refunded = sumOf(payments, PaymentStatus.REFUNDED);
+        BigDecimal kept = sumOf(payments, PaymentStatus.PAID);
+        String lines = "";
+        if (refunded.signum() > 0) {
+            lines += "\n退款狀態：已退款 " + money(refunded) + "，將退回原付款方式，實際入帳時間依發卡銀行或支付業者而定。";
+        }
+        if (kept.signum() > 0) {
+            lines += "\n退款狀態：您已付的 " + money(kept) + " 尚未退款，請聯絡店家處理。";
+        }
+        return lines;
+    }
+
+    private static BigDecimal sumOf(List<Payment> payments, PaymentStatus status) {
+        return payments.stream().filter(p -> p.getPaymentStatus() == status)
+                .map(Payment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static String money(BigDecimal amount) {
+        return "NT$" + amount.stripTrailingZeros().toPlainString();
+    }
+
+    /** 信件是純文字（不會被當成 HTML），使用者輸入的內容只要去掉換行與控制字元，就不能偽造信裡的其他欄位 */
+    private static String oneLine(String userInput) {
+        return userInput == null ? "" : userInput.replaceAll("[\\p{Cntrl}\\u0085\\u2028\\u2029]+", " ").strip();
     }
 
     /**
@@ -116,7 +163,12 @@ public class ReservationMailNotifier {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    executor.execute(task);
+                    try {
+                        executor.execute(task);
+                    } catch (RuntimeException e) {
+                        // 例如系統正在關閉；資料已提交，不能讓呼叫端以為操作失敗
+                        log.warn("通知信無法排入寄送 {}：{}", logLabel, e.getMessage());
+                    }
                 }
             });
         } else {
@@ -137,7 +189,7 @@ public class ReservationMailNotifier {
     }
 
     private String buildBody(Reservation r, Member member, String intro, String statusLine) {
-        String name = displayName(member);
+        String name = oneLine(displayName(member));
         List<ServiceItem> services = r.getServices() != null && !r.getServices().isEmpty()
                 ? r.getServices()
                 : (r.getServiceItem() != null ? List.of(r.getServiceItem()) : List.of());
@@ -156,17 +208,17 @@ public class ReservationMailNotifier {
         }
         sb.append("\n");
         if (r.getVehicle() != null) {
-            sb.append("車牌號碼：").append(r.getVehicle().getPlateNumber()).append("\n");
+            sb.append("車牌號碼：").append(oneLine(r.getVehicle().getPlateNumber())).append("\n");
         }
         sb.append("服務項目：").append(serviceNames).append("\n");
         if (r.getZone() != null) {
             sb.append("停車區：").append(r.getZone().getName()).append("\n");
         }
         if (r.getTotalAmount() != null) {
-            sb.append("金額：NT$").append(r.getTotalAmount().stripTrailingZeros().toPlainString()).append("\n");
+            sb.append("金額：").append(money(r.getTotalAmount())).append("\n");
         }
         if (r.getRemark() != null && !r.getRemark().isBlank()) {
-            sb.append("備註：").append(r.getRemark()).append("\n");
+            sb.append("備註：").append(oneLine(r.getRemark())).append("\n");
         }
         sb.append("\n").append(statusLine).append("\n\n")
                 .append("查看我的預約：").append(appBaseUrl).append("/reservations\n\n")
