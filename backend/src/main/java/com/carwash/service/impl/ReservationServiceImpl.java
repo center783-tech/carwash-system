@@ -3,7 +3,6 @@ package com.carwash.service.impl;
 import com.carwash.constant.BusinessHours;
 import com.carwash.constant.CancelReason;
 import com.carwash.constant.DiscountType;
-import com.carwash.constant.PaymentMethod;
 import com.carwash.constant.PaymentProviders;
 import com.carwash.constant.PaymentStatus;
 import com.carwash.constant.ReservationStatus;
@@ -367,14 +366,12 @@ public class ReservationServiceImpl implements ReservationService {
      */
     private void refundOrVoidPayments(List<Payment> payments) {
         for (Payment payment : payments) {
-            if (payment.getPaymentStatus() == PaymentStatus.PAID
-                    && payment.getPaymentMethod() == PaymentMethod.CREDIT_CARD
-                    && PaymentProviders.NEWEBPAY.equals(payment.getProvider())) {
-                newebPayService.refundCreditCard(payment);
-                payment.setPaymentStatus(PaymentStatus.REFUNDED);
-            } else if (payment.getPaymentStatus() == PaymentStatus.PAID
-                    && PaymentProviders.LINE_PAY.equals(payment.getProvider())) {
-                linePayService.refund(payment);
+            if (payment.getPaymentStatus() == PaymentStatus.PAID && payment.supportsOnlineRefund()) {
+                if (PaymentProviders.LINE_PAY.equals(payment.getProvider())) {
+                    linePayService.refund(payment);
+                } else {
+                    newebPayService.refundCreditCard(payment);
+                }
                 payment.setPaymentStatus(PaymentStatus.REFUNDED);
             } else if (payment.getPaymentStatus() == PaymentStatus.UNPAID) {
                 payment.setPaymentStatus(PaymentStatus.FAILED);

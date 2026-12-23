@@ -29,7 +29,8 @@ export function getSelfCancelPolicy() {
 }
 
 export function cancelReservation(id) {
-  return request.put(`/reservations/${id}/cancel`)
+  // 已線上付款的會同時連金流退款，可能超過預設的 10 秒；60 秒和 Nginx 的等待上限一致
+  return request.put(`/reservations/${id}/cancel`, null, { timeout: 60000 })
 }
 
 export function completeReservation(id) {

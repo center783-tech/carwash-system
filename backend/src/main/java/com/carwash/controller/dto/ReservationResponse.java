@@ -56,6 +56,10 @@ public class ReservationResponse {
     private Boolean selfCancelClosed;
     /** 會員自行取消的期限：開始前幾小時 */
     private int selfCancelHours;
+    /** 已付款、取消時系統會自動線上退款的金額 */
+    private BigDecimal autoRefundAmount;
+    /** 已付款、但取消時要由店家自行退款的金額（現金等） */
+    private BigDecimal manualRefundAmount;
 
     public static ReservationResponse from(Reservation r) {
         return new ReservationResponse(
@@ -87,8 +91,17 @@ public class ReservationResponse {
                 r.getBranch() != null ? r.getBranch().getName() : null,
                 null,
                 null,
-                SelfCancelPolicy.HOURS
+                SelfCancelPolicy.HOURS,
+                paidAmount(r, true),
+                paidAmount(r, false)
         );
+    }
+
+    private static BigDecimal paidAmount(Reservation r, boolean onlineRefund) {
+        return r.getPayments().stream()
+                .filter(p -> p.getPaymentStatus() == PaymentStatus.PAID && p.supportsOnlineRefund() == onlineRefund)
+                .map(Payment::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private static PaymentStatus summarizePaymentStatus(Reservation r) {

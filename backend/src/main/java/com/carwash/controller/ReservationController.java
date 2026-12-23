@@ -112,10 +112,14 @@ public class ReservationController {
     public ApiResponse<ReservationResponse> cancel(@PathVariable Long id,
                                                     @AuthenticationPrincipal UserPrincipal principal) {
         memberAccess.requireSelfOrStaff(reservationService.getById(id).getMember().getId(), principal);
-        // 會員自行取消有期限；後台不受限
-        Reservation cancelled = AccessGuard.isStaff(principal)
-                ? reservationService.cancel(id)
-                : reservationService.cancelByMember(id);
+        // 會員自行取消有期限；後台不受限，但只能取消自己分店的預約
+        Reservation cancelled;
+        if (AccessGuard.isStaff(principal)) {
+            guardBranch(id, principal);
+            cancelled = reservationService.cancel(id);
+        } else {
+            cancelled = reservationService.cancelByMember(id);
+        }
         return ApiResponse.success("預約已取消", ReservationResponse.from(cancelled));
     }
 

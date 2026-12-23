@@ -87,6 +87,12 @@
               標記完成
             </el-button>
             <el-button size="small" @click="openPhotos(row)">照片</el-button>
+            <el-button
+                v-if="canStoreCancel(adminAuth.role, row)" size="small" type="danger" plain
+                :loading="cancellingId === row.id" :disabled="cancellingId != null" @click="storeCancel(row)"
+            >
+              取消預約
+            </el-button>
           </div>
         </template>
       </el-table-column>
@@ -133,6 +139,12 @@
           <el-button v-if="canCollectCash(row)" size="small" type="warning" @click="handleCollectCash(row)">現場收款</el-button>
           <el-button v-if="row.status === 'CONFIRMED'" size="small" type="success" @click="handleComplete(row)">標記完成</el-button>
           <el-button size="small" @click="openPhotos(row)">洗車前照片</el-button>
+          <el-button
+              v-if="canStoreCancel(adminAuth.role, row)" size="small" type="danger" plain
+              :loading="cancellingId === row.id" :disabled="cancellingId != null" @click="storeCancel(row)"
+          >
+            取消預約
+          </el-button>
         </div>
       </div>
     </div>
@@ -206,13 +218,15 @@ import { useAdminAuthStore } from '@/store/auth'
 import { getAdminBranchId } from '@/utils/branchContext'
 import DateRangeSelects from '@/components/DateRangeSelects.vue'
 // 總部看「全部分店」時列表要標示每筆是哪一間分店
-const showBranch = useAdminAuthStore().isHeadquarters && getAdminBranchId() == null
+const adminAuth = useAdminAuthStore()
+const showBranch = adminAuth.isHeadquarters && getAdminBranchId() == null
 import OrderPhotosDialog from '@/components/OrderPhotosDialog.vue'
 import {
   listReservationsByDateRange, confirmReservation, completeReservation,
   assignEmployee, listAssignableEmployees
 } from '@/api/reservation'
 import { collectCashPayment } from '@/api/payment'
+import { canStoreCancel, useStoreCancel } from '@/composables/useStoreCancel'
 
 const reservations = ref([])
 const loading = ref(false)
@@ -410,6 +424,14 @@ async function fetchData() {
 
 // 分頁：換日期、分類、排序或每頁筆數時回到第 1 頁（放在 dateRange 宣告之後）
 watch([category, dateRange, desktopSort, mobileSortKey, mobileSortAsc, pageSize], () => { page.value = 1 })
+
+// 店家取消預約
+const { cancellingId, storeCancel } = useStoreCancel({
+  onCancelled: fetchData,
+  onRowReloaded: (fresh) => {
+    reservations.value = reservations.value.map((r) => (r.id === fresh.id ? fresh : r))
+  }
+})
 
 // 還沒付款、也沒被取消/完成的預約才能現場收款
 const canCollectCash = (row) =>

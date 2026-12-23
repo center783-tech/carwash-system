@@ -184,6 +184,61 @@ class ReservationCancelIntegrationTest extends AbstractAdminTotpIntegrationTest 
         verify(newebPayService).refundCreditCard(any());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = AdminRole.class, names = {"STAFF", "MANAGER"})
+    void backoffice_otherBranch_forbidden(AdminRole role) throws Exception {
+        Payment payment = paidByCard();
+        db.update("insert into branches (code, name) values ('it-cancel', '取消測試分店')");
+        Long otherBranch = db.queryForObject("select max(id) from branches", Long.class);
+        try {
+            var admin = createAdmin(role);
+            db.update("update admins set branch_id = ? where id = ?", otherBranch, admin.getId());
+            admin.setBranchId(otherBranch);
+
+            cancelAs(UserPrincipal.fromAdmin(admin)).andExpect(status().isForbidden());
+
+            assertThat(reservationStatus()).isEqualTo(ReservationStatus.PENDING);
+            assertThat(paymentStatus(payment)).isEqualTo(PaymentStatus.PAID);
+            verify(newebPayService, never()).refundCreditCard(any());
+            noMail();
+
+            // 會員屬於那間分店、預約卻在總店時，仍以預約的分店為準
+            db.update("update members set branch_id = ? where id = ?", otherBranch, member.getId());
+            cancelAs(UserPrincipal.fromAdmin(admin)).andExpect(status().isForbidden());
+            assertThat(reservationStatus()).isEqualTo(ReservationStatus.PENDING);
+        } finally {
+            db.update("update members set branch_id = 1 where id = ?", member.getId());
+            db.update("update admins set branch_id = 1 where branch_id = ?", otherBranch);
+            db.update("delete from branches where id = ?", otherBranch);
+        }
+    }
+
+    @Test
+    void employee_forbidden() throws Exception {
+        cancelAs(UserPrincipal.fromAdmin(createAdmin(AdminRole.EMPLOYEE))).andExpect(status().isForbidden());
+        assertThat(reservationStatus()).isEqualTo(ReservationStatus.PENDING);
+    }
+
+    /** 後台確認視窗的退款說明看這兩個金額，要和取消時實際會不會線上退款一致 */
+    @Test
+    void response_refundAmountsMatchActualRefund() throws Exception {
+        paidByCard();
+        payment(PaymentMethod.LINE_PAY, PaymentProviders.LINE_PAY, PaymentStatus.PAID);
+        payment(PaymentMethod.CASH, null, PaymentStatus.PAID);
+        payment(PaymentMethod.CREDIT_CARD, null, PaymentStatus.PAID); // 沒有金流商，系統無法退款
+        payment(PaymentMethod.CREDIT_CARD, PaymentProviders.NEWEBPAY, PaymentStatus.FAILED);
+        UserPrincipal staff = UserPrincipal.fromAdmin(createAdmin(AdminRole.STAFF));
+
+        mvc.perform(get("/api/reservations/" + reservation.getId())
+                        .header("Authorization", "Bearer " + jwtTokenProvider.generateToken(staff)))
+                .andExpect(jsonPath("$.data.autoRefundAmount").value(1000.0))
+                .andExpect(jsonPath("$.data.manualRefundAmount").value(1000.0));
+        cancelAs(staff).andExpect(status().isOk());
+
+        verify(newebPayService, times(1)).refundCreditCard(any());
+        verify(linePayService, times(1)).refund(any());
+    }
+
     @Test
     void unpaidTimeout_isNotLimited() {
         overdueUnpaid();
