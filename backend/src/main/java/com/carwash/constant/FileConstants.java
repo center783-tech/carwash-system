@@ -17,6 +17,11 @@ public final class FileConstants {
     public static final String BUCKET_MEMBER_AVATARS = "carwash-member-avatars";
     public static final String BUCKET_ORDER_PHOTOS = "carwash-order-photos";
 
+    /** DELETE /api/files 可以刪的 bucket；訂單照片有資料庫紀錄與分店權限，只能走訂單照片自己的刪除功能 */
+    public static final Set<String> API_DELETABLE_BUCKETS = Set.of(
+            BUCKET_SERVICE_IMAGES, BUCKET_REVIEW_IMAGES, BUCKET_MEMBER_AVATARS
+    );
+
     // ------- 上傳限制 -------
     public static final long MAX_IMAGE_SIZE_BYTES = 5L * 1024 * 1024; // 5MB
 

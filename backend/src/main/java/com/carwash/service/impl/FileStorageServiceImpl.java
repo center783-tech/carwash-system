@@ -71,26 +71,43 @@ public class FileStorageServiceImpl implements FileStorageService {
 
     @Override
     public void delete(String objectUrl) {
+        ObjectRef ref = parseUrl(objectUrl);
+        remove(ref, objectUrl);
+    }
+
+    @Override
+    public void deleteImage(String objectUrl) {
+        ObjectRef ref = parseUrl(objectUrl);
+        // 上傳的檔名固定是「UUID＋副檔名」，不會有子目錄
+        if (!FileConstants.API_DELETABLE_BUCKETS.contains(ref.bucket())
+                || ref.objectName().isBlank() || ref.objectName().contains("/")) {
+            throw new BusinessException("無效的檔案網址");
+        }
+        remove(ref, objectUrl);
+    }
+
+    private record ObjectRef(String bucket, String objectName) {
+    }
+
+    private ObjectRef parseUrl(String objectUrl) {
+        String base = publicUrl.endsWith("/") ? publicUrl : publicUrl + "/";
+        if (!objectUrl.startsWith(base)) {
+            throw new BusinessException("無效的檔案網址");
+        }
+        String path = objectUrl.substring(base.length()); // {bucket}/{objectName}
+        int slashIndex = path.indexOf('/');
+        if (slashIndex < 0) {
+            throw new BusinessException("無效的檔案網址");
+        }
+        return new ObjectRef(path.substring(0, slashIndex), path.substring(slashIndex + 1));
+    }
+
+    private void remove(ObjectRef ref, String objectUrl) {
         try {
-            String base = publicUrl.endsWith("/") ? publicUrl : publicUrl + "/";
-            if (!objectUrl.startsWith(base)) {
-                throw new BusinessException("無效的檔案網址");
-            }
-
-            String path = objectUrl.substring(base.length()); // {bucket}/{objectName}
-            int slashIndex = path.indexOf('/');
-            if (slashIndex < 0) {
-                throw new BusinessException("無效的檔案網址");
-            }
-            String bucket = path.substring(0, slashIndex);
-            String objectName = path.substring(slashIndex + 1);
-
             minioClient.removeObject(RemoveObjectArgs.builder()
-                    .bucket(bucket)
-                    .object(objectName)
+                    .bucket(ref.bucket())
+                    .object(ref.objectName())
                     .build());
-        } catch (BusinessException e) {
-            throw e;
         } catch (Exception e) {
             log.error("刪除 MinIO 檔案失敗，url={}", objectUrl, e);
             throw new BusinessException("檔案刪除失敗，請稍後再試");
