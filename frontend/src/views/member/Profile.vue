@@ -3,7 +3,7 @@
     <h2>個人資料</h2>
 
     <el-card style="margin-bottom: 16px">
-      <el-form :model="profileForm" label-width="80px" @submit.prevent="handleUpdateProfile">
+      <el-form :model="profileForm" label-width="100px" @submit.prevent="handleUpdateProfile">
         <el-form-item label="帳號">
           <el-input v-model="profileForm.username" disabled />
         </el-form-item>
@@ -23,13 +23,17 @@
 
     <el-card>
       <h3>修改密碼</h3>
-      <el-form :model="pwForm" label-width="80px" @submit.prevent="handleChangePassword">
+      <el-form :model="pwForm" label-width="100px" @submit.prevent="handleChangePassword">
         <el-form-item label="原密碼">
           <el-input v-model="pwForm.oldPassword" type="password" show-password />
         </el-form-item>
         <el-form-item label="新密碼">
           <el-input v-model="pwForm.newPassword" type="password" show-password :placeholder="PASSWORD_PLACEHOLDER" />
           <PasswordRules :password="pwForm.newPassword" />
+        </el-form-item>
+        <el-form-item label="確認新密碼">
+          <el-input v-model="pwForm.confirmPassword" type="password" show-password placeholder="請再輸入一次新密碼" />
+          <p v-if="confirmationError" class="field-rule field-error">{{ confirmationError }}</p>
         </el-form-item>
         <el-form-item label="驗證碼">
           <div class="code-row">
@@ -47,18 +51,24 @@
 </template>
 
 <script setup>
-import { reactive, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, reactive, ref, onMounted, onBeforeUnmount } from 'vue'
 import { getMember, updateProfile, changePassword, sendPasswordCode } from '@/api/member'
 import { useAuthStore } from '@/store/auth'
 import PasswordRules from '@/components/PasswordRules.vue'
 import { isValidPassword, PASSWORD_MESSAGE, PASSWORD_PLACEHOLDER } from '@/utils/password'
+import { getPasswordConfirmationError } from '@/utils/passwordConfirmation'
 import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
 
 const CODE_COOLDOWN_SECONDS = 60
 
 const authStore = useAuthStore()
 const profileForm = reactive({ username: '', email: '', realName: '', phone: '' })
-const pwForm = reactive({ oldPassword: '', newPassword: '', verificationCode: '' })
+const pwForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '', verificationCode: '' })
+const confirmationError = computed(() =>
+  pwForm.confirmPassword && pwForm.newPassword !== pwForm.confirmPassword
+    ? getPasswordConfirmationError(pwForm.newPassword, pwForm.confirmPassword)
+    : ''
+)
 const savingProfile = ref(false)
 const savingPassword = ref(false)
 const sendingCode = ref(false)
@@ -111,16 +121,26 @@ async function handleSendCode() {
 }
 
 async function handleChangePassword() {
+  const passwordConfirmationError = getPasswordConfirmationError(pwForm.newPassword, pwForm.confirmPassword)
+  if (passwordConfirmationError) {
+    ElMessage.warning(passwordConfirmationError)
+    return
+  }
   if (!isValidPassword(pwForm.newPassword)) {
     ElMessage.warning(PASSWORD_MESSAGE)
     return
   }
   savingPassword.value = true
   try {
-    await changePassword(authStore.userId, pwForm)
+    await changePassword(authStore.userId, {
+      oldPassword: pwForm.oldPassword,
+      newPassword: pwForm.newPassword,
+      verificationCode: pwForm.verificationCode
+    })
     ElMessage.success('密碼已修改')
     pwForm.oldPassword = ''
     pwForm.newPassword = ''
+    pwForm.confirmPassword = ''
     pwForm.verificationCode = ''
   } finally {
     savingPassword.value = false
@@ -128,7 +148,13 @@ async function handleChangePassword() {
 }
 
 onMounted(fetchProfile)
-onBeforeUnmount(() => clearInterval(cooldownTimer))
+onBeforeUnmount(() => {
+  clearInterval(cooldownTimer)
+  pwForm.oldPassword = ''
+  pwForm.newPassword = ''
+  pwForm.confirmPassword = ''
+  pwForm.verificationCode = ''
+})
 </script>
 
 <style scoped>
@@ -148,5 +174,9 @@ onBeforeUnmount(() => clearInterval(cooldownTimer))
   margin-top: 4px;
   font-size: 12px;
   color: #909399;
+}
+
+.field-error {
+  color: #e02424;
 }
 </style>
