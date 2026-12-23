@@ -45,6 +45,7 @@ class ReservationServiceImplTest {
     @Mock private LinePayService linePayService;
     @Mock private WalkInOrderRepository walkInOrderRepository;
     @Mock private ReservationMailNotifier mailNotifier;
+    @Mock private com.carwash.service.PaymentLock paymentLock;
 
     @InjectMocks
     private ReservationServiceImpl reservationService;
@@ -66,6 +67,7 @@ class ReservationServiceImplTest {
         employee = Employee.builder().id(1L).name("小明").status(1).build();
         zone = ParkingZone.builder().id(1L).name("A 區").capacity(2).status(1).build();
 
+        lenient().when(paymentLock.lock(any())).thenAnswer(inv -> ((Reservation) inv.getArgument(0)).getPayments());
         lenient().when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
         lenient().when(vehicleRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(vehicle));
         lenient().when(memberCouponRepository.markUsedIfAvailable(anyLong(), any())).thenReturn(1);

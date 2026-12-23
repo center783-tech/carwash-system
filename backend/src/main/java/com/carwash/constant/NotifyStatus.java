@@ -17,6 +17,15 @@ public final class NotifyStatus {
     // 驗證失敗或格式不正確的通知。
     public static final String INVALID = "INVALID";
 
+    // 系統自動退款的紀錄（見 AutoRefundService）：已收款、退款尚未完成。
+    public static final String REFUND_PENDING = "REFUND_PENDING";
+
+    // 系統自動退款成功。
+    public static final String REFUNDED = "REFUNDED";
+
+    // 系統自動退款失敗，需要人工到金流後台確認並退款。
+    public static final String REFUND_FAILED = "REFUND_FAILED";
+
     private NotifyStatus() {
     }
 }

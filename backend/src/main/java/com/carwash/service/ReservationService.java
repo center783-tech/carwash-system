@@ -37,6 +37,9 @@ public interface ReservationService {
 
     Reservation cancel(Long reservationId);
 
+    /** 逾時自動取消用：只有仍待確認且沒有任何已付款單才取消，回傳是否真的取消（不會觸發退款） */
+    boolean cancelIfStillUnpaid(Long reservationId);
+
     Reservation complete(Long reservationId);
 
     Reservation getById(Long id);

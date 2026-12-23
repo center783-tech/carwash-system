@@ -18,6 +18,12 @@ public interface NewebPayService {
     /** 補查該會員最近仍未付款的藍新付款單（付款完導回網站時呼叫） */
     List<NewebPayTradeQueryResponse> queryStalePendingPayments(Long memberId);
 
+    /**
+     * 逾時取消前呼叫：向藍新查詢並同步付款單，只有藍新明確表示沒付款（或沒有這筆交易）才回 true。
+     * 已付款、金額不符或結果不明回 false；連不上或驗證失敗會丟例外。兩種情況都不可以當成未付款。
+     */
+    boolean confirmUnpaid(Long paymentId);
+
     /** 信用卡線上退款（取消預約時用）：先試取消授權，失敗再試請款後退款；兩者都失敗會丟 BusinessException */
     void refundCreditCard(Payment payment);
 

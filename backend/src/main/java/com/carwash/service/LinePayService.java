@@ -11,7 +11,7 @@ public interface LinePayService {
 
     /**
      * 使用者授權後被導回 confirmUrl 時呼叫：驗證 orderId 與 transactionId 相符後呼叫 Confirm API 完成扣款。
-     * 回傳 true 表示付款成功（重複呼叫已付款的單也回 true）。
+     * 回傳 true 表示付款成功（重複呼叫已付款的單也回 true）；扣款後發現預約已取消或重複付款而退款時回 false。
      */
     boolean confirm(String transactionId, String orderId);
 
@@ -20,6 +20,12 @@ public interface LinePayService {
 
     /** 向 LINE Pay 查詢付款狀態並同步（confirmUrl 沒被呼叫到時的備援，例如使用者授權後直接關掉頁面） */
     LinePayStatusResponse queryPaymentStatus(Long paymentId, Long memberId);
+
+    /**
+     * 逾時取消前呼叫：向 LINE Pay 查詢並同步付款單，只有明確沒付款才回 true（已授權未扣款的會補扣款並回 false）。
+     * 已付款或結果不明回 false；連不上會丟例外。兩種情況都不可以當成未付款。
+     */
+    boolean confirmUnpaid(Long paymentId);
 
     /** 全額退款（取消預約時用）；失敗會丟 BusinessException */
     void refund(Payment payment);
