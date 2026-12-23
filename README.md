@@ -18,7 +18,7 @@
 - 員工管理、員工排班與請假
 - 優惠券建立與批次發放(發放時寄 Email 通知)
 - 停車區管理、公休日管理
-- 營收報表,可匯出 Excel(僅 `ADMIN`)
+- 營收報表,可匯出 Excel(`ADMIN` 與 `MANAGER`,店長只看自己分店)
 
 **平板操作台**(`staff_app/`,Android 平板橫放使用)
 - 現場開單並收現金:車牌與電話置頂、車牌自動補連字號、服務可複選、自動計算金額
@@ -29,7 +29,7 @@
 - 斷網時訂單先暫存在平板,恢復連線後自動補送
 - 按返回鍵先詢問是否退出;App 內強制更新
 
-**角色**:`MEMBER`(會員)、`STAFF`(後台人員)、`ADMIN`(管理員,含財務報表權限)。
+**角色**:`MEMBER`(會員)、`EMPLOYEE`(一般員工,僅能查看總班表與公休日、修改自己密碼)、`STAFF`(後台人員,負責所屬分店預約、現場操作與日常營運)、`MANAGER`(店長,含所屬分店營收報表、後台帳號管理與操作台 PIN 碼設定)、`ADMIN`(總部管理員,具備店長的全部權限,並可跨分店切換與管理分店、重置帳號兩步驟驗證)。
 
 ## 技術棧
 
@@ -250,7 +250,7 @@ location /api/staff/events {
 ```bash
 cd staff_app
 flutter pub get
-flutter run                                   # 連正式站 API
+flutter run                                   # 連 lib/config.dart 的預設 API
 flutter run --dart-define=MOCK_STAFF=true     # 不連後端,用記憶體假資料
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8081/api   # 模擬器連本機後端
 flutter test
@@ -260,8 +260,8 @@ flutter test
 
 | 變數 | 預設值 |
 | --- | --- |
-| `API_BASE_URL` | `https://gta-charlie.duckdns.org/api` |
-| `UPDATE_BASE_URL` | `https://gta-charlie.duckdns.org/carwash/staff-app` |
+| `API_BASE_URL` | 見 `staff_app/lib/config.dart` |
+| `UPDATE_BASE_URL` | 見 `staff_app/lib/config.dart` |
 | `MOCK_STAFF` | `false` |
 
 **正式版 APK**:店裡平板是 ARM 架構,只 build arm64:
@@ -294,7 +294,8 @@ Release APK 用固定的簽名金鑰(`upload-keystore.jks`,別名 `upload`),平�
 - 推送 `staff_app/` 的修改到 `main` 後,`staff-app.yml` 會跑 analyze、test,build 簽好名的 APK,
   上傳到 EC2 的 `/home/ubuntu/carwash/staff-app/`,
   網址是 `https://gta-charlie.duckdns.org/carwash/staff-app/latest.json`。
-  其他分支只 build,APK 可在 Actions 頁面的 Artifacts 下載(保留 14 天)。
+  推送到 `dev` 則發布到測試環境;其他分支只 build,APK 可在 Actions 頁面的 Artifacts 下載(保留 14 天)。
+  平板實際檢查的位址是 build 時的 `UPDATE_BASE_URL`(預設值見 `staff_app/lib/config.dart`)。
 - 版本號(versionCode)由 CI 自動設為 `1000 + 執行編號`,不用手動改 `pubspec.yaml`。
 - 平板 App 開啟時、從背景回來時、以及每 3 小時檢查一次;有新版就跳出**強制更新**視窗(不能關閉),
   按「立即更新」下載後,在系統安裝畫面按「安裝」。第一次會要求允許「安裝不明應用程式」。
