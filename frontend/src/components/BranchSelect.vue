@@ -67,7 +67,7 @@ function onChange(id) {
   margin-bottom: 0;
 }
 .branch-select__name {
-  color: var(--paper, #fff);
+  color: var(--ink);
   white-space: nowrap;
 }
 .branch-select__hint {

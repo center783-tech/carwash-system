@@ -11,6 +11,7 @@ vi.mock('element-plus/es', () => ({ ElMessageBox: { confirm } }))
 vi.mock('element-plus/es/components/base/style/css', () => ({}))
 vi.mock('element-plus/es/components/message-box/style/css', () => ({}))
 
+import { renderText } from '@/components/reservation/renderText.testutil'
 import { payByNewebPay, payByLinePay, chooseCashPayment } from './payment'
 
 // 會員的三個付款入口，與建立付款單的網址
@@ -24,7 +25,10 @@ let submit
 let location
 
 function reservation(selfCancelClosed, status = 'PENDING') {
-  request.get.mockResolvedValue({ id: 7, status, selfCancelClosed, selfCancelHours: 2 })
+  request.get.mockResolvedValue({
+    id: 7, status, selfCancelClosed, selfCancelHours: 2, serviceName: '精緻洗車', plateNumber: 'ABC-1027', totalAmount: 1300,
+    reservationDate: '2026-12-24', timeSlotStart: '16:00:00', timeSlotEnd: '16:30:00'
+  })
 }
 
 beforeEach(() => {
@@ -50,7 +54,10 @@ describe.each(ENTRIES)('%s：超過自行取消期限的付款前提醒', (name,
 
     expect(confirm).toHaveBeenCalledTimes(1)
     const [message, , options] = confirm.mock.calls[0]
-    expect(message).toBe('此預約將在 2 小時內開始，已無法自行取消預約。如需協助請聯絡店家。')
+    const text = await renderText(message)
+    for (const part of ['這筆預約已經不能自行取消', '開始前 2 小時內', '聯絡店家', '12/24', '16:00～16:30', '精緻洗車', 'ABC-1027', 'NT$ 1,300']) {
+      expect(text).toContain(part)
+    }
     expect(options).toMatchObject({ confirmButtonText: '我知道了，繼續付款', cancelButtonText: '返回' })
     expect(request.post).toHaveBeenCalledTimes(1)
     expect(request.post.mock.calls[0][0]).toBe(url)

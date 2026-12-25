@@ -79,6 +79,32 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     Page<Reservation> findByMemberIdAndStatusIn(Long memberId, java.util.Collection<ReservationStatus> statuses, Pageable pageable);
 
+    /**
+     * 會員「我的預約」：等付款 → 已確認／服務中 → 已完成 → 已取消，跨頁也照這個順序。
+     * 同組內離今天最近的在前：還沒到的由近到遠，之後才是日期已過的（新的在前）；已完成、已取消一律新的在前。
+     * 排序寫在查詢裡，pageable 不要再帶 Sort。
+     */
+    @org.springframework.data.jpa.repository.Query(value = "select r from Reservation r "
+            + "where r.member.id = :memberId and r.status in :statuses "
+            + "order by case when r.status = com.carwash.constant.ReservationStatus.PENDING then 0 "
+            + "when r.status in (com.carwash.constant.ReservationStatus.CONFIRMED, "
+            + "com.carwash.constant.ReservationStatus.IN_PROGRESS) then 1 "
+            + "when r.status = com.carwash.constant.ReservationStatus.COMPLETED then 2 else 3 end, "
+            + "case when " + UPCOMING + " then 0 else 1 end, "
+            + "case when " + UPCOMING + " then r.reservationDate end, "
+            + "case when " + UPCOMING + " then r.timeSlotStart end, "
+            + "r.reservationDate desc, r.timeSlotStart desc, r.id desc",
+            countQuery = "select count(r) from Reservation r where r.member.id = :memberId and r.status in :statuses")
+    Page<Reservation> findForMember(@org.springframework.data.repository.query.Param("memberId") Long memberId,
+                                    @org.springframework.data.repository.query.Param("statuses") java.util.Collection<ReservationStatus> statuses,
+                                    @org.springframework.data.repository.query.Param("today") LocalDate today,
+                                    Pageable pageable);
+
+    /** findForMember 用：還沒結束，而且日期是今天或之後 */
+    String UPCOMING = "(r.status in (com.carwash.constant.ReservationStatus.PENDING, "
+            + "com.carwash.constant.ReservationStatus.CONFIRMED, com.carwash.constant.ReservationStatus.IN_PROGRESS) "
+            + "and r.reservationDate >= :today)";
+
     @Query("select r from Reservation r where r.reservationDate = :date and (:branchId is null or r.branchId = :branchId)")
     List<Reservation> findByDate(@Param("date") LocalDate date, @Param("branchId") Long branchId);
 

@@ -243,7 +243,7 @@ async function remove(photo) {
       : ''
     await ElMessageBox.confirm(`確定要刪除${label}${photoLabel(index)}嗎？${shift}`, '刪除照片', {
       dangerouslyUseHTMLString: true,
-      type: 'warning', confirmButtonText: '刪除', cancelButtonText: '取消'
+      type: 'warning', confirmButtonText: '刪除', confirmButtonType: 'danger', cancelButtonText: '取消'
     })
   } catch {
     return
@@ -303,7 +303,7 @@ function formatTime(t) {
   cursor: pointer;
 }
 .photo-label:hover {
-  background: var(--el-color-primary);
+  background: var(--brand-fill);
 }
 .photo-del {
   position: absolute;

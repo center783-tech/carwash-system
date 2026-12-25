@@ -8,18 +8,14 @@
       <h2>會員登入</h2>
       <BranchSelect />
       <el-form :model="form" label-position="top" @submit.prevent="handleLogin">
-        <el-form-item label="帳號">
-          <el-input v-model="form.username" placeholder="請輸入帳號" />
-        </el-form-item>
-        <el-form-item label="密碼">
-          <el-input v-model="form.password" type="password" placeholder="請輸入密碼" show-password />
-        </el-form-item>
+        <FloatField v-model="form.username" label="帳號" autocomplete="username" :group="fields"
+                    :check="required('請輸入帳號')" :show-ok="false" />
+        <FloatField v-model="form.password" label="密碼" type="password" autocomplete="current-password" :group="fields"
+                    :check="required('請輸入密碼')" :show-ok="false" />
         <el-form-item>
           <el-checkbox v-model="remember">記住帳號</el-checkbox>
         </el-form-item>
-        <el-button type="primary" :loading="loading" native-type="submit" round style="width: 100%">
-          登入
-        </el-button>
+        <SubmitButton :state="submit.state.value" block>登入</SubmitButton>
       </el-form>
       <div class="auth-divider"><span>或</span></div>
       <el-button class="line-btn" :loading="oauthLoading === 'line'" round @click="startOAuth('line')">
@@ -56,6 +52,10 @@ import { login, getLineAuthorizeUrl, getGoogleAuthorizeUrl } from '@/api/member'
 import { isInLineApp } from '@/utils/liff'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 import { useAuthStore } from '@/store/auth'
+import FloatField from '@/components/FloatField.vue'
+import SubmitButton from '@/components/SubmitButton.vue'
+import { useSubmitState } from '@/composables/useSubmitState'
+import { createFieldGroup, required } from '@/utils/fieldGroup'
 
 const router = useRouter()
 const route = useRoute()
@@ -82,19 +82,17 @@ function saveRemembered(username) {
 const saved = readRemembered()
 const form = reactive({ username: saved, password: '' })
 const remember = ref(!!saved)
-const loading = ref(false)
+const submit = useSubmitState()
+const fields = createFieldGroup()
 
 async function handleLogin() {
-  loading.value = true
-  try {
-    const result = await login(form)
-    saveRemembered(remember.value ? form.username.trim() : '')
-    authStore.setAuth(result)
-    ElMessage.success('登入成功')
-    router.push(route.query.redirect || '/services')
-  } finally {
-    loading.value = false
-  }
+  if (submit.busy.value || !fields.validate()) return
+  const result = await submit.run(() => login(form), { keep: true })
+  saveRemembered(remember.value ? form.username.trim() : '')
+  authStore.setAuth(result)
+  ElMessage.success('登入成功')
+  await submit.hold()
+  router.push(route.query.redirect || '/services')
 }
 
 // LINE / Google 登入：導到授權頁，授權完成會回到 /line-callback 或 /google-callback；登入後要去的頁面先存起來
@@ -126,7 +124,7 @@ async function startOAuth(provider) {
   justify-content: flex-start;
   align-items: center;
   height: 100vh;
-  background: var(--ink);
+  background: var(--chrome-bg);
   padding: 0 8vw;
   overflow: hidden;
 }
@@ -140,22 +138,22 @@ async function startOAuth(provider) {
 .auth-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(20, 32, 43, 0.92) 0%, rgba(20, 32, 43, 0.7) 35%, rgba(20, 32, 43, 0.15) 70%, rgba(20, 32, 43, 0.05) 100%);
+  background: var(--login-shade);
 }
 .auth-card {
   position: relative;
   z-index: 1;
   width: 360px;
   /* 毛玻璃：白底約 60%，背景只透出柔和的色塊，不影響文字閱讀 */
-  --el-card-bg-color: rgba(255, 255, 255, 0.6);
-  background: rgba(255, 255, 255, 0.6);
+  --el-card-bg-color: var(--login-glass);
+  background: var(--login-glass);
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--login-glass);
 }
 /* 輸入框維持實心白底 */
 .auth-card :deep(.el-input__wrapper) {
-  background: #fff;
+  background: var(--surface);
 }
 .auth-brand {
   display: block;
@@ -173,7 +171,7 @@ async function startOAuth(provider) {
 }
 .sep {
   margin: 0 8px;
-  color: #ccc;
+  color: var(--sep, #ccc);
 }
 .auth-divider {
   display: flex;
@@ -181,13 +179,13 @@ async function startOAuth(provider) {
   gap: 10px;
   margin: 14px 0;
   font-size: 13px;
-  color: #888;
+  color: var(--ink-text-secondary);
 }
 .auth-divider::before,
 .auth-divider::after {
   content: '';
   flex: 1;
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  border-top: 1px solid var(--divider, rgba(0, 0, 0, 0.12));
 }
 /* LINE 品牌綠 */
 .line-btn {
@@ -220,7 +218,7 @@ async function startOAuth(provider) {
 @media (max-width: 900px) {
   .auth-page { justify-content: center; padding: 0 16px; }
   /* 手機卡片置中，整體壓暗讓卡片四周對比一致 */
-  .auth-shade { background: rgba(20, 32, 43, 0.45); }
+  .auth-shade { background: var(--login-shade-narrow); }
   /* 手機的登入框縮小：變窄、內距與標題縮小 */
   .auth-card { width: min(300px, 100%); }
   .auth-card :deep(.el-card__body) { padding: 16px 18px; }

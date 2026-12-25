@@ -53,6 +53,12 @@ describe('確認視窗文字', () => {
     expect(text).not.toContain('退款')
   })
 
+  it('金額加千分位', () => {
+    const text = cancelDialogLines(row({ totalAmount: 12500, autoRefundAmount: 1200 })).join('\n')
+    expect(text).toContain('NT$ 12,500')
+    expect(text).toContain('NT$ 1,200')
+  })
+
   it('依後端回傳的金額說明退款方式', () => {
     expect(refundNotes(row())).toEqual([])
     expect(refundNotes(row({ autoRefundAmount: 500 }))).toEqual([expect.stringContaining('會自動退款')])

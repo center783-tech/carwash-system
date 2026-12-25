@@ -1,4 +1,20 @@
 <template>
+  <!-- 寬螢幕：固定在左側的選單；平板與手機改用下面右側滑出的選單 -->
+  <aside v-if="isWide" class="admin-side" :class="{ 'admin-side--mini': menu.mini }">
+    <button
+      type="button"
+      class="admin-side__toggle"
+      :aria-expanded="!menu.mini"
+      :aria-label="menu.mini ? '展開選單' : '收窄選單'"
+      :title="menu.mini ? '展開選單' : '收窄選單'"
+      @click="toggleMini"
+    >
+      <el-icon><Expand v-if="menu.mini" /><Fold v-else /></el-icon>
+      <span v-if="!menu.mini">收窄選單</span>
+    </button>
+    <AdminMenu class="admin-side__menu" uid="side" :mini="menu.mini" :closed="menu.closed" @toggle="toggleGroup" />
+  </aside>
+
   <header ref="navEl" class="admin-nav">
     <router-link :to="authStore.isAdmin ? '/admin/dashboard' : '/admin/schedule'" class="admin-nav__brand">洗享快．後台</router-link>
 
@@ -19,6 +35,7 @@
     <span v-else-if="ownBranchName" class="admin-nav__user">{{ ownBranchName }}</span>
 
     <span v-if="authStore.username" class="admin-nav__user">{{ authStore.username }}</span>
+    <ThemeToggle />
     <button type="button" class="admin-nav__logout" @click="handleLogout">
       <svg class="admin-nav__logout-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -45,22 +62,7 @@
           <span v-else-if="ownBranchName" class="menu__user-label">{{ ownBranchName }}</span>
         </div>
 
-        <nav class="menu__list" @click="menuOpen = false">
-          <template v-if="authStore.isAdmin">
-            <router-link to="/admin/reservations">預約管理</router-link>
-            <router-link to="/admin/walk-in-orders">現場訂單</router-link>
-            <router-link to="/admin/services">服務項目</router-link>
-            <router-link to="/admin/employees">員工管理</router-link>
-            <router-link to="/admin/zones">車位管理</router-link>
-            <router-link to="/admin/closed-dates">休息日</router-link>
-            <router-link to="/admin/coupons">優惠券</router-link>
-            <router-link v-if="authStore.canManage" to="/admin/reports">營收報表</router-link>
-            <router-link v-if="authStore.canManage" to="/admin/accounts">帳號管理</router-link>
-            <router-link v-if="authStore.isHeadquarters" to="/admin/branches">分店管理</router-link>
-            <router-link to="/admin/security">帳號安全</router-link>
-          </template>
-          <router-link v-else to="/admin/schedule">總班表</router-link>
-        </nav>
+        <AdminMenu class="menu__list" uid="drawer" :closed="menu.closed" @toggle="toggleGroup" @navigate="menuOpen = false" />
 
         <el-button size="large" class="menu__btn" @click="handleLogout">登出</el-button>
       </div>
@@ -69,8 +71,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
+import { Expand, Fold } from '@element-plus/icons-vue'
+import AdminMenu from '@/components/admin/AdminMenu.vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import { readMenuState, writeMenuState } from '@/utils/adminMenu'
 import { useAdminAuthStore } from '@/store/auth'
 import { useAlignNavWithPage } from '@/composables/useAlignNavWithPage'
 import { listAllBranches, listBranches } from '@/api/branch'
@@ -86,6 +92,31 @@ const branches = ref([])
 // 0 = 全部分店（el-select 不能用 null 當選項值）
 const selectedBranch = ref(getAdminBranchId() ?? 0)
 const ownBranchName = computed(() => branches.value.find((b) => b.id === authStore.branchId)?.name || '')
+
+// 開合狀態：換頁（每頁各自掛一個 AdminNav）與重新整理後都從儲存讀回
+const menu = reactive(readMenuState())
+
+function toggleMini() {
+  menu.mini = !menu.mini
+  writeMenuState(menu)
+  // 內容寬度變了，讓導覽列對齊與報表圖表重新量一次
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 250)
+}
+
+function toggleGroup(id) {
+  menu.closed = menu.closed.includes(id) ? menu.closed.filter((x) => x !== id) : [...menu.closed, id]
+  writeMenuState(menu)
+}
+
+// 1024px（含）以下的平板、手機維持原本的滑出選單
+const wideQuery = window.matchMedia('(min-width: 1025px)')
+const isWide = ref(wideQuery.matches)
+function onWideChange(e) {
+  isWide.value = e.matches
+  if (e.matches) menuOpen.value = false
+}
+wideQuery.addEventListener('change', onWideChange)
+onBeforeUnmount(() => wideQuery.removeEventListener('change', onWideChange))
 
 onMounted(async () => {
   try {
@@ -121,7 +152,7 @@ function handleLogout() {
   align-items: center;
   gap: 16px;
   padding: 16px var(--nav-right, 40px) 16px var(--nav-left, 40px);
-  background: var(--ink);
+  background: var(--chrome-bg);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -131,7 +162,7 @@ function handleLogout() {
   font-family: var(--font-display);
   font-size: 18px;
   font-weight: 700;
-  color: var(--paper);
+  color: var(--chrome-text);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -141,7 +172,7 @@ function handleLogout() {
 }
 
 .admin-nav__user {
-  color: var(--paper);
+  color: var(--chrome-text);
   max-width: 40vw;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -161,9 +192,9 @@ function handleLogout() {
   font: inherit;
   font-size: 15px;
   letter-spacing: 0.04em;
-  color: var(--paper);
+  color: var(--chrome-text);
   background: transparent;
-  border: 1px solid #b7c4c9;
+  border: 1px solid var(--on-ink-muted, #b7c4c9);
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -173,16 +204,16 @@ function handleLogout() {
   transition: transform 0.2s ease;
 }
 .admin-nav__logout:hover {
-  color: var(--ink);
-  background: var(--paper);
-  border-color: var(--paper);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  color: var(--chrome-bg);
+  background: var(--chrome-text);
+  border-color: var(--chrome-text);
+  box-shadow: var(--shadow-nav-hover, 0 4px 12px rgba(0, 0, 0, 0.25));
 }
 .admin-nav__logout:hover .admin-nav__logout-icon {
   transform: translateX(2px);
 }
 .admin-nav__logout:focus-visible {
-  outline: 2px solid var(--paper);
+  outline: 2px solid var(--chrome-text);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -201,9 +232,9 @@ function handleLogout() {
   padding: 0 14px;
   font: inherit;
   font-size: 15px;
-  color: var(--paper);
+  color: var(--chrome-text);
   background: transparent;
-  border: 1px solid #b7c4c9;
+  border: 1px solid var(--on-ink-muted, #b7c4c9);
   border-radius: 999px;
   cursor: pointer;
 }
@@ -258,25 +289,16 @@ function handleLogout() {
 }
 
 .menu__list {
-  display: flex;
-  flex-direction: column;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
-
-.menu__list a {
-  display: flex;
-  align-items: center;
+.menu__list :deep(.amenu__link) {
   min-height: 52px;
-  padding: 0 8px;
   font-size: 17px;
-  color: var(--ink);
-  text-decoration: none;
-  border-bottom: 1px solid var(--paper-dim);
 }
-
-.menu__list a.router-link-active {
-  color: var(--rinse-deep);
-  font-weight: 600;
+.menu__list :deep(.amenu__head) {
+  font-size: 14px;
 }
 
 .menu__btn {
@@ -303,6 +325,56 @@ function handleLogout() {
   word-break: break-all;
 }
 
+.admin-side {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 101;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--admin-side-w, 216px);
+  padding: 12px 10px;
+  background: var(--surface, #fff);
+  border-right: 1px solid var(--paper-dim);
+}
+.admin-side__toggle {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 8px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--paper-dim);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.admin-side__toggle:hover {
+  border-color: var(--rinse);
+}
+.admin-side__toggle:focus-visible {
+  outline: 2px solid var(--rinse-deep);
+  outline-offset: 2px;
+}
+.admin-side__menu {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+@media (min-width: 1025px) {
+  .admin-nav__menu-btn {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .admin-nav {
     gap: 8px;
@@ -318,11 +390,33 @@ function handleLogout() {
   .admin-nav__branch {
     width: 112px;
   }
+  /* 帳號與分店名在右側選單裡看得到，上方空間留給分店切換與深淺色開關 */
   .admin-nav__user {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 22vw;
-    font-size: 14px;
+    display: none;
+  }
+}
+</style>
+
+<!-- 不加 scoped：側邊選單在時，整個頁面讓出左邊的寬度（收窄後右邊內容跟著變寬） -->
+<style>
+@media screen and (min-width: 1025px) {
+  #app:has(.admin-side) {
+    --admin-side-w: 216px;
+    padding-left: var(--admin-side-w);
+    transition: padding-left 0.2s ease;
+  }
+  #app:has(.admin-side--mini) {
+    --admin-side-w: 68px;
+  }
+}
+@media print {
+  .admin-side {
+    display: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app:has(.admin-side) {
+    transition: none;
   }
 }
 </style>

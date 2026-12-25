@@ -2,6 +2,15 @@
 <html lang="zh-Hant">
 <head>
     <meta charset="UTF-8" />
+    <!-- 畫面出現前先套用上次選的深色，避免閃一下淺色。鍵名與 src/utils/theme.js 一致 -->
+    <script>
+        try {
+            if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark')
+        } catch (e) {}
+    </script>
+    <style>
+        html.dark { color-scheme: dark; background: #101a23; }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

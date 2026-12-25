@@ -1,15 +1,25 @@
 <template>
   <div class="home">
+    <BubbleTrail />
     <!-- ===== Hero ===== -->
-    <section class="hero">
+    <section ref="heroEl" class="hero" :class="{ 'hero--paused': heroPaused }">
       <div class="hero__photo" ref="photoEl" :style="{ backgroundImage: `url(${heroImg})` }" aria-hidden="true" />
       <div class="hero__shade" aria-hidden="true" />
 
       <div class="hero__text">
         <span class="hero__en hero__in" style="--d: 0.2s">CAR WASH &amp; CARE</span>
         <h1 class="hero__headline">
-          <span class="hero__in" style="--d: 0.5s">洗去塵囂，</span>
-          <span class="hero__in" style="--d: 0.9s">讓愛車重新發亮。</span>
+          <!-- 報讀器只讀這一句完整標題；畫面上換字的部分不讀 -->
+          <span class="sr-only">洗去塵囂，讓愛車重新發亮。</span>
+          <span class="hero__line hero__in" style="--d: 0.5s" aria-hidden="true">洗去塵囂，</span>
+          <span class="hero__line hero__in" style="--d: 0.9s" aria-hidden="true">
+            讓愛車<span class="swap"><span
+              v-for="(word, i) in HEADLINE_WORDS"
+              :key="word"
+              class="swap__word"
+              :class="{ 'is-on': i === wordIndex, 'is-past': i < wordIndex }"
+            >{{ word }}</span></span>。
+          </span>
         </h1>
         <p class="hero__sub hero__in" style="--d: 1.3s">
           線上預約洗車、打蠟、鍍膜與保養，選好時段直接開車過來，不用現場排隊等候。
@@ -59,31 +69,27 @@
 
       <ServiceAccordion class="section__accordion" />
 
-      <div class="svc-grid">
+      <div v-if="loadingServices || featured.length" class="svc-grid">
         <template v-if="loadingServices">
           <div v-for="n in 3" :key="n" class="svc svc--skeleton" />
         </template>
-        <router-link
+        <!-- 淡入的 is-visible 是用 classList 加的，要掛在不會重畫 class 的外層，翻面時才不會被洗掉 -->
+        <div
           v-for="(item, i) in featured"
           :key="item.id"
-          :to="{ path: '/reservations/create', query: { serviceId: item.id } }"
-          class="svc reveal"
+          class="reveal"
           :style="{ transitionDelay: (i % 3) * 120 + 'ms' }"
         >
-          <div class="svc__icon"><ServiceIcon :name="item.name" :category="item.category" /></div>
-          <span v-if="item.category" class="svc__tag">{{ item.category }}</span>
-          <h3>{{ item.name }}</h3>
-          <p>{{ item.description }}</p>
-          <div class="svc__meta">
-            <span class="svc__price">NT$ {{ item.price }}</span>
-            <span>約 {{ item.durationMinutes }} 分鐘</span>
-          </div>
-          <span class="svc__more">VIEW MORE <b>→</b></span>
-        </router-link>
+          <ServiceFlipCard :item="item" class="svc-grid__card" />
+        </div>
       </div>
 
+      <p v-if="!loadingServices && !featured.length" class="svc-empty">
+        服務項目整理中，暫時沒有可顯示的內容。可以按下方按鈕查看全部服務。
+      </p>
+
       <div class="section__more reveal">
-        <router-link to="/services" class="btn btn--dark">查看全部服務</router-link>
+        <MagneticLink to="/services">查看全部服務</MagneticLink>
       </div>
     </section>
 
@@ -164,7 +170,10 @@
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 import ctaImg from '@/assets/images/cta-foam-car.jpg'
-import ServiceIcon from '@/components/ServiceIcon.vue'
+import BubbleTrail from '@/components/home/BubbleTrail.vue'
+import MagneticLink from '@/components/home/MagneticLink.vue'
+import ServiceFlipCard from '@/components/home/ServiceFlipCard.vue'
+import { HEADLINE_WORDS, headlineIndex } from '@/utils/headline'
 import ServiceAccordion from '@/components/ServiceAccordion.vue'
 import WeatherStrip from '@/components/WeatherStrip.vue'
 import { listServices } from '@/api/service'
@@ -176,6 +185,14 @@ const authStore = useAuthStore()
 const services = ref([])
 const loadingServices = ref(true)
 const photoEl = ref(null)
+
+// Hero 的循環動畫：捲出畫面或分頁隱藏時暫停
+const heroEl = ref(null)
+const heroOnScreen = ref(true)
+const tabHidden = ref(false)
+const heroPaused = computed(() => !heroOnScreen.value || tabHidden.value)
+const onVisibility = () => { tabHidden.value = document.hidden }
+let heroObserver = null
 
 const featured = computed(() => services.value.slice(0, 6))
 
@@ -239,13 +256,15 @@ function setupReveal() {
   targets.forEach((el) => observer.observe(el))
 }
 
-// Hero 背景視差：捲動時照片比頁面慢一點往上移
+// Hero 背景視差：捲動時照片比頁面慢一點往上移；標題的詞也跟著捲動位置換
+const wordIndex = ref(0)
 let ticking = false
 function onScroll() {
   if (ticking) return
   ticking = true
   requestAnimationFrame(() => {
     const y = window.scrollY
+    wordIndex.value = headlineIndex(y)
     if (photoEl.value && y < 900) photoEl.value.style.setProperty('--py', `${y * 0.25}px`)
     ticking = false
   })
@@ -253,8 +272,15 @@ function onScroll() {
 
 onMounted(async () => {
   setupReveal()
+  onVisibility()
+  document.addEventListener('visibilitychange', onVisibility)
+  if ('IntersectionObserver' in window) {
+    heroObserver = new IntersectionObserver(([entry]) => { heroOnScreen.value = entry.isIntersecting })
+    heroObserver.observe(heroEl.value)
+  }
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     window.addEventListener('scroll', onScroll, { passive: true })
+    onScroll() // 重新整理後停在中段時，詞與照片位置要對得上
   }
   try {
     services.value = await listServices()
@@ -270,6 +296,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   observer?.disconnect()
+  heroObserver?.disconnect()
+  document.removeEventListener('visibilitychange', onVisibility)
   window.removeEventListener('scroll', onScroll)
 })
 </script>
@@ -278,19 +306,34 @@ onBeforeUnmount(() => {
 /* 首頁專用配色：深青綠＋萊姆綠＋淺灰（參考承園景觀官網） */
 .home {
   --g-deep: #10454f;
+  --g-head: var(--g-deep);
   --g-mid: #9fb5b9;
   --g-pale: #cfdadc;
+  --g-pale-text: #cfdadc;
+  --g-num: #7c8f93;
   --g-lime: #9ac504;
   --g-lime-soft: #e1eeb4;
   --g-bg: #f4f4f4;
-  --g-sky: #e3f0fb; /* 服務卡片底色：淺藍 */
   --g-text: #333;
   --g-sub: #666;
   --serif: 'Noto Serif TC', serif;
 
-  background: #fff;
+  background: var(--surface);
   color: var(--g-text);
   overflow-x: hidden;
+}
+
+/* 深色模式：深青綠區塊（hero、數字、CTA）本來就是深底，只換淺底區塊與其上的字 */
+html.dark .home {
+  --g-head: #b9e2e9;
+  --g-mid: #9fb5b9;
+  --g-pale: #2f4858;
+  --g-pale-text: #cfdadc;
+  --g-num: #6b8799;
+  --g-bg: #15222d;
+  --g-text: #dbe6ea;
+  --g-sub: #a9bac3;
+  --g-lime-text: #b5db2e;
 }
 
 /* ---------- 按鈕 ---------- */
@@ -305,7 +348,7 @@ onBeforeUnmount(() => {
 }
 .btn--lime {
   background: var(--g-lime);
-  color: #fff;
+  color: #14202b;
 }
 .hero .btn--lime {
   animation: btn-pulse 2.4s ease-out 3s infinite;
@@ -333,17 +376,6 @@ onBeforeUnmount(() => {
   color: var(--g-deep);
   transform: translateX(5px);
 }
-.btn--dark {
-  color: var(--g-deep);
-  border-color: var(--g-deep);
-}
-.btn--dark:hover {
-  background: var(--g-lime);
-  border-color: var(--g-lime);
-  color: #fff;
-  transform: translateX(5px);
-}
-
 /* ---------- Hero ---------- */
 .hero {
   position: relative;
@@ -406,19 +438,42 @@ onBeforeUnmount(() => {
   letter-spacing: 0.22em;
   color: #fff;
 }
-.hero__headline span {
+.hero__line {
   display: block;
 }
-/* 第二行標語有一道亮光反覆掃過 */
-.hero__headline span:last-child {
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* 三個詞疊在同一格，寬高固定，換字時版面不動 */
+.swap {
+  display: inline-grid;
+  vertical-align: bottom;
+  overflow: hidden;
+}
+/* 換上來的詞有一道亮光反覆掃過 */
+.swap__word {
+  grid-area: 1 / 1;
   background: linear-gradient(100deg, #fff 0%, #fff 35%, var(--g-lime-soft) 50%, #fff 65%, #fff 100%);
   background-size: 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation:
-    hero-in 1.2s ease 0.9s forwards,
-    text-sweep 5s ease-in-out 2.4s infinite;
+  opacity: 0;
+  transform: translateY(100%);
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: text-sweep 5s ease-in-out 2.4s infinite;
+}
+.swap__word.is-past {
+  transform: translateY(-100%);
+}
+.swap__word.is-on {
+  opacity: 1;
+  transform: none;
 }
 @keyframes text-sweep {
   0% {
@@ -558,7 +613,7 @@ onBeforeUnmount(() => {
   font-size: 15px;
   font-weight: 500;
   letter-spacing: 0.5em;
-  color: var(--g-lime);
+  color: var(--g-lime-text, #557000);
   margin-bottom: 12px;
 }
 .eyebrow--light {
@@ -568,7 +623,7 @@ onBeforeUnmount(() => {
   margin: 0 0 16px;
   font-size: 36px;
   letter-spacing: 0.32em;
-  color: var(--g-deep);
+  color: var(--g-head);
 }
 .section__head p {
   margin: 0;
@@ -589,139 +644,31 @@ onBeforeUnmount(() => {
 /* ---------- 服務卡 ---------- */
 .svc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 28px;
 }
-.svc {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 40px 32px 32px;
-  background: var(--g-sky);
-  border: 1px solid #c3dcf0;
-  text-decoration: none;
-  color: inherit;
-  overflow: hidden;
-  transition: 0.3s all ease-in;
-}
-.svc::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  /* hover 填色：深青綠往藍色偏一點 */
-  background: linear-gradient(160deg, #11507a 0%, #1a5fa0 100%);
-  transform: translateY(100%);
-  transition: transform 0.5s ease;
-  z-index: 0;
-}
-.svc > * {
-  position: relative;
-  z-index: 1;
-}
-.svc:hover::before {
-  transform: translateY(0);
+.svc-grid__card {
+  height: 100%;
 }
 .svc--skeleton {
-  min-height: 260px;
-  background: linear-gradient(100deg, #eef2f2 30%, #f8fafa 50%, #eef2f2 70%);
+  min-height: 280px;
+  background: linear-gradient(100deg, var(--skeleton-a, #eef2f2) 30%, var(--skeleton-b, #f8fafa) 50%, var(--skeleton-a, #eef2f2) 70%);
   background-size: 200% 100%;
   animation: skeleton 1.4s linear infinite;
-}
-.svc--skeleton::before {
-  display: none;
 }
 @keyframes skeleton {
   to {
     background-position: -200% 0;
   }
 }
-.svc__icon {
-  width: 52px;
-  height: 52px;
-  padding: 11px;
-  margin: 28px 0 18px;
-  box-sizing: border-box;
-  color: var(--g-deep);
-  border: 1px solid var(--g-pale);
-  border-radius: 50%;
-  transition: 0.3s all ease-in;
-}
-.svc:hover .svc__icon {
-  color: var(--g-lime-soft);
-  border-color: var(--g-lime);
-}
-.svc__tag {
-  position: absolute !important;
-  top: 22px;
-  right: 22px;
-  font-size: 12px;
-  letter-spacing: 0.15em;
-  color: var(--g-deep);
-  border: 1px solid var(--g-pale);
-  padding: 2px 12px;
-  transition: 0.3s all ease-in;
-}
-.svc:hover .svc__tag {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.4);
-}
-.svc h3 {
-  margin: 0 0 10px;
-  font-size: 20px;
-  letter-spacing: 0.15em;
-  color: var(--g-deep);
-  transition: color 0.3s ease-in;
-}
-.svc p {
-  margin: 0 0 20px;
-  flex: 1;
-  font-size: 14px;
+.svc-empty {
+  margin: 0;
+  padding: 32px 16px;
+  text-align: center;
   line-height: 1.9;
-  letter-spacing: 0.04em;
   color: var(--g-sub);
-  transition: color 0.3s ease-in;
-}
-.svc:hover h3,
-.svc:hover p {
-  color: #fff;
-}
-.svc__meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding-top: 16px;
-  border-top: 1px solid var(--g-pale);
-  font-size: 13px;
-  color: var(--g-sub);
-  transition: 0.3s all ease-in;
-}
-.svc:hover .svc__meta {
-  color: var(--g-mid);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-.svc__price {
-  font-family: var(--serif);
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--g-deep);
-  transition: color 0.3s ease-in;
-}
-.svc:hover .svc__price {
-  color: var(--g-lime);
-}
-.svc__more {
-  margin-top: 18px;
-  font-size: 12px;
-  letter-spacing: 0.3em;
-  color: var(--g-lime);
-}
-.svc__more b {
-  display: inline-block;
-  font-weight: 400;
-  transition: transform 0.3s ease-in;
-}
-.svc:hover .svc__more b {
-  transform: translateX(8px);
+  border: 1px dashed var(--g-pale);
+  border-radius: var(--radius-md);
 }
 
 /* ---------- 流程 ---------- */
@@ -756,13 +703,13 @@ onBeforeUnmount(() => {
   font-family: var(--serif);
   font-size: 44px;
   line-height: 1;
-  color: var(--g-pale);
+  color: var(--g-num);
 }
 .step h3 {
   margin: 0 0 10px;
   font-size: 18px;
   letter-spacing: 0.2em;
-  color: var(--g-deep);
+  color: var(--g-head);
 }
 .step p {
   margin: 0;
@@ -804,7 +751,7 @@ onBeforeUnmount(() => {
   margin: 0 0 12px;
   font-size: 18px;
   letter-spacing: 0.2em;
-  color: var(--g-deep);
+  color: var(--g-head);
   transition: color 0.4s ease;
 }
 .why p {
@@ -818,7 +765,7 @@ onBeforeUnmount(() => {
   color: #fff;
 }
 .why:hover p {
-  color: var(--g-pale);
+  color: var(--g-pale-text);
 }
 
 /* ---------- CTA ---------- */
@@ -862,7 +809,7 @@ onBeforeUnmount(() => {
 .cta p {
   margin: 0 0 32px;
   letter-spacing: 0.08em;
-  color: var(--g-pale);
+  color: var(--g-pale-text);
 }
 .cta__actions {
   display: flex;
@@ -913,7 +860,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid rgba(159, 181, 185, 0.2);
   font-size: 12px;
   letter-spacing: 0.04em;
-  opacity: 0.75;
+  opacity: 0.85;
 }
 .footer__credit p {
   margin: 0;
@@ -939,16 +886,6 @@ onBeforeUnmount(() => {
   opacity: 1;
   transform: none;
 }
-/* 卡片淡入完成後，hover 用自己的 transition */
-.svc.reveal.is-visible {
-  transition: opacity 0.9s ease, transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
-}
-.svc.reveal.is-visible:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 16px 36px rgba(26, 95, 160, 0.25);
-  border-color: #1a5fa0;
-}
-
 @media (max-width: 1000px) {
   .steps,
   .why-grid,
@@ -974,7 +911,7 @@ onBeforeUnmount(() => {
     padding: 110px 24px 100px;
   }
   .hero__shade {
-    background: linear-gradient(180deg, rgba(16, 69, 79, 0.55) 0%, rgba(16, 69, 79, 0.9) 100%);
+    background: linear-gradient(180deg, rgba(16, 69, 79, 0.7) 0%, rgba(16, 69, 79, 0.9) 100%);
   }
   .hero__headline {
     font-size: 30px;
@@ -1032,6 +969,12 @@ onBeforeUnmount(() => {
   }
 }
 
+.hero--paused,
+.hero--paused * ,
+.hero--paused *::after {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero__photo,
   .hero__scroll i::after,
@@ -1039,9 +982,9 @@ onBeforeUnmount(() => {
   .svc--skeleton {
     animation: none;
   }
-  .hero__headline span:last-child {
+  .swap__word {
     animation: none;
-    opacity: 1;
+    transition: none;
     color: #fff;
     background: none;
   }

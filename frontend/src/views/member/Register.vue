@@ -6,34 +6,20 @@
       <BranchSelect />
       <p class="field-rule" style="margin: -8px 0 12px">會員帳號每間分店各自獨立，同一個 Email 可以在不同分店各註冊一次。</p>
       <el-form :model="form" label-position="top" @submit.prevent="handleRegister">
-        <el-form-item label="帳號">
-          <el-input v-model="form.username" placeholder="4~50 字元" maxlength="50" />
-          <p class="field-rule">4~50 字元，不能和其他會員重複；登入時使用。</p>
-        </el-form-item>
-        <el-form-item label="密碼">
-          <el-input v-model="form.password" type="password" :placeholder="PASSWORD_PLACEHOLDER" show-password />
+        <FloatField v-model="form.username" label="帳號" autocomplete="username" maxlength="50" :group="fields"
+                    :check="usernameRule" hint="4~50 字元，不能和其他會員重複；登入時使用。" />
+        <FloatField v-model="form.password" label="密碼" type="password" autocomplete="new-password" :group="fields"
+                    :check="passwordRule">
           <PasswordRules :password="form.password" />
-        </el-form-item>
-        <el-form-item label="確認密碼">
-          <el-input v-model="confirmPassword" type="password" placeholder="再輸入一次密碼" show-password />
-          <p v-if="confirmPassword && confirmPassword !== form.password" class="field-rule" style="color: #e02424">
-            兩次輸入的密碼不一致
-          </p>
-        </el-form-item>
-        <el-form-item label="Email">
-          <el-input v-model="form.email" placeholder="example@mail.com" />
-          <p class="field-rule">必填，不能和其他會員重複；用來接收預約通知、找回帳號與重設密碼。</p>
-        </el-form-item>
-        <el-form-item label="手機">
-          <el-input v-model="form.phone" placeholder="0912345678" maxlength="20" />
-          <p class="field-rule">必填，09 開頭共 10 碼，例如 0912345678；方便店家聯絡您。</p>
-        </el-form-item>
-        <el-form-item label="姓名（選填）">
-          <el-input v-model="form.realName" />
-        </el-form-item>
-        <el-button type="primary" :loading="loading" native-type="submit" round style="width: 100%">
-          註冊
-        </el-button>
+        </FloatField>
+        <FloatField v-model="confirmPassword" label="確認密碼" type="password" autocomplete="new-password" :group="fields"
+                    :check="confirmRule" />
+        <FloatField v-model="form.email" label="Email" autocomplete="email" inputmode="email" :group="fields"
+                    :check="emailRule" hint="必填，不能和其他會員重複；用來接收預約通知、找回帳號與重設密碼。" />
+        <FloatField v-model="form.phone" label="手機" autocomplete="tel" inputmode="tel" maxlength="20" :group="fields"
+                    :check="phoneRule" hint="必填，09 開頭共 10 碼，例如 0912345678；方便店家聯絡您。" />
+        <FloatField v-model="form.realName" label="姓名（選填）" autocomplete="name" />
+        <SubmitButton :state="submit.state.value" block>註冊</SubmitButton>
       </el-form>
       <div class="auth-divider"><span>或</span></div>
       <el-button class="line-btn" :loading="oauthLoading === 'line'" round @click="startOAuth('line')">
@@ -65,35 +51,24 @@ import { useRouter } from 'vue-router'
 import { register, getLineAuthorizeUrl, getGoogleAuthorizeUrl } from '@/api/member'
 import { isInLineApp } from '@/utils/liff'
 import PasswordRules from '@/components/PasswordRules.vue'
-import { isValidPassword, PASSWORD_MESSAGE, PASSWORD_PLACEHOLDER } from '@/utils/password'
-import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
+import FloatField from '@/components/FloatField.vue'
+import SubmitButton from '@/components/SubmitButton.vue'
+import { useSubmitState } from '@/composables/useSubmitState'
+import { createFieldGroup, usernameRule, passwordRule, emailRule, phoneRule } from '@/utils/fieldGroup'
 
 const router = useRouter()
 const form = reactive({ username: '', password: '', email: '', phone: '', realName: '' })
 const confirmPassword = ref('')
-const loading = ref(false)
+const submit = useSubmitState()
+const fields = createFieldGroup()
+const confirmRule = (v) => (v && v === form.password ? '' : v ? '兩次輸入的密碼不一致' : '請再輸入一次密碼')
 
 async function handleRegister() {
-  if (!isValidPassword(form.password)) {
-    ElMessage.warning(PASSWORD_MESSAGE)
-    return
-  }
-  if (form.password !== confirmPassword.value) {
-    ElMessage.warning('兩次輸入的密碼不一致')
-    return
-  }
-  if (!isValidPhone(form.phone)) {
-    ElMessage.warning(PHONE_MESSAGE)
-    return
-  }
-  loading.value = true
-  try {
-    await register(form)
-    ElMessage.success('註冊成功，請登入')
-    router.push('/login')
-  } finally {
-    loading.value = false
-  }
+  if (submit.busy.value || !fields.validate()) return
+  await submit.run(() => register(form), { keep: true })
+  ElMessage.success('註冊成功，請登入')
+  await submit.hold()
+  router.push('/login')
 }
 
 // LINE / Google 登入：導到授權頁，授權完成會回到 /line-callback 或 /google-callback；沒有帳號會自動建立
@@ -124,7 +99,7 @@ async function startOAuth(provider) {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
-  background: var(--ink);
+  background: var(--chrome-bg);
   padding: 32px 24px;
 }
 .auth-card {
@@ -157,13 +132,13 @@ async function startOAuth(provider) {
   gap: 10px;
   margin: 14px 0;
   font-size: 13px;
-  color: #888;
+  color: var(--ink-text-secondary);
 }
 .auth-divider::before,
 .auth-divider::after {
   content: '';
   flex: 1;
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  border-top: 1px solid var(--divider, rgba(0, 0, 0, 0.12));
 }
 /* LINE 品牌綠 */
 .line-btn {

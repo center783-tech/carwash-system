@@ -2,15 +2,11 @@ import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { listMyCoupons } from '@/api/coupon'
 import { useAuthStore } from '@/store/auth'
+import { isUsable, taipeiToday } from '@/utils/coupon'
 
 const REFETCH_MS = 30 * 1000
 
-function localToday() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-// 登入會員「還沒使用、還沒過期」的優惠券張數；導覽列選單用來在「優惠券」旁顯示數量
+// 登入會員現在能用的優惠券張數（還沒使用、已經開始、還沒過期）；導覽列選單用來在「優惠券」旁顯示數量
 // 沒使用、沒過期、也不是正在現場出示中（出示中的倒數結束就會變已使用）
 export function useUnusedCoupons() {
   const route = useRoute()
@@ -20,10 +16,8 @@ export function useUnusedCoupons() {
 
   const count = computed(() => {
     if (!authStore.isLoggedIn) return 0
-    const today = localToday()
-    return coupons.value.filter(
-      (c) => c.isUsed === 0 && c.redeemRemainingSeconds == null && (!c.endDate || c.endDate >= today)
-    ).length
+    const today = taipeiToday()
+    return coupons.value.filter((c) => c.redeemRemainingSeconds == null && isUsable(c, today)).length
   })
 
   async function load(force = false) {

@@ -102,7 +102,8 @@ async function toggleStatus(row) {
   const enabling = row.status !== 1
   if (!enabling) {
     await ElMessageBox.confirm(`停用後會員將無法再預約「${row.name}」，既有預約不受影響。確定停用嗎？`, '停用車位區', {
-      type: 'warning'
+      type: 'warning',
+      confirmButtonType: 'danger'
     })
   }
   await updateZone(row.id, { name: row.name, capacity: row.capacity, status: enabling ? 1 : 0 })

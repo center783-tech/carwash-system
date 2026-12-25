@@ -1,9 +1,9 @@
 /* 重點欄位（例如預約的日期、時段）：加深加粗 */
 .el-table__body td.el-table__cell.highlight-cell {
-  background: #eceff1;
+  background: var(--cell-highlight, #eceff1);
 }
 .el-table__body tr:hover > td.el-table__cell.highlight-cell {
-  background: #eceff1;
+  background: var(--cell-highlight, #eceff1);
 }
 .el-table__body td.el-table__cell.highlight-cell .cell {
   font-weight: 700;
@@ -49,14 +49,6 @@
   }
 
   /* ---------- 字體放大：卡片版面有空間，整體字級調大 ---------- */
-  :root {
-    --el-font-size-extra-small: 14px;
-    --el-font-size-small: 15px;
-    --el-font-size-base: 17px;
-    --el-font-size-medium: 18px;
-    --el-font-size-large: 20px;
-    --el-font-size-extra-large: 22px;
-  }
   body {
     font-size: 17px;
     line-height: 1.6;
@@ -164,7 +156,7 @@
     display: block;
     margin-bottom: 12px;
     padding: 6px 14px;
-    background: #fff;
+    background: var(--surface, #fff);
     border: 1px solid var(--paper-dim);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-card);
@@ -266,7 +258,7 @@
   }
 
   /* ---------- 彈窗 ---------- */
-  .el-dialog {
+  .el-dialog:not(.is-fullscreen):not(.el-dialog--sheet) {
     --el-dialog-width: 92% !important;
     width: 92% !important;
     margin: 4vh auto 0 !important;
@@ -310,7 +302,8 @@
    不被 Element Plus 預設的固定 34px 高度切掉
    ========================================================= */
 .coupon-popper {
-  min-width: 320px !important;
+  min-width: min(320px, calc(100vw - 32px)) !important; /* 320 寬的手機不能比畫面寬 */
+  max-width: calc(100vw - 32px);
 }
 .coupon-popper .el-select-dropdown__item {
   height: auto;
@@ -344,7 +337,7 @@
   }
   .coupon-popper .coupon-option__main {
     font-size: 19px !important;
-    color: var(--ink-text, #222);
+    color: var(--ink, #222);
   }
   .coupon-popper .coupon-option__sub {
     font-size: 16px !important;

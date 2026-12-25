@@ -56,7 +56,7 @@ onMounted(async () => {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
-  background: var(--ink);
+  background: var(--chrome-bg);
   padding: 32px 24px;
 }
 .auth-card {
@@ -74,13 +74,13 @@ onMounted(async () => {
 .username {
   font-size: 24px;
   font-weight: 700;
-  color: #333;
+  color: var(--ink);
   word-break: break-all;
 }
 .note {
   margin-top: 8px;
   font-size: 13px;
-  color: #888;
+  color: var(--ink-text-secondary);
 }
 .auth-links {
   margin-top: 16px;
@@ -89,6 +89,6 @@ onMounted(async () => {
 }
 .sep {
   margin: 0 8px;
-  color: #ccc;
+  color: var(--sep, #ccc);
 }
 </style>

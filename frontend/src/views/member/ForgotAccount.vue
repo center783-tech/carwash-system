@@ -10,13 +10,10 @@
           請輸入註冊時使用的 Email，我們會寄一封信給您，
           {{ isPassword ? '點開信中的連結即可設定新密碼。' : '點開信中的連結即可查看您的帳號。' }}
         </p>
-        <el-form :model="form" label-position="top" @submit.prevent="handleSubmit">
-          <el-form-item label="Email">
-            <el-input v-model="form.email" type="email" placeholder="請輸入註冊的 Email" />
-          </el-form-item>
-          <el-button type="primary" :loading="loading" native-type="submit" round style="width: 100%">
-            寄送連結
-          </el-button>
+        <el-form :model="form" label-position="top" novalidate @submit.prevent="handleSubmit">
+          <FloatField v-model="form.email" label="註冊的 Email" type="email" autocomplete="email" :group="fields"
+                      :check="emailRule" />
+          <SubmitButton :state="submit.state.value" block>寄送連結</SubmitButton>
         </el-form>
       </template>
 
@@ -36,29 +33,32 @@
 
 <script setup>
 import BranchSelect from '@/components/BranchSelect.vue'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { forgotPassword, forgotUsername } from '@/api/member'
+import FloatField from '@/components/FloatField.vue'
+import SubmitButton from '@/components/SubmitButton.vue'
+import { useSubmitState } from '@/composables/useSubmitState'
+import { createFieldGroup, emailRule } from '@/utils/fieldGroup'
 
 const route = useRoute()
 const isPassword = computed(() => route.name === 'ForgotPassword')
 
 const form = reactive({ email: '' })
-const loading = ref(false)
+const submit = useSubmitState()
+const fields = createFieldGroup()
 const sent = ref(false)
+watch(isPassword, () => {
+  sent.value = false
+  fields.reset()
+})
 
 async function handleSubmit() {
-  if (!form.email.trim()) {
-    ElMessage.warning('請輸入 Email')
-    return
-  }
-  loading.value = true
-  try {
-    await (isPassword.value ? forgotPassword : forgotUsername)(form.email.trim())
-    sent.value = true
-  } finally {
-    loading.value = false
-  }
+  if (submit.busy.value || !fields.validate()) return
+  await submit.run(() => (isPassword.value ? forgotPassword : forgotUsername)(form.email.trim()), { keep: true })
+  await submit.hold()
+  sent.value = true
+  submit.reset()
 }
 </script>
 
@@ -68,7 +68,7 @@ async function handleSubmit() {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
-  background: var(--ink);
+  background: var(--chrome-bg);
   padding: 32px 24px;
 }
 .auth-card {
@@ -85,7 +85,7 @@ async function handleSubmit() {
 }
 .hint {
   font-size: 14px;
-  color: #666;
+  color: var(--ink-text-secondary);
   line-height: 1.6;
   margin-bottom: 16px;
 }

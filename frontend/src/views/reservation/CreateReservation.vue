@@ -11,7 +11,7 @@
 
     <!-- Step 1: 選服務 -->
     <div v-if="activeStep === 0">
-      <div class="service-list">
+      <div class="service-list" @pointermove="moveGlow">
         <button
             v-for="s in services"
             :key="s.id"
@@ -27,7 +27,7 @@
           </div>
           <p v-if="s.description" class="service-card__desc">{{ s.description }}</p>
           <div class="service-card__meta">
-            <span class="price-tag">NT$ {{ s.price }}</span>
+            <span class="price-tag">{{ money(s.price) }}</span>
             <span>約 {{ s.durationMinutes }} 分鐘</span>
           </div>
         </button>
@@ -39,7 +39,7 @@
           </p>
           <p>已選 {{ selectedServices.length }} 項：{{ selectedServices.map((s) => s.name).join('、') }}</p>
           <p>
-            合計 <span class="price-tag">NT$ {{ totalPrice }}</span>・約 {{ totalMinutes }} 分鐘
+            合計 <span class="price-tag">{{ money(totalPrice) }}</span>・約 {{ totalMinutes }} 分鐘
           </p>
         </template>
         <p v-else class="service-summary__hint">請勾選要預約的服務（可複選）</p>
@@ -186,42 +186,42 @@
         <el-descriptions-item label="時段">{{ timeRangeText }}</el-descriptions-item>
         <el-descriptions-item label="車位區">{{ selectedZone?.name }}</el-descriptions-item>
         <el-descriptions-item label="原價">
-          <span :class="{ 'price-original--struck': selectedCoupon }">NT$ {{ totalPrice }}</span>
+          <span :class="{ 'price-original--struck': selectedCoupon }">{{ money(totalPrice) }}</span>
         </el-descriptions-item>
         <el-descriptions-item v-if="selectedCoupon" label="折扣後金額">
-          <span class="price-tag">NT$ {{ estimatedTotal }}</span>
+          <span class="price-tag">{{ money(estimatedTotal) }}</span>
         </el-descriptions-item>
       </el-descriptions>
 
       <div class="coupon-picker">
         <label>使用優惠券</label>
-        <el-select v-model="form.couponId" placeholder="不使用優惠券" clearable popper-class="coupon-popper" style="width: 100%">
+        <el-select v-model="form.couponId" placeholder="不使用優惠券" clearable popper-class="coupon-popper" :popper-options="COUPON_POPPER" style="width: 100%">
           <el-option
               v-for="c in usableCoupons"
               :key="c.id"
               :value="c.id"
               :label="couponLabel(c)"
-              :disabled="!meetsThreshold(c)"
+              :disabled="!!blockReason(c)"
           >
             <div class="coupon-option">
               <div class="coupon-option__main">
                 <strong>{{ c.couponCode }}</strong>
-                <span>{{ c.discountType === 'FIXED' ? `折抵 NT$${c.discountValue}` : `${c.discountValue}% 折扣` }}</span>
+                <span>{{ discountText(c) }}</span>
               </div>
               <div class="coupon-option__sub">
-                <span>{{ c.minAmount > 0 ? `最低消費 NT$${c.minAmount}` : '無最低消費' }}</span>
-                <span>有效至 {{ c.endDate }}</span>
-                <span v-if="!meetsThreshold(c)" class="coupon-option__warn">還差 NT$ {{ shortfall(c) }}</span>
+                <span>{{ minAmountText(c) }}</span>
+                <span>有效至 {{ formatDate(c.endDate) }}</span>
+                <span v-if="blockReason(c)" class="coupon-option__warn">{{ blockReason(c) }}</span>
               </div>
             </div>
           </el-option>
         </el-select>
         <p v-if="usableCoupons.length === 0" class="coupon-empty">目前沒有可使用的優惠券</p>
-        <p v-else-if="usableCoupons.some((c) => !meetsThreshold(c))" class="coupon-empty">
-          灰色選項代表這次的金額還未達該優惠券的最低消費門檻
+        <p v-else-if="usableCoupons.some((c) => blockReason(c))" class="coupon-empty">
+          灰色選項這次還不能用，原因寫在選項裡
         </p>
         <p v-if="selectedCoupon" class="coupon-threshold-hint">
-          此優惠券最低消費：{{ selectedCoupon.minAmount > 0 ? `NT$ ${selectedCoupon.minAmount}` : '無門檻' }}
+          這張優惠券{{ minAmountText(selectedCoupon) }}
         </p>
         <p v-if="selectedCoupon" class="coupon-estimate-hint">
           折扣金額以實際送出結果為準，這裡顯示的是預估金額
@@ -236,18 +236,18 @@
 
       <div class="step-actions">
         <el-button @click="activeStep = 2">上一步</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">送出預約</el-button>
+        <SubmitButton type="button" :state="submit.state.value" @click="handleSubmit">送出預約</SubmitButton>
       </div>
     </div>
 
     <!-- LINE／Google 登入的會員沒有手機：送出前在這裡補填，存到會員資料後直接送出預約 -->
     <el-dialog v-model="phoneDialogVisible" title="請填寫聯絡手機" width="min(420px, 92vw)">
       <p class="pay-dialog__hint">預約需要聯絡手機，店家有狀況（例如延誤、改時段）時才能聯絡您。填寫後會存到個人資料，下次不用再填。</p>
-      <el-input v-model="phoneInput" placeholder="0912345678" maxlength="20" size="large" @keyup.enter="savePhoneAndSubmit" />
-      <p class="phone-dialog__rule">09 開頭共 10 碼</p>
+      <FloatField v-model="phoneInput" label="手機" autocomplete="tel" inputmode="tel" maxlength="20" :group="phoneFields"
+                  :check="phoneRule" hint="09 開頭共 10 碼" @keyup.enter="savePhoneAndSubmit" />
       <template #footer>
         <el-button @click="phoneDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingPhone" @click="savePhoneAndSubmit">儲存並送出預約</el-button>
+        <SubmitButton type="button" class="phone-dialog__go" :state="phoneSubmit.state.value" @click="savePhoneAndSubmit">儲存並送出預約</SubmitButton>
       </template>
     </el-dialog>
 
@@ -264,28 +264,38 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listServices } from '@/api/service'
 import { listVehicles, getMember, updateProfile } from '@/api/member'
-import { isValidPhone, PHONE_MESSAGE } from '@/utils/phone'
 import { listMyCoupons } from '@/api/coupon'
 import { createReservation } from '@/api/reservation'
 import { payByNewebPay, payByLinePay, chooseCashPayment } from '@/api/payment'
 import { getZoneAvailability, getSlotAvailability, listClosedDates, listSessionOverrides } from '@/api/zone'
 import { loadSelfCancelRuleText } from '@/utils/selfCancel'
+import {
+  bookingBlockReason, couponState, discountText, formatDate, isUsable, minAmountText, taipeiToday
+} from '@/utils/coupon'
 import { useAuthStore } from '@/store/auth'
 import VehicleFormDialog from '@/components/VehicleFormDialog.vue'
+import FloatField from '@/components/FloatField.vue'
+import SubmitButton from '@/components/SubmitButton.vue'
+import { useSubmitState } from '@/composables/useSubmitState'
+import { createFieldGroup, phoneRule } from '@/utils/fieldGroup'
+import { money } from '@/utils/reservationView'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
+// 下拉選單離畫面左右邊緣至少 16px
+const COUPON_POPPER = { modifiers: [{ name: 'preventOverflow', options: { padding: 16 } }] }
+
 const activeStep = ref(0)
 const services = ref([])
 const vehicles = ref([])
 const myCoupons = ref([])
-const submitting = ref(false)
+const submit = useSubmitState()
 const selfCancelRule = ref('') // 自行取消期限的說明，顯示在送出預約前
 const zones = ref([])
 const zonesLoading = ref(false)
@@ -325,12 +335,28 @@ const timeRangeText = computed(() => {
   return `${start.slice(0, 5)} ～ ${end}（約 ${totalMinutes.value} 分鐘）`
 })
 
+// 邊框跟著滑鼠發光：把滑鼠在每張卡片上的相對位置寫成 CSS 變數（相鄰卡片的邊也會微微亮起）
+function moveGlow(event) {
+  if (event.pointerType !== 'mouse') return
+  for (const card of event.currentTarget.children) {
+    const rect = card.getBoundingClientRect()
+    card.style.setProperty('--glow-x', `${event.clientX - rect.x}px`)
+    card.style.setProperty('--glow-y', `${event.clientY - rect.y}px`)
+  }
+}
+
 function toggleService(id) {
   const i = form.serviceIds.indexOf(id)
   if (i >= 0) form.serviceIds.splice(i, 1)
   else form.serviceIds.push(id)
 }
-const usableCoupons = computed(() => myCoupons.value.filter((c) => c.isUsed === 0 && c.redeemRemainingSeconds == null))
+// 已使用、出示中、已過期的不列出；尚未開始的列出但不能選
+const usableCoupons = computed(() => {
+  const today = taipeiToday()
+  return myCoupons.value.filter((c) =>
+    couponState(c, today) === 'upcoming' || (isUsable(c, today) && c.redeemRemainingSeconds == null)
+  )
+})
 const selectedCoupon = computed(() => usableCoupons.value.find((c) => c.id === form.couponId))
 
 // 前端先估算一次折扣後金額，公式跟後端 ReservationServiceImpl.applyDiscount() 一致：
@@ -347,20 +373,10 @@ const estimatedTotal = computed(() => {
   return Math.round(price * (coupon.discountValue / 100) * 10) / 10
 })
 
-function meetsThreshold(c) {
-  const price = selectedServices.value.length ? totalPrice.value : null
-  if (price == null) return true
-  return price >= (c.minAmount || 0)
-}
-
-function shortfall(c) {
-  return Math.max((c.minAmount || 0) - totalPrice.value, 0)
-}
+const blockReason = (c) => bookingBlockReason(c, totalPrice.value, taipeiToday())
 
 function couponLabel(c) {
-  const discount = c.discountType === 'FIXED' ? `折抵 NT$${c.discountValue}` : `${c.discountValue}% 折扣`
-  const threshold = c.minAmount > 0 ? `，滿NT$${c.minAmount}可用` : ''
-  return `${c.couponCode}（${discount}${threshold}，有效至 ${c.endDate}）`
+  return `${c.couponCode}（${discountText(c)}，${minAmountText(c)}，有效至 ${formatDate(c.endDate)}）`
 }
 
 // 把 Date 物件轉成「本地時區」的 YYYY-MM-DD 字串，不能用 toISOString()（那是 UTC，
@@ -532,29 +548,24 @@ function pickPayMethod(method) {
 const member = ref(null)
 const phoneDialogVisible = ref(false)
 const phoneInput = ref('')
-const savingPhone = ref(false)
+const phoneSubmit = useSubmitState()
+const phoneFields = createFieldGroup()
 
 async function savePhoneAndSubmit() {
-  if (!isValidPhone(phoneInput.value)) {
-    ElMessage.warning(PHONE_MESSAGE)
-    return
-  }
-  savingPhone.value = true
-  try {
-    // 後端會整筆覆蓋，姓名、頭像照原本的帶回去
-    member.value = await updateProfile(authStore.userId, {
-      realName: member.value?.realName,
-      phone: phoneInput.value,
-      avatarUrl: member.value?.avatarUrl
-    })
-    phoneDialogVisible.value = false
-  } finally {
-    savingPhone.value = false
-  }
+  if (phoneSubmit.busy.value || !phoneFields.validate()) return
+  // 後端會整筆覆蓋，姓名、頭像照原本的帶回去
+  member.value = await phoneSubmit.run(() => updateProfile(authStore.userId, {
+    realName: member.value?.realName,
+    phone: phoneInput.value,
+    avatarUrl: member.value?.avatarUrl
+  }), { keep: true })
+  await phoneSubmit.hold()
+  phoneDialogVisible.value = false
   handleSubmit()
 }
 
 async function handleSubmit() {
+  if (submit.busy.value) return
   if (!member.value) {
     try {
       member.value = await getMember(authStore.userId)
@@ -564,49 +575,56 @@ async function handleSubmit() {
   }
   if (member.value && !member.value.phone) {
     phoneInput.value = ''
+    phoneFields.reset()
+    phoneSubmit.reset()
     phoneDialogVisible.value = true
     return
   }
-  submitting.value = true
-  try {
-    const reservation = await createReservation({
-      memberId: authStore.userId,
-      vehicleId: form.vehicleId,
-      serviceIds: [...form.serviceIds],
-      employeeId: null, // 不指定員工，後台再指派
-      zoneId: form.zoneId,
-      reservationDate: form.reservationDate, // 已經是 YYYY-MM-DD 字串，直接送出，不用再轉換
-      timeSlotStart: form.timeSlotStart,
-      couponId: form.couponId,
-      remark: form.remark
-    })
-    ElMessage.success('預約建立成功')
-    // 預約建立後詢問付款方式；不付款也可以之後在「我的預約」補付
-    const payMethod = await askPayMethod()
-    if (payMethod === 'CASH') {
-      try {
-        if (await chooseCashPayment(reservation.id)) ElMessage.success('已選擇現場付現，請於到場時付款')
-      } catch {
-        // 建立現金付款單失敗不影響預約，到場時店家仍可收款
-      }
-    } else if (payMethod) {
-      try {
-        if (payMethod === 'LINE_PAY') {
-          // 手機會開 LINE App 付款，先切到「我的預約」顯示等待視窗；電腦則整頁跳到 LINE Pay
-          if (await payByLinePay(reservation.id, () => router.push('/reservations'))) return
-        } else if (await payByNewebPay(reservation.id, payMethod)) {
-          return
-        }
-        // 在提醒視窗按了返回：預約保留、沒有付款，回預約列表
-      } catch {
-        // 付款表單建立失敗：預約已建立，回預約列表可再按付款按鈕重試
-      }
+  // 建立成功後按鈕一直鎖住，避免同一筆重複送出
+  const reservation = await submit.run(() => createReservation({
+    memberId: authStore.userId,
+    vehicleId: form.vehicleId,
+    serviceIds: [...form.serviceIds],
+    employeeId: null, // 不指定員工，後台再指派
+    zoneId: form.zoneId,
+    reservationDate: form.reservationDate, // 已經是 YYYY-MM-DD 字串，直接送出，不用再轉換
+    timeSlotStart: form.timeSlotStart,
+    couponId: form.couponId,
+    remark: form.remark
+  }), { keep: true })
+  ElMessage.success('預約建立成功')
+  // 預約建立後詢問付款方式；不付款也可以之後在「我的預約」補付
+  const payMethod = await askPayMethod()
+  // 付款只轉圈、不打勾：還沒付款
+  if (payMethod) submit.loading()
+  if (payMethod === 'CASH') {
+    try {
+      if (await chooseCashPayment(reservation.id)) ElMessage.success('已選擇現場付現，請於到場時付款')
+    } catch {
+      // 建立現金付款單失敗不影響預約，到場時店家仍可收款
     }
-    router.push('/reservations')
-  } finally {
-    submitting.value = false
+  } else if (payMethod) {
+    try {
+      if (payMethod === 'LINE_PAY') {
+        // 手機會開 LINE App 付款，先切到「我的預約」顯示等待視窗；電腦則整頁跳到 LINE Pay
+        if (await payByLinePay(reservation.id, () => router.push('/reservations'))) return
+      } else if (await payByNewebPay(reservation.id, payMethod)) {
+        return
+      }
+      // 在提醒視窗按了返回：預約保留、沒有付款，回預約列表
+    } catch {
+      // 付款表單建立失敗：預約已建立，回預約列表可再按付款按鈕重試
+    }
   }
+  router.push('/reservations')
 }
+
+// 從付款頁按上一頁時瀏覽器可能原樣還原這一頁：預約已經建立，直接到「我的預約」
+const onPageShow = (e) => {
+  if (e.persisted && submit.busy.value) router.push('/reservations')
+}
+window.addEventListener('pageshow', onPageShow)
+onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
 
 onMounted(async () => {
   getMember(authStore.userId).then((m) => { member.value = m }).catch(() => {})
@@ -623,10 +641,12 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.phone-dialog__rule {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--ink-text-secondary);
+.el-button {
+  min-height: 44px;
+}
+.phone-dialog__go {
+  margin-left: 12px;
+  vertical-align: middle;
 }
 .pay-dialog__hint {
   margin: 0 0 16px;
@@ -639,6 +659,13 @@ onMounted(async () => {
 }
 .pay-dialog__actions .el-button {
   margin: 0;
+}
+/* 手機四個步驟名稱各排一行，字級隨螢幕寬度縮放 */
+@media (max-width: 768px) {
+  .el-steps :deep(.el-step__title) {
+    font-size: clamp(12px, 3.7vw, 15px);
+    white-space: nowrap;
+  }
 }
 .page-container {
   max-width: 700px;
@@ -716,11 +743,12 @@ onMounted(async () => {
   gap: 6px;
 }
 .day-cell {
+  min-height: 44px;
   padding: 8px 0;
   font: inherit;
   cursor: pointer;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
 }
@@ -767,16 +795,37 @@ onMounted(async () => {
   font: inherit;
   cursor: pointer;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }
 /* 選取狀態只用邊框與背景表示（不顯示打勾）；inset 陰影讓邊框變粗但不推動版面 */
 .service-card--active {
+  --ink-text-secondary: var(--el-color-info); /* 底色變深，小灰字跟著加深才看得清楚 */
   border-color: var(--rinse);
   background: var(--el-color-primary-light-9);
   box-shadow: inset 0 0 0 1px var(--rinse);
+}
+.service-card:focus-visible {
+  outline: 3px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+/* 只有滑鼠的裝置才發光；手機維持原樣 */
+@media (hover: hover) and (pointer: fine) {
+  .service-card {
+    --glow-fill: var(--surface);
+    --glow-edge: var(--paper-dim);
+    padding: 7px 9px;
+    border: 2px solid transparent;
+    background:
+      linear-gradient(var(--glow-fill), var(--glow-fill)) padding-box,
+      radial-gradient(180px circle at var(--glow-x, -400px) var(--glow-y, -400px), var(--wax), var(--glow-edge) 72%) border-box;
+  }
+  .service-card--active {
+    --glow-fill: var(--el-color-primary-light-9);
+    --glow-edge: var(--rinse);
+  }
 }
 .service-card__head {
   display: flex;
@@ -832,7 +881,7 @@ onMounted(async () => {
   font: inherit;
   cursor: pointer;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
 }
@@ -845,6 +894,7 @@ onMounted(async () => {
   opacity: 0.45;
 }
 .slot-cell--active {
+  --ink-text-secondary: var(--el-color-info); /* 底色變深，小灰字跟著加深才看得清楚 */
   border-color: var(--rinse);
   background: var(--el-color-primary-light-9);
 }
@@ -872,7 +922,7 @@ onMounted(async () => {
   text-align: left;
   cursor: pointer;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
@@ -883,6 +933,7 @@ onMounted(async () => {
   color: var(--ink-text-secondary);
 }
 .zone-card--active {
+  --ink-text-secondary: var(--el-color-info); /* 底色變深，小灰字跟著加深才看得清楚 */
   border-color: var(--rinse);
   background: var(--el-color-primary-light-9);
 }

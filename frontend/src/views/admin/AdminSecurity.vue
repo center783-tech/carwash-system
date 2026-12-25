@@ -323,11 +323,16 @@ onMounted(loadStatus)
   letter-spacing: 0.08em;
   word-break: break-all;
 }
+/* QR code 一律白底加留白，深色模式才掃得到 */
 .qr {
   display: block;
+  box-sizing: content-box;
   width: 200px;
   height: 200px;
   margin: 8px auto 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #fff;
 }
 .code-form {
   display: flex;

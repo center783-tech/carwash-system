@@ -298,9 +298,9 @@ onBeforeUnmount(() => clearInterval(timer))
   margin-bottom: 16px;
   padding: 12px 16px;
   border-radius: var(--radius-md);
-  background: #fff4e0;
+  background: var(--alert-bg, #fff4e0);
   border: 1px solid var(--wax);
-  color: #8a5a00;
+  color: var(--alert-text, #8a5a00);
   text-decoration: none;
 }
 .alert strong {
@@ -318,13 +318,13 @@ onBeforeUnmount(() => clearInterval(timer))
   flex-direction: column;
   gap: 4px;
   padding: 16px 18px;
-  background: #fff;
+  background: var(--surface, #fff);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }
 .kpi--money {
-  background: var(--ink);
-  color: #fff;
+  background: var(--panel-dark-bg);
+  color: var(--on-ink, #fff);
 }
 .kpi__label {
   font-size: 13px;
@@ -332,7 +332,7 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 .kpi--money .kpi__label,
 .kpi--money .kpi__hint {
-  color: #b7c4c9;
+  color: var(--on-ink-muted, #b7c4c9);
 }
 .kpi__value {
   font-family: var(--font-display);
@@ -350,10 +350,10 @@ onBeforeUnmount(() => clearInterval(timer))
   min-height: 16px;
 }
 .kpi__hint.up {
-  color: #7fd89a;
+  color: var(--on-ink-up, #7fd89a);
 }
 .kpi__hint.down {
-  color: #ff9a8f;
+  color: var(--on-ink-down, #ff9a8f);
 }
 
 .panels {
@@ -363,7 +363,7 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 .panel {
   padding: 16px 18px;
-  background: #fff;
+  background: var(--surface, #fff);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }
@@ -451,7 +451,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .shortcuts a {
   padding: 8px 16px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface, #fff);
   box-shadow: var(--shadow-card);
   color: var(--ink);
   text-decoration: none;
@@ -459,7 +459,7 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 .shortcuts a:hover {
   background: var(--rinse);
-  color: #fff;
+  color: var(--on-ink, #fff);
 }
 
 @media (max-width: 800px) {

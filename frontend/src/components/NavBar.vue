@@ -1,6 +1,8 @@
 <template>
-  <header ref="navEl" class="nav">
+  <header ref="navEl" class="nav" :class="{ 'nav--member': authStore.isLoggedIn, 'nav--home': route.name === 'Home', 'nav--small': header.small, 'nav--hidden': header.hidden }">
     <router-link to="/" class="nav__brand">洗享快</router-link>
+
+    <MemberMenu v-if="authStore.isLoggedIn" :coupon-count="unusedCoupons" class="nav__member-menu" />
 
     <div class="nav__spacer" />
 
@@ -15,6 +17,7 @@
       <span class="nav__logout-text">登出</span>
     </button>
     <button v-else type="button" class="nav__login" @click="go('/login')">立即登入</button>
+    <ThemeToggle />
     <button type="button" class="nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
       <span class="nav__menu-icon" />
     </button>
@@ -60,17 +63,22 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import { useAlignNavWithPage } from '@/composables/useAlignNavWithPage'
 import BranchSelect from '@/components/BranchSelect.vue'
+import MemberMenu from '@/components/MemberMenu.vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useUnusedCoupons } from '@/composables/useUnusedCoupons'
+import { useSmartHeader } from '@/composables/useSmartHeader'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const menuOpen = ref(false)
 const navEl = ref(null)
 useAlignNavWithPage(navEl)
+const route = useRoute()
+const header = useSmartHeader(navEl, computed(() => route.name === 'Home'), menuOpen)
 const { count: unusedCoupons } = useUnusedCoupons()
 
 // 手機上選單佔大部分寬度，桌機固定 320px
@@ -99,6 +107,29 @@ function handleLogout() {
   position: sticky;
   top: 0;
   z-index: 100;
+}
+
+/* 首頁往下捲：縮小（少掉的高度用 margin 補回來，內容才不會跳），再捲就收起 */
+.nav {
+  transition: transform 0.35s, padding-top 0.3s, padding-bottom 0.3s, margin-bottom 0.3s;
+}
+.nav--small {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-card);
+}
+.nav--small .nav__brand {
+  font-size: 19px;
+}
+/* 只有收起時才加 transform：平常加了會讓裡面的手機選單跟著定位錯掉 */
+.nav--hidden {
+  transform: translateY(-100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav {
+    transition: none;
+  }
 }
 
 .nav__brand {
@@ -171,8 +202,8 @@ function handleLogout() {
   font-size: 15px;
   font-weight: 600;
   color: #fff;
-  background: var(--rinse-deep);
-  border: 1px solid var(--rinse-deep);
+  background: var(--brand-fill);
+  border: 1px solid var(--brand-fill);
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -191,7 +222,7 @@ function handleLogout() {
   font: inherit;
   font-size: 15px;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--paper-dim);
   border-radius: 999px;
   cursor: pointer;
@@ -274,7 +305,7 @@ function handleLogout() {
 .menu__count {
   font-family: Arial, sans-serif;
   font-weight: 400;
-  color: #e02424;
+  color: var(--count-red, #c81e1e);
 }
 
 .menu__auth {
@@ -300,12 +331,44 @@ function handleLogout() {
 }
 .menu__user-label {
   font-size: 12px;
-  color: var(--ink-soft, var(--ink));
-  opacity: 0.7;
+  color: var(--ink-text-secondary);
 }
 .menu__user-name {
   color: var(--ink);
   word-break: break-all;
+}
+
+/* 電腦版登入後用上方選單，取代右邊的抽屜按鈕；窄螢幕維持原本的手機選單 */
+@media (min-width: 901px) {
+  /* 電腦版每一頁的導覽列位置都一樣（不跟各頁內容寬度對齊），換頁時選單才不會跳 */
+  /* 用視窗寬度算，有沒有捲軸都一樣；右邊扣掉捲軸寬（100vw - 100%），按鈕才不會左右移 */
+  .nav {
+    padding-left: max(24px, calc((100vw - 1100px) / 2));
+    padding-right: calc(max(24px, (100vw - 1100px) / 2) - (100vw - 100%));
+  }
+  .nav__brand,
+  .nav__member-menu,
+  .nav__branch,
+  .nav__login {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* 帳號太長時只縮這一格 */
+  .nav__user {
+    min-width: 0;
+    max-width: 16em;
+  }
+  .nav--member .nav__menu-btn {
+    display: none;
+  }
+  .nav__member-menu {
+    margin-left: 8px;
+  }
+}
+@media (max-width: 900px) {
+  .nav__member-menu {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
@@ -329,6 +392,22 @@ function handleLogout() {
   }
   .nav__login {
     padding: 0 14px;
+  }
+}
+
+/* 很窄的手機：多了深淺色開關，間距收一點才不會超出畫面 */
+@media (max-width: 360px) {
+  .nav {
+    gap: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .nav__login {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .nav__menu-btn {
+    padding: 0;
   }
 }
 </style>

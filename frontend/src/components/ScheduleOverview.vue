@@ -414,7 +414,7 @@ defineExpose({ refresh: fetchData })
   overflow-x: auto;
   border: 1px solid var(--paper-dim);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
 }
 .roster {
   min-width: 900px;
@@ -436,7 +436,7 @@ defineExpose({ refresh: fetchData })
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  background: #fff;
+  background: var(--surface);
   border-right: 1px solid var(--paper-dim);
 }
 .r-cell {
@@ -447,11 +447,11 @@ defineExpose({ refresh: fetchData })
 }
 .r-row--head,
 .r-row--stat {
-  background: #f3f4f5;
+  background: var(--surface-muted);
 }
 .r-row--head .r-name,
 .r-row--stat .r-name {
-  background: #f3f4f5;
+  background: var(--surface-muted);
   font-size: 13px;
   color: var(--ink-text-secondary);
 }
@@ -471,11 +471,11 @@ defineExpose({ refresh: fetchData })
   font-size: 14px;
 }
 .r-day--today {
-  background: var(--rinse-deep, #155f6c);
-  color: #dff1f4;
+  background: var(--brand-fill);
+  color: var(--on-brand-muted);
 }
 .r-day--today strong {
-  color: #fff;
+  color: var(--on-brand);
 }
 .r-stat {
   display: flex;
@@ -496,17 +496,17 @@ defineExpose({ refresh: fetchData })
   text-align: center;
   font-size: 12px;
   font-weight: 700;
-  color: #d9534f;
+  color: var(--gap-accent);
 }
 
 /* 職稱分組列 */
 .r-row--group {
-  background: var(--g-bg);
+  background: color-mix(in srgb, var(--g-bg) var(--pastel-bg, 100%), var(--surface));
 }
 .r-row--group .r-name {
-  background: var(--g-bg);
+  background: color-mix(in srgb, var(--g-bg) var(--pastel-bg, 100%), var(--surface));
   font-weight: 700;
-  color: var(--g-fg);
+  color: color-mix(in srgb, var(--g-fg) var(--pastel-fg, 100%), var(--ink));
 }
 .r-group__name small {
   font-weight: 400;
@@ -519,8 +519,8 @@ defineExpose({ refresh: fetchData })
   justify-content: center;
   font-size: 13px;
   font-weight: 600;
-  color: var(--g-fg);
-  border-right-color: rgba(0, 0, 0, 0.06);
+  color: color-mix(in srgb, var(--g-fg) var(--pastel-fg, 100%), var(--ink));
+  border-right-color: var(--paper-dim);
 }
 
 /* 人員列 */
@@ -533,9 +533,9 @@ defineExpose({ refresh: fetchData })
   font-size: 12px;
   line-height: 20px;
   white-space: nowrap;
-  color: var(--g-fg);
-  background: var(--g-bg);
-  border: 1px solid var(--g-line);
+  color: color-mix(in srgb, var(--g-fg) var(--pastel-fg, 100%), var(--ink));
+  background: color-mix(in srgb, var(--g-bg) var(--pastel-bg, 100%), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--g-line) var(--pastel-line, 100%), var(--surface));
   border-radius: 4px;
 }
 .r-slot {
@@ -547,15 +547,15 @@ defineExpose({ refresh: fetchData })
   justify-content: center;
 }
 .r-slot--today {
-  background: #f1f8fb;
+  background: color-mix(in srgb, var(--rinse) 7%, var(--surface));
 }
 .r-slot--closed {
-  background: #e4e6e8;
+  background: var(--closed-bg);
   align-items: center;
 }
 .r-off {
   font-size: 12px;
-  color: #8a949b;
+  color: var(--off-text);
 }
 /* 班別方塊：左側色條表示上午（青藍）／下午（靛紫） */
 .r-shift {
@@ -567,7 +567,7 @@ defineExpose({ refresh: fetchData })
   font-size: 12px;
   border-radius: 3px;
   border-left: 4px solid transparent;
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 1px var(--paper-dim);
 }
 .r-shift strong {
@@ -577,21 +577,21 @@ defineExpose({ refresh: fetchData })
   color: var(--ink-text-secondary);
 }
 .r-shift.shift--AM {
-  border-left-color: #1c7c8c;
-  background: #eef8fa;
+  border-left-color: var(--am-line);
+  background: var(--am-bg);
 }
 .r-shift.shift--PM {
-  border-left-color: #5b5fc7;
-  background: #f1f2fb;
+  border-left-color: var(--pm-line);
+  background: var(--pm-bg);
 }
 .r-shift.shift--EVE {
-  border-left-color: #c58a1b;
-  background: #fbf3e2;
+  border-left-color: var(--eve-line);
+  background: var(--eve-bg);
 }
 .r-shift--leave {
-  border-left-color: #c4cacf !important;
-  background: #f0f1f2 !important;
-  color: #8a949b;
+  border-left-color: var(--leave-line) !important;
+  background: var(--leave-bg) !important;
+  color: var(--off-text);
 }
 .r-shift--leave strong {
   text-decoration: line-through;
@@ -620,23 +620,23 @@ defineExpose({ refresh: fetchData })
 }
 /* 有人上班：上午班青藍、下午班靛紫，兩個班一眼分得開；紅色只留給「無人上班」警示 */
 .slot--ok.shift--AM {
-  background: #e8f5f7;
-  box-shadow: inset 3px 0 0 #1c7c8c;
+  background: var(--am-slot);
+  box-shadow: inset 3px 0 0 var(--am-line);
 }
 .slot--ok.shift--PM {
-  background: #eeeffa;
-  box-shadow: inset 3px 0 0 #5b5fc7;
+  background: var(--pm-slot);
+  box-shadow: inset 3px 0 0 var(--pm-line);
 }
 .slot--ok.shift--EVE {
-  background: #fbf1dc;
-  box-shadow: inset 3px 0 0 #c58a1b;
+  background: var(--eve-slot);
+  box-shadow: inset 3px 0 0 var(--eve-line);
 }
 .slot--gap {
-  background: #fde8e8;
-  box-shadow: inset 3px 0 0 #d9534f;
+  background: var(--gap-bg);
+  box-shadow: inset 3px 0 0 var(--gap-accent);
 }
 .slot--none {
-  background: #f3f4f5;
+  background: var(--surface-muted);
 }
 .slot__name small {
   margin-left: 6px;
@@ -645,15 +645,15 @@ defineExpose({ refresh: fetchData })
   color: var(--ink-text-secondary);
 }
 .head--AM {
-  color: #1c7c8c;
+  color: var(--am-text);
   font-weight: 600;
 }
 .head--PM {
-  color: #5b5fc7;
+  color: var(--pm-text);
   font-weight: 600;
 }
 .head--EVE {
-  color: #a06a00;
+  color: var(--eve-text);
   font-weight: 600;
 }
 
@@ -679,24 +679,24 @@ defineExpose({ refresh: fetchData })
   font-style: normal;
   font-size: 11px;
   font-weight: 700;
-  color: #fff;
+  color: var(--on-brand);
   background: var(--c-dot, #999);
   border-radius: 50%;
 }
 .chip--leave {
-  color: #8a949b;
-  background: #f0f1f2;
-  border: 1px dashed #c4cacf;
+  color: var(--off-text);
+  background: var(--leave-bg);
+  border: 1px dashed var(--leave-line);
   padding: 1px 9px 1px 2px;
 }
 .chip--leave .chip__avatar {
-  background: #b5bcc2;
+  background: var(--leave-avatar);
 }
 .chip--leave em {
   font-style: normal;
   font-size: 11px;
-  color: #a8650a;
-  background: #fff1d6;
+  color: var(--shift-leave-text);
+  background: var(--shift-leave-bg);
   padding: 0 6px;
   border-radius: 999px;
 }
@@ -706,7 +706,7 @@ defineExpose({ refresh: fetchData })
 }
 .slot--gap .slot__empty {
   font-weight: 700;
-  color: var(--danger, #d03050);
+  color: var(--danger);
 }
 
 /* ---------- 月檢視 ---------- */
@@ -714,7 +714,7 @@ defineExpose({ refresh: fetchData })
   border: 1px solid var(--paper-dim);
   border-radius: 8px;
   overflow: hidden;
-  background: #fff;
+  background: var(--surface);
 }
 .month__head,
 .month__body {
@@ -726,7 +726,7 @@ defineExpose({ refresh: fetchData })
   padding: 6px 0;
   font-size: 13px;
   color: var(--el-text-color-secondary);
-  background: #f3f4f5;
+  background: var(--surface-muted);
 }
 .day {
   display: flex;
@@ -737,7 +737,7 @@ defineExpose({ refresh: fetchData })
   padding: 4px 2px;
   font: inherit;
   cursor: pointer;
-  background: #fff;
+  background: var(--surface);
   border: none;
   border-top: 1px solid var(--paper-dim);
   border-right: 1px solid var(--paper-dim);
@@ -750,16 +750,16 @@ defineExpose({ refresh: fetchData })
   pointer-events: none;
 }
 .day--today .day__num {
-  color: #fff;
-  background: var(--rinse-deep, #1c7c8c);
+  color: var(--on-brand);
+  background: var(--brand-fill);
   border-radius: 999px;
 }
 .day--selected {
   background: var(--el-color-primary-light-9);
-  box-shadow: inset 0 0 0 2px var(--rinse, #3fb3c2);
+  box-shadow: inset 0 0 0 2px var(--rinse);
 }
 .day--closed {
-  background: #f3f4f5;
+  background: var(--surface-muted);
 }
 .day__num {
   min-width: 22px;
@@ -781,30 +781,30 @@ defineExpose({ refresh: fetchData })
   border-radius: 4px;
 }
 .day__badge--ok.shift--AM {
-  color: #14606c;
-  background: #d5eef2;
+  color: var(--am-badge-text);
+  background: var(--am-badge-bg);
 }
 .day__badge--ok.shift--PM {
-  color: #4448a8;
-  background: #e0e2f7;
+  color: var(--pm-badge-text);
+  background: var(--pm-badge-bg);
 }
 .day__badge--ok.shift--EVE {
-  color: #7a5200;
-  background: #f6e7c4;
+  color: var(--eve-badge-text);
+  background: var(--eve-badge-bg);
 }
 .day__badge--gap {
-  color: #fff;
+  color: var(--on-brand);
   font-weight: 700;
-  background: #d9534f;
+  background: var(--gap-fill);
 }
 .day__badge--none {
   color: var(--el-text-color-secondary);
-  background: #f3f4f5;
+  background: var(--surface-muted);
 }
 .detail {
   margin-top: 8px;
   padding: 12px;
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--paper-dim);
   border-radius: 8px;
 }
@@ -817,14 +817,14 @@ defineExpose({ refresh: fetchData })
 .name-chip {
   padding: 1px 8px;
   font-size: 13px;
-  color: #1d7a3c;
-  background: #fff;
+  color: var(--shift-on-text);
+  background: var(--surface);
   border-radius: 999px;
 }
 .name-chip--leave {
-  color: #a8650a;
+  color: var(--shift-leave-text);
   text-decoration: line-through;
-  background: #fff1d6;
+  background: var(--shift-leave-bg);
 }
 .detail__slots {
   display: grid;

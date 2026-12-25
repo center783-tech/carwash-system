@@ -9,8 +9,8 @@
   --rinse: #1c7c8c;      /* 主色：沖洗水的青色 */
   --rinse-deep: #155f6c;
   --wax: #e8a33d;        /* 強調色：打蠟的暖金色，用在金額/優惠/CTA */
-  --wax-deep: #c6822199;
-  --ink-text-secondary: #6b7780;
+  --wax-deep: #8a5a12;
+  --ink-text-secondary: #5a666f;
   --danger: #c0493f;
 
   --font-display: 'Noto Serif TC', serif;
@@ -19,6 +19,104 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --shadow-card: 0 1px 2px rgba(20, 32, 43, 0.06), 0 4px 16px rgba(20, 32, 43, 0.06);
+  --shadow-pop: 0 14px 40px rgba(20, 32, 43, 0.22);
+
+  --surface: #ffffff;
+  --on-primary: #ffffff;
+  --field-border: #778a92;
+  --menu-bar-bg: var(--ink);
+  --menu-bar-text: #ffffff;
+
+  /* 後台畫面用的顏色（值與淺色外觀相同） */
+  --surface-muted: #f3f4f5;
+  --on-ink: #fff;
+  --on-ink-muted: #b7c4c9;
+  --on-ink-subtle: #8fa2aa;
+  --on-ink-up: #7fd89a;
+  --on-ink-down: #ff9a8f;
+  --on-ink-up-soft: #7fd9a6;
+  --on-ink-down-soft: #ff9d94;
+  --alert-bg: #fff4e0;
+  --alert-text: #8a5a00;
+  --shift-on-text: #1d7a3c;
+  --shift-on-bg: #e3f4e8;
+  --shift-leave-text: #8f5600;
+  --shift-leave-bg: #fff1d6;
+  --text-muted: #646a70;
+  --price-accent: #c2410c;
+  --warn-accent: #965a00;
+  --search-hit-bg: #ffe58f;
+  --shadow-chart-tip: 0 6px 18px rgba(20, 32, 43, 0.25);
+  --shadow-nav-hover: 0 4px 12px rgba(0, 0, 0, 0.25);
+  --login-bg: #1f2937;
+  --login-shade: linear-gradient(90deg, rgba(20, 32, 43, 0.92) 0%, rgba(20, 32, 43, 0.7) 35%, rgba(20, 32, 43, 0.15) 70%, rgba(20, 32, 43, 0.05) 100%);
+  --login-shade-narrow: rgba(20, 32, 43, 0.45);
+  --login-glass: rgba(255, 255, 255, 0.86);
+  --login-hint-text: #475569;
+
+  /* 深色外框（導覽列、深色卡片）：淺色模式本來就是深底，不能跟著 --ink 一起反過來 */
+  --chrome-bg: var(--ink);
+  --chrome-text: var(--paper);
+  --panel-dark-bg: var(--ink);
+  --brand-fill: #155f6c;     /* 放白字的品牌色底 */
+  --brand-fill-hover: #1c7c8c;
+  --wax-ink-hover: #1f3140;
+  --on-brand: #ffffff;
+  --on-brand-muted: #dff1f4;
+  --wax-ink: #14202b;        /* 打蠟金底上的字 */
+  /* 粉色分組底色在深色模式混進深底的比例；淺色 100% = 原色 */
+  --pastel-bg: 100%;
+  --pastel-fg: 100%;
+  --pastel-line: 100%;
+  --cell-highlight: #eceff1;
+  --disabled-text: #55616a;
+  --disabled-bg: #dde4e4;
+
+  /* 深淺色開關（放在淺色與深色底上都看得到） */
+  --toggle-track: #cfe9ee;
+  --toggle-edge: #5f8d96;
+  --toggle-sun: #b7791f;
+  --toggle-moon: #fdf3c8;
+  --toast-border: transparent;
+  --toggle-focus: #1c7c8c;
+
+  /* 班表 */
+  --closed-bg: #e4e6e8;
+  --off-text: #626d74;
+  --leave-line: #c4cacf;
+  --leave-bg: #f0f1f2;
+  --leave-avatar: #66727a;
+  --gap-accent: #c0392b;
+  --gap-fill: #c0392b;
+  --gap-bg: #fde8e8;
+  --am-line: #1c7c8c;
+  --am-text: #17707e;
+  --am-bg: #eef8fa;
+  --am-slot: #e8f5f7;
+  --am-badge-text: #14606c;
+  --am-badge-bg: #d5eef2;
+  --pm-line: #5b5fc7;
+  --pm-text: #4f53bd;
+  --pm-bg: #f1f2fb;
+  --pm-slot: #eeeffa;
+  --pm-badge-text: #4448a8;
+  --pm-badge-bg: #e0e2f7;
+  --eve-line: #c58a1b;
+  --eve-text: #8f5e00;
+  --eve-bg: #fbf3e2;
+  --eve-slot: #fbf1dc;
+  --eve-badge-text: #7a5200;
+  --eve-badge-bg: #f6e7c4;
+
+  color-scheme: light;
+
+  /* 角落通知（深底） */
+  --toast-bg: var(--ink);
+  --toast-text: #ffffff;
+  --toast-success: #5fc992;
+  --toast-error: #ff9a8f;
+  --toast-warning: var(--wax);
+  --toast-info: #7fd0de;
 }
 
 /* ---------- 基礎排版 ---------- */
@@ -30,6 +128,12 @@ body,
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-body);
+}
+
+/* 首頁很長：#app 只有一個畫面高的話，捲過一屏後 sticky 導覽列就跟著捲走，往上捲叫不回來 */
+#app:has(> .nav--home) {
+  height: auto;
+  min-height: 100%;
 }
 
 h1,
@@ -44,22 +148,88 @@ a {
   color: var(--rinse-deep);
 }
 
-/* ---------- Element Plus 變數覆寫：讓全站元件自動套用同一套配色 ---------- */
+/* ---------- Element Plus 變數覆寫：讓全站元件自動套用同一套配色 ----------
+   Element Plus 的 base.css 也在 :root 寫了同名變數，後載入的會贏；
+   main.js 必須先載入 base.css 再載入這個檔案，順序反了按鈕會變回預設的藍色（theme.test.js 有檢查）。
+   light-3 是實心按鈕滑過的底色，dark-2 是按下的底色，配白字都要有 4.5 以上的對比 */
 :root {
-  --el-color-primary: var(--rinse);
-  --el-color-primary-light-3: #4a9aa6;
-  --el-color-primary-light-5: #7fb7c0;
-  --el-color-primary-light-7: #b4d5da;
-  --el-color-primary-light-9: #e3eff0;
-  --el-color-primary-dark-2: var(--rinse-deep);
+  --el-color-primary: var(--rinse-deep);
+  --el-color-primary-rgb: 21, 95, 108;
+  --el-color-primary-light-3: var(--rinse);
+  --el-color-primary-light-5: #8aafb6;
+  --el-color-primary-light-7: #b9cfd3;
+  --el-color-primary-light-8: #d0dfe2;
+  --el-color-primary-light-9: #e8eff0;
+  --el-color-primary-dark-2: #114c56;
 
-  --el-color-success: #3f8c5f;
-  --el-color-warning: var(--wax);
-  --el-color-danger: var(--danger);
+  --el-color-success: #2b6e49;
+  --el-color-success-rgb: 43, 110, 73;
+  --el-color-success-light-3: #35805a;
+  --el-color-success-light-5: #95b7a4;
+  --el-color-success-light-7: #bfd4c8;
+  --el-color-success-light-8: #d5e2db;
+  --el-color-success-light-9: #eaf1ed;
+  --el-color-success-dark-2: #22583a;
+
+  --el-color-warning: #945508;
+  --el-color-warning-rgb: 148, 85, 8;
+  --el-color-warning-light-3: #a5610d;
+  --el-color-warning-light-5: #caaa84;
+  --el-color-warning-light-7: #dfccb5;
+  --el-color-warning-light-8: #eaddce;
+  --el-color-warning-light-9: #f4eee6;
+  --el-color-warning-dark-2: #764406;
+
+  --el-color-danger: #a93a32;
+  --el-color-danger-rgb: 169, 58, 50;
+  --el-color-danger-light-3: var(--danger);
+  --el-color-danger-light-5: #d49d99;
+  --el-color-danger-light-7: #e5c4c2;
+  --el-color-danger-light-8: #eed8d6;
+  --el-color-danger-light-9: #f6ebeb;
+  --el-color-danger-dark-2: #872e28;
+
+  --el-color-info: #5f6b73;
+  --el-color-info-rgb: 95, 107, 115;
+  --el-color-info-light-3: #6b7780;
+  --el-color-info-light-5: #afb5b9;
+  --el-color-info-light-7: #cfd3d5;
+  --el-color-info-light-8: #dfe1e3;
+  --el-color-info-light-9: #eff0f1;
+  --el-color-info-dark-2: #4c565c;
+
+  --el-color-error: var(--el-color-danger);
+  --el-color-error-rgb: var(--el-color-danger-rgb);
+  --el-color-error-light-3: var(--el-color-danger-light-3);
+  --el-color-error-light-5: var(--el-color-danger-light-5);
+  --el-color-error-light-7: var(--el-color-danger-light-7);
+  --el-color-error-light-8: var(--el-color-danger-light-8);
+  --el-color-error-light-9: var(--el-color-danger-light-9);
+  --el-color-error-dark-2: var(--el-color-danger-dark-2);
+
+  --el-text-color-secondary: #62686e;
+  --el-text-color-placeholder: #6d737a;
 
   --el-border-radius-base: var(--radius-sm);
-  --el-border-radius-round: var(--radius-md);
   --el-font-family: var(--font-body);
+}
+
+/* 各種顏色的按鈕：文字連結滑過時預設會變淡，改成變深；鍵盤焦點外框用原色，不用淡色 */
+.el-button.el-button--primary {
+  --el-button-hover-link-text-color: var(--el-color-primary-dark-2);
+  --el-button-outline-color: var(--el-color-primary);
+}
+.el-button.el-button--success {
+  --el-button-hover-link-text-color: var(--el-color-success-dark-2);
+  --el-button-outline-color: var(--el-color-success);
+}
+.el-button.el-button--warning {
+  --el-button-hover-link-text-color: var(--el-color-warning-dark-2);
+  --el-button-outline-color: var(--el-color-warning);
+}
+.el-button.el-button--danger {
+  --el-button-hover-link-text-color: var(--el-color-danger-dark-2);
+  --el-button-outline-color: var(--el-color-danger);
 }
 
 .el-card {
@@ -72,15 +242,328 @@ a {
   font-weight: 500;
 }
 
-.el-button--primary {
-  --el-button-bg-color: var(--rinse);
-  --el-button-border-color: var(--rinse);
-  --el-button-hover-bg-color: var(--rinse-deep);
-  --el-button-hover-border-color: var(--rinse-deep);
+/* 輸入框、下拉、日期、勾選框的邊框要看得清楚（對比 3 以上） */
+/* 前面的 html 是為了蓋過元件按需載入的 CSS（載入較晚、同樣只有一個 class） */
+html .el-input,
+html .el-textarea {
+  --el-input-border-color: var(--field-border);
+  --el-input-hover-border-color: var(--el-color-primary);
+}
+html .el-select__wrapper,
+html .el-input-number,
+html .el-checkbox,
+html .el-checkbox-button,
+html .el-radio {
+  --el-border-color: var(--field-border);
+}
+html .el-checkbox {
+  --el-checkbox-input-border: 1px solid var(--field-border);
+}
+
+/* 實心的警告按鈕（例如組合優惠的「立即預約」）用品牌的打蠟金配深色字，白字在金色上看不清楚 */
+.el-button.el-button--warning:not(.is-plain, .is-link, .is-text) {
+  --el-button-text-color: var(--wax-ink);
+  --el-button-bg-color: var(--wax);
+  --el-button-border-color: var(--wax);
+  --el-button-hover-text-color: var(--wax-ink);
+  --el-button-hover-bg-color: #efb65f;
+  --el-button-hover-border-color: #efb65f;
+  --el-button-active-bg-color: #d8922c;
+  --el-button-active-border-color: #d8922c;
+}
+
+/* 停用的實心按鈕一律用灰底灰字：看得出不能按，字也還讀得到 */
+.el-button.el-button--primary:not(.is-plain, .is-link, .is-text),
+.el-button.el-button--success:not(.is-plain, .is-link, .is-text),
+.el-button.el-button--warning:not(.is-plain, .is-link, .is-text),
+.el-button.el-button--danger:not(.is-plain, .is-link, .is-text) {
+  --el-button-disabled-text-color: var(--disabled-text);
+  --el-button-disabled-bg-color: var(--disabled-bg);
+  --el-button-disabled-border-color: var(--disabled-bg);
 }
 
 /* 金額、價格這類「蠟光」強調數字共用的樣式 */
 .price-tag {
   color: var(--wax-deep);
   font-weight: 700;
+}
+
+/* =========================================================
+   深色模式（html.dark，由 ThemeToggle 切換；不跟系統）
+   ========================================================= */
+html.dark {
+  color-scheme: dark;
+  --pastel-bg: 18%;
+  --pastel-fg: 22%;
+  --pastel-line: 45%;
+  --ink: #e8eff2;
+  --ink-soft: #223444;
+  --paper: #101a23;
+  --paper-dim: #2b4052;
+  --rinse: #58c4d4;
+  --rinse-deep: #5cc3d4;
+  --wax: #f0b254;
+  --wax-deep: #f5be6b;
+  --ink-text-secondary: #a9bac3;
+  --danger: #f07b72;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 14px 40px rgba(0, 0, 0, 0.6);
+  --surface: #182633;
+  --surface-muted: #1e2e3d;
+  --on-primary: #ffffff;
+  --toast-border: #52697a;
+  --disabled-input-bg: #2a3947;
+  --disabled-input-border: #3d5365;
+  --disabled-input-text: #9aabb5;
+  --login-shade: linear-gradient(90deg, rgba(10, 18, 26, 0.94) 0%, rgba(10, 18, 26, 0.78) 35%, rgba(10, 18, 26, 0.3) 70%, rgba(10, 18, 26, 0.15) 100%);
+  --login-shade-narrow: rgba(10, 18, 26, 0.62);
+  --skeleton-a: #1e2e3d;
+  --skeleton-b: #26394a;
+  --field-border: #688291;
+  --menu-bar-bg: #0b141c;
+  --menu-bar-text: #e8eff2;
+  --chrome-bg: #0b141c;
+  --chrome-text: #e8eff2;
+  --panel-dark-bg: #223444;
+  --brand-fill: #1b6f7e;
+  --brand-fill-hover: #1d7585;
+  --tab-on: #1b6f7e;
+  --sep: #4a6273;
+  --divider: rgba(255, 255, 255, 0.18);
+  --online-line: #2b4052;
+  --count-red: #ff8a82;
+  --text-2-dark: #a9bac3;
+  --lead-sub: #d5dfe2;
+  --deal-line: #b9802a;
+  --deal-a: #2f2616;
+  --deal-b: #3a2b14;
+  --deal-desc: #e0cfae;
+  --deal-old: #b9ab90;
+  --deal-time: #c9b990;
+  --cell-highlight: #223444;
+  --disabled-text: #8d9ea8;
+  --disabled-bg: #21303d;
+  --toggle-track: #2c3a78;
+  --toggle-edge: #8493d0;
+  --toggle-focus: #7fd0de;
+  --alert-bg: #382a14;
+  --alert-text: #f7cb77;
+  --shift-on-text: #78d99a;
+  --shift-on-bg: #183826;
+  --shift-leave-text: #f5c26b;
+  --shift-leave-bg: #3a2b14;
+  --text-muted: #9fb0ba;
+  --price-accent: #ff9a7d;
+  --warn-accent: #f0b254;
+  --search-hit-bg: #594716;
+  --login-bg: #0e1720;
+  --login-glass: rgba(24, 38, 51, 0.84);
+  --login-hint-text: #b5c4cd;
+  --toast-bg: #213242;
+  --toast-text: #f0f5f7;
+  --toast-success: #6be0a3;
+  --toast-error: #ffa399;
+  --toast-info: #7fd0de;
+  --closed-bg: #26333f;
+  --off-text: #a3b1ba;
+  --leave-line: #5b6b77;
+  --leave-bg: #22303c;
+  --leave-avatar: #566772;
+  --gap-accent: #ff9a92;
+  --gap-fill: #b33a32;
+  --gap-bg: #3b1d1d;
+  --am-line: #4fb6c6;
+  --am-text: #7fd3e0;
+  --am-bg: #14303a;
+  --am-slot: #14303a;
+  --am-badge-text: #9fe0ea;
+  --am-badge-bg: #17404b;
+  --pm-line: #8f93ee;
+  --pm-text: #b4b7ff;
+  --pm-bg: #232647;
+  --pm-slot: #232647;
+  --pm-badge-text: #c5c8ff;
+  --pm-badge-bg: #2e3260;
+  --eve-line: #e0a83c;
+  --eve-text: #f0c06a;
+  --eve-bg: #362914;
+  --eve-slot: #362914;
+  --eve-badge-text: #f7d18a;
+  --eve-badge-bg: #48371a;
+
+  --el-color-primary: var(--rinse-deep);
+  --el-color-primary-light-3: #74cfde;
+  --el-color-primary-light-5: #3a7484;
+  --el-color-primary-light-7: #2c5563;
+  --el-color-primary-light-8: #264553;
+  --el-color-primary-light-9: #18333b;
+  --el-color-primary-dark-2: #3f9fb0;
+  --el-color-success: #58c987;
+  --el-color-success-light-3: #6fd69a;
+  --el-color-success-light-5: #38785d;
+  --el-color-success-light-7: #2b574c;
+  --el-color-success-light-8: #254744;
+  --el-color-success-light-9: #163324;
+  --el-color-success-dark-2: #44ab70;
+  --el-color-warning: #f0b254;
+  --el-color-warning-light-3: #f5c170;
+  --el-color-warning-light-5: #846c44;
+  --el-color-warning-light-7: #59503d;
+  --el-color-warning-light-8: #43423a;
+  --el-color-warning-light-9: #362914;
+  --el-color-warning-dark-2: #d99a3a;
+  --el-color-danger: #f07b72;
+  --el-color-danger-light-3: #f5928a;
+  --el-color-danger-light-5: #845052;
+  --el-color-danger-light-7: #594046;
+  --el-color-danger-light-8: #433740;
+  --el-color-danger-light-9: #3b1d1d;
+  --el-color-danger-dark-2: #d96259;
+  --el-color-info: #9fb0ba;
+  --el-color-info-light-3: #b2c1ca;
+  --el-color-info-light-5: #5c6b76;
+  --el-color-info-light-7: #404f5c;
+  --el-color-info-light-8: #33424e;
+  --el-color-info-light-9: #22303c;
+  --el-color-info-dark-2: #8698a3;
+  --el-color-primary-rgb: 92, 195, 212;
+  --el-color-success-rgb: 88, 201, 135;
+  --el-color-warning-rgb: 240, 178, 84;
+  --el-color-danger-rgb: 240, 123, 114;
+  --el-color-info-rgb: 159, 176, 186;
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--paper);
+  --el-bg-color-overlay: #1e2e3d;
+  --el-fill-color-blank: var(--surface);
+  --el-fill-color: #2a3b4a;
+  --el-fill-color-light: #22323f;
+  --el-fill-color-lighter: #1d2b37;
+  --el-fill-color-extra-light: #1a2733;
+  --el-fill-color-dark: #314455;
+  --el-fill-color-darker: #3a4f61;
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: #cbd7de;
+  --el-text-color-secondary: #a9bac3;
+  --el-text-color-placeholder: #9aabb5;
+  --el-text-color-disabled: #6c7f8a;
+  --el-border-color: #4a6273;
+  --el-border-color-light: #38505f;
+  --el-border-color-lighter: #2b4052;
+  --el-border-color-extra-light: #243544;
+  --el-border-color-dark: #5b7485;
+  --el-border-color-darker: #688291;
+}
+
+/* 深淺色切換的畫圓轉場（ThemeToggle） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* 深色的實心按鈕：品牌深色底配白字。連結、外框按鈕仍用亮色字（--el-color-primary） */
+html.dark .el-button--primary:not(.is-plain, .is-link, .is-text):not(.is-disabled) {
+  --el-button-text-color: #fff;
+  --el-button-bg-color: var(--brand-fill);
+  --el-button-border-color: var(--brand-fill);
+  --el-button-hover-text-color: #fff;
+  --el-button-hover-bg-color: #1d7585;
+  --el-button-hover-border-color: #1d7585;
+  --el-button-active-bg-color: #155f6c;
+  --el-button-active-border-color: #155f6c;
+}
+html.dark .el-button--success:not(.is-plain, .is-link, .is-text):not(.is-disabled) {
+  --el-button-text-color: #fff;
+  --el-button-bg-color: #2b6e49;
+  --el-button-border-color: #2b6e49;
+  --el-button-hover-text-color: #fff;
+  --el-button-hover-bg-color: #317c53;
+  --el-button-hover-border-color: #317c53;
+  --el-button-active-bg-color: #22583a;
+  --el-button-active-border-color: #22583a;
+}
+html.dark .el-button--danger:not(.is-plain, .is-link, .is-text):not(.is-disabled) {
+  --el-button-text-color: #fff;
+  --el-button-bg-color: #a93a32;
+  --el-button-border-color: #a93a32;
+  --el-button-hover-text-color: #fff;
+  --el-button-hover-bg-color: #b8463d;
+  --el-button-hover-border-color: #b8463d;
+  --el-button-active-bg-color: #872e28;
+  --el-button-active-border-color: #872e28;
+}
+/* 其他「色底白字」的地方同樣換深色底：頁碼、選到的日期、單選鈕、勾選框、開關、深色標籤、送出按鈕 */
+html.dark .el-pagination.is-background .el-pager li.is-active,
+html.dark .el-date-table td.current .el-date-table-cell__text,
+html.dark .el-month-table td.current .el-date-table-cell__text,
+html.dark .el-year-table td.current .el-date-table-cell__text {
+  background-color: var(--brand-fill);
+  color: #fff;
+}
+html.dark .el-radio-button {
+  --el-radio-button-checked-bg-color: var(--brand-fill);
+  --el-radio-button-checked-border-color: var(--brand-fill);
+  --el-radio-button-checked-text-color: #fff;
+}
+html.dark .el-checkbox {
+  --el-checkbox-checked-bg-color: var(--brand-fill);
+  --el-checkbox-checked-input-border-color: var(--el-color-primary);
+}
+html.dark .el-switch {
+  --el-switch-on-color: var(--brand-fill);
+}
+html.dark .el-tag--dark.el-tag--danger {
+  --el-tag-bg-color: #a93a32;
+  --el-tag-border-color: #a93a32;
+}
+html.dark .sb .sb__face.sb__face {
+  background: var(--brand-fill);
+}
+html.dark .sb:hover .sb__face.sb__face {
+  background: #1d7585;
+}
+html.dark .sb.sb--success .sb__face.sb__face {
+  background: #2b6e49;
+}
+html.dark .sb.sb--error .sb__face.sb__face {
+  background: #a93a32;
+}
+
+/* 停用的輸入框：實心灰底、淡框，和可輸入的（深底亮框）一眼分得出來 */
+html.dark .el-input.is-disabled,
+html.dark .el-textarea.is-disabled,
+html.dark .el-select__wrapper.is-disabled,
+html.dark .el-input-number.is-disabled {
+  --el-disabled-bg-color: var(--disabled-input-bg);
+  --el-disabled-border-color: var(--disabled-input-border);
+  --el-disabled-text-color: var(--disabled-input-text);
+}
+
+/* 還沒走到的步驟標題，元件預設的淡灰在頁面底色上差一點 */
+html .el-step__title.is-wait,
+html .el-step__head.is-wait {
+  color: var(--text-muted);
+}
+
+/* 日期選擇裡上個月、下個月的日子 */
+html .el-date-table td.prev-month,
+html .el-date-table td.next-month {
+  color: var(--text-muted);
+}
+
+/* ---------- 登入類頁面 ---------- */
+/* 玻璃卡片後面是照片，灰字要比一般頁面深一階才看得清楚 */
+html:not(.dark) .auth-card {
+  --ink-text-secondary: #46525b;
+  --el-text-color-regular: #3c4650;
+  --el-text-color-secondary: #46525b;
+}
+/* 手機上方留一條給右上角的深淺色開關，才不會壓到卡片 */
+@media (max-width: 900px) {
+  html .auth-page.auth-page {
+    box-sizing: border-box;
+    height: auto;
+    min-height: 100vh;
+    padding-top: 60px;
+  }
 }

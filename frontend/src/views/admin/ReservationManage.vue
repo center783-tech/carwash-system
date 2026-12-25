@@ -64,7 +64,7 @@
         </template>
       </el-table-column>
       <el-table-column label="金額" width="80" align="right" sortable="custom" column-key="amount">
-        <template #default="{ row }">{{ row.totalAmount }}</template>
+        <template #default="{ row }">{{ formatAmount(row.totalAmount) }}</template>
       </el-table-column>
       <el-table-column label="狀態／付款" min-width="130" sortable="custom" column-key="status">
         <template #default="{ row }">
@@ -127,7 +127,7 @@
         </div>
         <div class="rcard-main">{{ row.plateNumber }}・{{ row.serviceName }}</div>
         <div class="rcard-sub">
-          {{ row.memberName }}・NT$ {{ row.totalAmount }}・{{ paymentText(row) }}
+          {{ row.memberName }}・NT$ {{ formatAmount(row.totalAmount) }}・{{ paymentText(row) }}
         </div>
         <div class="rcard-sub">
           員工：<span v-if="row.employeeName">{{ row.employeeName }}</span><span v-else class="unassigned">未指派</span>
@@ -180,7 +180,7 @@
             <MarkText :text="`${row.memberName || ''}・${row.plateNumber}・${row.serviceName}`" :words="words" />
           </div>
           <div class="search-item__sub">
-            <MarkText :text="`車位區：${row.zoneName || '無'}・員工：${row.employeeName || '未指派'}・NT$ ${row.totalAmount}・${paymentText(row)}`" :words="words" />
+            <MarkText :text="`車位區：${row.zoneName || '無'}・員工：${row.employeeName || '未指派'}・NT$ ${formatAmount(row.totalAmount)}・${paymentText(row)}`" :words="words" />
           </div>
           <div v-if="row.couponCode || row.remark" class="search-item__sub">
             <MarkText :text="[row.couponCode && `優惠券：${row.couponCode}`, row.remark && `備註：${row.remark}`].filter(Boolean).join('・')" :words="words" />
@@ -218,6 +218,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, nextTick, h } from 'vue'
 import AdminNav from '@/components/AdminNav.vue'
+import { formatAmount } from '@/utils/adminMoney'
 import { useAdminAuthStore } from '@/store/auth'
 import { getAdminBranchId } from '@/utils/branchContext'
 import DateRangeSelects from '@/components/DateRangeSelects.vue'
@@ -443,7 +444,7 @@ const canCollectCash = (row) =>
   row.paymentStatus !== 'PAID' && ['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(row.status)
 
 async function handleCollectCash(row) {
-  await ElMessageBox.confirm(`確認已向會員收取現金 NT$ ${row.totalAmount}？收款後預約會自動確認。`, '現場收款', {
+  await ElMessageBox.confirm(`確認已向會員收取現金 NT$ ${formatAmount(row.totalAmount)}？收款後預約會自動確認。`, '現場收款', {
     confirmButtonText: '已收款',
     cancelButtonText: '取消'
   })
@@ -503,7 +504,7 @@ async function handleComplete(row) {
     })
   }
   if (row.paymentMethod === 'CASH' && row.paymentStatus !== 'PAID') {
-    await ElMessageBox.confirm(`這筆是現場收款，尚未收款。確認已向會員收取現金 NT$ ${row.totalAmount}？收款後將一併標記完成。`, '現場收款', {
+    await ElMessageBox.confirm(`這筆是現場收款，尚未收款。確認已向會員收取現金 NT$ ${formatAmount(row.totalAmount)}？收款後將一併標記完成。`, '現場收款', {
       confirmButtonText: '確認收款並完成',
       cancelButtonText: '取消'
     })
@@ -532,7 +533,7 @@ function searchText(row) {
     orderNoAll(row), row.reservationDate, row.timeSlotStart?.slice(0, 5), row.timeSlotEnd?.slice(0, 5),
     row.memberName, row.plateNumber, row.serviceName, row.zoneName,
     row.employeeName || '未指派', rowStatusText(row), statusText(row.status), paymentText(row),
-    row.totalAmount, row.couponCode, row.remark, row.createdAt?.slice(0, 16).replace('T', ' ')
+    row.totalAmount, formatAmount(row.totalAmount), row.couponCode, row.remark, row.createdAt?.slice(0, 16).replace('T', ' ')
   ].filter((v) => v != null && v !== '').join(' ').toLowerCase()
 }
 
@@ -655,11 +656,14 @@ onMounted(fetchData)
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
 }
-.search-item:hover { background: var(--el-color-primary-light-9); }
+.search-item:hover {
+  --ink-text-secondary: var(--el-color-info); /* 底色變深，小灰字跟著加深才看得清楚 */
+  background: var(--el-color-primary-light-9);
+}
 .search-item__head { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .search-item__line { margin-top: 6px; font-size: 15px; font-weight: 500; }
 .search-item__sub { margin-top: 2px; font-size: 12px; color: var(--ink-text-secondary); }
-.hit { background: #ffe58f; color: inherit; border-radius: 2px; padding: 0 1px; }
+.hit { background: var(--search-hit-bg, #ffe58f); color: inherit; border-radius: 2px; padding: 0 1px; }
 .pager {
   margin-bottom: 12px;
   justify-content: flex-end;

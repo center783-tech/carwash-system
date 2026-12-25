@@ -96,7 +96,7 @@ const current = ref(null)
   transform: scale(1.15);
 }
 .panel__bg--empty {
-  background: linear-gradient(160deg, #11507a 0%, var(--g-deep, #10454f) 100%);
+  background: linear-gradient(160deg, var(--brand-fill) 0%, var(--g-deep, #10454f) 100%);
 }
 .panel--active .panel__bg {
   transform: none;
