@@ -28,7 +28,7 @@
             class="order-comment"
         />
         <p class="order-hint">評價會公開在「顧客評價」頁，只顯示部分會員帳號（例如 me***1），不會顯示姓名與車牌。</p>
-        <el-button type="primary" :loading="submitting" @click="handleSubmitReview">送出評價</el-button>
+        <SubmitButton type="button" :state="submit.state.value" @click="handleSubmitReview">送出評價</SubmitButton>
       </template>
     </el-card>
 
@@ -59,6 +59,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { createReview, listReviewsByMember } from '@/api/review'
 import { getReservation } from '@/api/reservation'
 import { useAuthStore } from '@/store/auth'
+import SubmitButton from '@/components/SubmitButton.vue'
+import { useSubmitState } from '@/composables/useSubmitState'
 
 const RATING_TEXTS = ['很差', '不太好', '普通', '滿意', '非常滿意']
 
@@ -71,7 +73,7 @@ const order = ref(null)
 const orderLoading = ref(false)
 const reviews = ref([])
 const loading = ref(false)
-const submitting = ref(false)
+const submit = useSubmitState()
 const newReview = reactive({ rating: 5, comment: '' })
 const page = ref(0)
 const size = 10
@@ -116,24 +118,21 @@ function goPage(p) {
 }
 
 async function handleSubmitReview() {
-  submitting.value = true
-  try {
-    await createReview({
-      reservationId: reservationId.value,
-      memberId: authStore.userId,
-      rating: newReview.rating,
-      comment: newReview.comment.trim()
-    })
-    ElMessage.success('感謝您的評價')
-    // 這筆評完就收起表單，網址也拿掉 reservationId，重新整理不會再出現
-    reservationId.value = null
-    order.value = null
-    router.replace('/reviews')
-    page.value = 0
-    fetchReviews()
-  } finally {
-    submitting.value = false
-  }
+  if (submit.busy.value) return
+  await submit.run(() => createReview({
+    reservationId: reservationId.value,
+    memberId: authStore.userId,
+    rating: newReview.rating,
+    comment: newReview.comment.trim()
+  }), { keep: true })
+  ElMessage.success('感謝您的評價')
+  await submit.hold()
+  // 這筆評完就收起表單，網址也拿掉 reservationId，重新整理不會再出現
+  reservationId.value = null
+  order.value = null
+  router.replace('/reviews')
+  page.value = 0
+  fetchReviews()
 }
 
 onMounted(() => {
@@ -156,7 +155,7 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 .title-row a {
-  color: var(--rinse);
+  color: var(--el-color-primary);
 }
 .order-card {
   margin-bottom: 16px;

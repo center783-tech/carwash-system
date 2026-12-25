@@ -151,7 +151,7 @@ async function saveReason(row) {
 }
 
 async function handleDelete(row) {
-  await ElMessageBox.confirm(`確定取消 ${row.closedDate} 的休息日嗎？`, '取消休息日', { type: 'warning' })
+  await ElMessageBox.confirm(`確定取消 ${row.closedDate} 的休息日嗎？`, '取消休息日', { type: 'warning', confirmButtonType: 'danger' })
   await deleteClosedDate(row.id)
   ElMessage.success('已取消休息日')
   fetchDates()

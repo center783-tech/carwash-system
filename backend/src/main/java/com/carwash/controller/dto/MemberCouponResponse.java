@@ -20,6 +20,8 @@ public class MemberCouponResponse {
     private DiscountType discountType;
     private BigDecimal discountValue;
     private BigDecimal minAmount;
+    /** 生效日；還沒到之前會員頁顯示「尚未開始」。這個欄位是後來加的，舊版前端會忽略 */
+    private LocalDate startDate;
     private LocalDate endDate;
     private Integer isUsed;
     private LocalDateTime usedAt;
@@ -38,6 +40,7 @@ public class MemberCouponResponse {
                 mc.getCoupon().getDiscountType(),
                 mc.getCoupon().getDiscountValue(),
                 mc.getCoupon().getMinAmount(),
+                mc.getCoupon().getStartDate(),
                 mc.getCoupon().getEndDate(),
                 mc.getIsUsed(),
                 mc.getUsedAt(),

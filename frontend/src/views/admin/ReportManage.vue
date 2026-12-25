@@ -393,22 +393,22 @@ onMounted(fetchReport)
   flex-direction: column;
   gap: 4px;
   padding: 18px 20px;
-  background: #fff;
+  background: var(--surface, #fff);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }
 .kpi--hero {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+  background: var(--panel-dark-bg);
+  border-color: var(--panel-dark-bg);
+  color: var(--chrome-text);
 }
 .kpi__label {
   font-size: 13px;
   color: var(--ink-text-secondary);
 }
 .kpi--hero .kpi__label {
-  color: #b7c4c9;
+  color: var(--on-ink-muted, #b7c4c9);
 }
 .kpi__hero {
   /* 全頁唯一的主數字 */
@@ -428,16 +428,16 @@ onMounted(fetchReport)
 }
 .kpi__delta {
   font-size: 14px;
-  color: #b7c4c9;
+  color: var(--on-ink-muted, #b7c4c9);
 }
 .kpi__delta small {
-  color: #8fa2aa;
+  color: var(--on-ink-subtle, #8fa2aa);
 }
 .kpi__delta.is-up {
-  color: #7fd9a6;
+  color: var(--on-ink-up-soft, #7fd9a6);
 }
 .kpi__delta.is-down {
-  color: #ff9d94;
+  color: var(--on-ink-down-soft, #ff9d94);
 }
 
 .resv {
@@ -474,7 +474,7 @@ onMounted(fetchReport)
   flex-direction: column;
   gap: 4px;
   padding: 16px 20px;
-  background: #fff;
+  background: var(--surface, #fff);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
@@ -505,7 +505,7 @@ onMounted(fetchReport)
   background: var(--ink);
 }
 .source--WALK_IN .source__fill {
-  background: #e8a33d;
+  background: var(--wax);
 }
 @media (max-width: 600px) {
   .sources {
@@ -515,7 +515,7 @@ onMounted(fetchReport)
 
 /* ---------- 卡片 ---------- */
 .card {
-  background: #fff;
+  background: var(--surface, #fff);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
@@ -633,17 +633,17 @@ onMounted(fetchReport)
   gap: 2px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--panel-dark-bg);
+  color: var(--chrome-text);
   font-size: 12px;
   white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(20, 32, 43, 0.25);
+  box-shadow: var(--shadow-chart-tip, 0 6px 18px rgba(20, 32, 43, 0.25));
 }
 .tip strong {
   font-size: 15px;
 }
 .tip span {
-  color: #b7c4c9;
+  color: var(--on-ink-muted, #b7c4c9);
 }
 
 /* ---------- 橫條排行 ---------- */

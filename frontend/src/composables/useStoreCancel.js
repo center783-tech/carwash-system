@@ -1,5 +1,6 @@
 import { ref, h } from 'vue'
 import { cancelReservation, getReservation } from '@/api/reservation'
+import { formatAmount } from '@/utils/adminMoney'
 
 // 後台（店家）取消預約。能不能取消、會不會自動退款都以後端為準：
 // 退款金額由後端依付款單算好（autoRefundAmount、manualRefundAmount），這裡只負責文字與流程
@@ -14,8 +15,8 @@ export const canStoreCancel = (role, row) =>
 /** 取消後款項怎麼處理；沒收過款回傳空陣列 */
 export function refundNotes(r) {
   const notes = []
-  if (r.autoRefundAmount > 0) notes.push(`已線上付款 NT$ ${r.autoRefundAmount}，取消後會自動退款給客人。`)
-  if (r.manualRefundAmount > 0) notes.push(`已收款 NT$ ${r.manualRefundAmount}，系統不會自動退款，需由店家自行退款給客人。`)
+  if (r.autoRefundAmount > 0) notes.push(`已線上付款 NT$ ${formatAmount(r.autoRefundAmount)}，取消後會自動退款給客人。`)
+  if (r.manualRefundAmount > 0) notes.push(`已收款 NT$ ${formatAmount(r.manualRefundAmount)}，系統不會自動退款，需由店家自行退款給客人。`)
   return notes
 }
 
@@ -25,7 +26,7 @@ export function cancelDialogLines(r) {
     `客人：${r.memberName}`,
     `時段：${r.reservationDate} ${time}`,
     `車牌：${r.plateNumber}`,
-    `金額：NT$ ${r.totalAmount}`,
+    `金額：NT$ ${formatAmount(r.totalAmount)}`,
     ...refundNotes(r),
     '取消後會寄信通知客人（客人沒有留 Email 就不會寄），且無法復原。'
   ]
@@ -38,13 +39,13 @@ export function cancelDialogLines(r) {
 export function paymentChangeNotes(before, after) {
   const notes = []
   if ((after?.manualRefundAmount || 0) > (before.manualRefundAmount || 0)) {
-    notes.push(`已收款 NT$ ${after.manualRefundAmount}，系統不會自動退款，請由店家退款給客人。`)
+    notes.push(`已收款 NT$ ${formatAmount(after.manualRefundAmount)}，系統不會自動退款，請由店家退款給客人。`)
   }
   if (after?.paymentStatus === 'REFUNDED' && before.paymentStatus !== 'REFUNDED' && !(before.autoRefundAmount > 0)) {
     notes.push('客人在確認期間完成線上付款，系統已自動退款。')
   }
   if (after?.autoRefundAmount > 0) {
-    notes.push(`線上付款 NT$ ${after.autoRefundAmount} 尚未退款，請到金流後台確認。`)
+    notes.push(`線上付款 NT$ ${formatAmount(after.autoRefundAmount)} 尚未退款，請到金流後台確認。`)
   }
   return notes
 }
@@ -99,7 +100,7 @@ export function useStoreCancel({ onCancelled, onRowReloaded }) {
     }
     try {
       await ElMessageBox.confirm(toMessage(cancelDialogLines(current)), '取消預約', {
-        type: 'warning', confirmButtonText: '確定取消預約', cancelButtonText: '返回'
+        type: 'warning', confirmButtonText: '確定取消預約', confirmButtonType: 'danger', cancelButtonText: '返回'
       })
     } catch {
       onRowReloaded(current)

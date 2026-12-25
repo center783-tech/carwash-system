@@ -1,5 +1,6 @@
 import router from '@/router'
 import { getMember } from '@/api/member'
+import { showToast } from '@/utils/toast'
 
 // 手機：09 開頭共 10 碼；空白、橫線、括號先去掉（後端 MemberServiceImpl.normalizePhone 也是同樣規則）
 export const normalizePhone = (v) => (v || '').replace(/[\s\-()]/g, '')
@@ -14,15 +15,12 @@ export async function remindMissingPhone(userId) {
   try {
     const member = await getMember(userId)
     if (member?.phone) return
-    const n = ElNotification({
+    showToast({
       title: '請補填聯絡手機',
       message: '預約前需要填寫手機，店家才能在需要時聯絡您。點這裡前往個人資料填寫。',
       type: 'warning',
       duration: 10000,
-      onClick: () => {
-        n.close()
-        router.push('/profile')
-      }
+      onClick: () => router.push('/profile')
     })
   } catch {
     // 提醒失敗不影響登入

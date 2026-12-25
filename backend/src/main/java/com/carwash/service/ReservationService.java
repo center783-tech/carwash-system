@@ -59,6 +59,9 @@ public interface ReservationService {
     /** 只列出指定狀態的預約；statuses 為空代表不篩選 */
     Page<Reservation> listByMember(Long memberId, java.util.List<com.carwash.constant.ReservationStatus> statuses, Pageable pageable);
 
+    /** 會員自己看的列表：等付款的跨頁排在最前面，同組內最近的在前；statuses 為空代表不篩選，pageable 的排序不採用 */
+    Page<Reservation> listForMember(Long memberId, java.util.List<com.carwash.constant.ReservationStatus> statuses, Pageable pageable);
+
     /** branchId 為 null 查全部分店（只有總部會傳 null） */
     List<Reservation> listByDate(Long branchId, LocalDate date);
 

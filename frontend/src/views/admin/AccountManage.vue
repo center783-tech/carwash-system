@@ -154,7 +154,7 @@ async function handleSave() {
 
 async function toggleStatus(row) {
   const next = row.status === 1 ? 0 : 1
-  await ElMessageBox.confirm(`確定要${next === 1 ? '啟用' : '停用'}帳號「${row.username}」嗎？`, '確認', { type: 'warning' })
+  await ElMessageBox.confirm(`確定要${next === 1 ? '啟用' : '停用'}帳號「${row.username}」嗎？`, '確認', { type: 'warning', confirmButtonType: next === 1 ? 'primary' : 'danger' })
   await updateAccountStatus(row.id, next)
   ElMessage.success('已更新')
   await fetchAccounts()
@@ -163,7 +163,7 @@ async function toggleStatus(row) {
 async function resetTotp(row) {
   await ElMessageBox.confirm(
     `確定要重置帳號「${row.username}」的兩步驟驗證嗎？重置後對方只用帳密就能登入，需要重新設定。請先確認是本人手機遺失。`,
-    '重置兩步驟驗證', { type: 'warning' })
+    '重置兩步驟驗證', { type: 'warning', confirmButtonType: 'danger' })
   await resetAccountTotp(row.id)
   ElMessage.success('已重置')
   await fetchAccounts()

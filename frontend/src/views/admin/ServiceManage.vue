@@ -38,10 +38,10 @@
       <el-table-column label="價格" width="150">
         <template #default="{ row }">
           <template v-if="row.bundle && row.originalPrice">
-            <span class="price-old">NT$ {{ row.originalPrice }}</span>
-            <strong class="price-now">NT$ {{ row.price }}</strong>
+            <span class="price-old">NT$ {{ formatAmount(row.originalPrice) }}</span>
+            <strong class="price-now">NT$ {{ formatAmount(row.price) }}</strong>
           </template>
-          <template v-else>NT$ {{ row.price }}</template>
+          <template v-else>NT$ {{ formatAmount(row.price) }}</template>
         </template>
       </el-table-column>
       <el-table-column prop="durationMinutes" label="時長(分)" width="90" />
@@ -84,7 +84,7 @@
             <el-option
               v-for="s in singleServices"
               :key="s.id"
-              :label="`${s.name}（NT$${s.price}・${s.durationMinutes}分）`"
+              :label="`${s.name}（NT$${formatAmount(s.price)}・${s.durationMinutes}分）`"
               :value="s.id"
             />
           </el-select>
@@ -100,8 +100,8 @@
 
         <el-form-item v-if="form.bundle" label="試算">
           <div class="bundle-calc">
-            <span>原價 NT$ {{ bundleOriginal }}</span>
-            <span v-if="bundleSaving > 0" class="save">會員省 NT$ {{ bundleSaving }}</span>
+            <span>原價 NT$ {{ formatAmount(bundleOriginal) }}</span>
+            <span v-if="bundleSaving > 0" class="save">會員省 NT$ {{ formatAmount(bundleSaving) }}</span>
             <span v-else-if="bundleOriginal > 0" class="warn">優惠價未低於原價，會員看不到優惠</span>
           </div>
         </el-form-item>
@@ -129,6 +129,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import AdminNav from '@/components/AdminNav.vue'
+import { formatAmount } from '@/utils/adminMoney'
 import { listAllServices, createService, updateService } from '@/api/service'
 import { listAllBranches, copyServices } from '@/api/branch'
 import { useAdminAuthStore } from '@/store/auth'
@@ -334,16 +335,16 @@ async function copyFromOtherBranch() {
 .bundle-contents {
   margin-top: 4px;
   font-size: 12px;
-  color: #909399;
+  color: var(--text-muted, #909399);
 }
 .price-old {
   text-decoration: line-through;
-  color: #909399;
+  color: var(--text-muted, #909399);
   margin-right: 6px;
   font-size: 12px;
 }
 .price-now {
-  color: #e6522c;
+  color: var(--price-accent, #e6522c);
 }
 .bundle-calc {
   display: flex;
@@ -351,15 +352,15 @@ async function copyFromOtherBranch() {
   align-items: center;
 }
 .bundle-calc .save {
-  color: #e6522c;
+  color: var(--price-accent, #e6522c);
   font-weight: 600;
 }
 .bundle-calc .warn {
-  color: #e6a23c;
+  color: var(--warn-accent, #e6a23c);
 }
 .hint {
   margin-left: 6px;
   font-size: 12px;
-  color: #909399;
+  color: var(--text-muted, #909399);
 }
 </style>

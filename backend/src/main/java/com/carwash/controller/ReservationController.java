@@ -159,12 +159,15 @@ public class ReservationController {
                                                                 @RequestParam(required = false) List<ReservationStatus> statuses,
                                                                 @AuthenticationPrincipal UserPrincipal principal) {
         memberAccess.requireSelfOrStaff(memberId, principal);
-        Page<ReservationResponse> result = reservationService
-                .listByMember(memberId, statuses, PageRequest.of(page, size,
+        // 會員看自己的：等付款的排最前面；後台查同一支 API 維持日期新的在前
+        Page<Reservation> found = AccessGuard.isStaff(principal)
+                ? reservationService.listByMember(memberId, statuses, PageRequest.of(page, size,
                         org.springframework.data.domain.Sort.by(
                                 org.springframework.data.domain.Sort.Order.desc("reservationDate"),
                                 org.springframework.data.domain.Sort.Order.desc("timeSlotStart"),
                                 org.springframework.data.domain.Sort.Order.desc("id"))))
+                : reservationService.listForMember(memberId, statuses, PageRequest.of(page, size));
+        Page<ReservationResponse> result = found
                 .map(r -> {
                     ReservationResponse response = respond(r, principal);
                     response.setSelfCancelClosed(reservationService.isSelfCancelClosed(r));

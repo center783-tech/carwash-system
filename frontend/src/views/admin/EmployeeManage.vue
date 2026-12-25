@@ -275,7 +275,8 @@ async function toggleStatus(row) {
   const enabling = row.status !== 1
   if (!enabling) {
     await ElMessageBox.confirm(`停用後「${row.name}」將不會出現在可指派清單，且他所有已排的班會全部刪除（重新啟用也不會恢復），既有預約不受影響。確定停用嗎？`, '停用員工', {
-      type: 'warning'
+      type: 'warning',
+      confirmButtonType: 'danger'
     })
   }
   await updateEmployeeStatus(row.id, enabling ? 1 : 0)
@@ -488,7 +489,7 @@ async function handleCancelLeave(s) {
 }
 
 async function handleDeleteSchedule(s) {
-  await ElMessageBox.confirm(`確定刪除 ${s.workDate} 的排班嗎？`, '刪除排班', { type: 'warning' })
+  await ElMessageBox.confirm(`確定刪除 ${s.workDate} 的排班嗎？`, '刪除排班', { type: 'warning', confirmButtonType: 'danger' })
   await deleteSchedule(scheduleEmployee.value.id, s.id)
   ElMessage.success('排班已刪除')
   fetchSchedules()
@@ -545,7 +546,7 @@ onMounted(fetchData)
   text-align: left;
   cursor: pointer;
   color: var(--ink);
-  background: #fff;
+  background: var(--surface, #fff);
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
 }
@@ -583,7 +584,7 @@ onMounted(fetchData)
   font: inherit;
   color: var(--ink);
   cursor: pointer;
-  background: #fff;
+  background: var(--surface, #fff);
   border: 1.5px solid var(--paper-dim);
   border-radius: 8px;
 }
@@ -623,7 +624,7 @@ onMounted(fetchData)
   border: 1px solid var(--paper-dim);
   border-radius: 8px;
   overflow: hidden;
-  background: #fff;
+  background: var(--surface, #fff);
 }
 .week-grid__head,
 .week-grid__row {
@@ -639,7 +640,7 @@ onMounted(fetchData)
   font-size: 13px;
   text-align: center;
   color: var(--el-text-color-secondary);
-  background: #f3f4f5;
+  background: var(--surface-muted, #f3f4f5);
 }
 .week-grid__row {
   border-top: 1px solid var(--paper-dim);
@@ -671,16 +672,16 @@ onMounted(fetchData)
   border-radius: 6px;
 }
 .cell--on {
-  color: #1d7a3c;
-  background: #e3f4e8;
+  color: var(--shift-on-text, #1d7a3c);
+  background: var(--shift-on-bg, #e3f4e8);
 }
 .cell--leave {
-  color: #a8650a;
-  background: #fff1d6;
+  color: var(--shift-leave-text, #a8650a);
+  background: var(--shift-leave-bg, #fff1d6);
 }
 .cell--empty {
   color: var(--el-text-color-secondary);
-  background: #f3f4f5;
+  background: var(--surface-muted, #f3f4f5);
 }
 .cell--empty:disabled {
   cursor: default;

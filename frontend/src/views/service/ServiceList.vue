@@ -11,14 +11,14 @@
       <div class="deals__title"><span class="deals__fire">組合優惠</span><small>多項一起做，比單點更划算</small></div>
       <div class="deals__grid">
         <div v-for="b in bundles" :key="b.id" class="deal">
-          <div v-if="saving(b) > 0" class="deal__ribbon">省 NT$ {{ saving(b) }}</div>
+          <div v-if="saving(b) > 0" class="deal__ribbon">省 {{ money(saving(b)) }}</div>
           <h3>{{ b.name }}</h3>
           <div class="deal__items"><span v-for="n in childNames(b)" :key="n" class="deal__chip">{{ n }}</span></div>
           <p v-if="b.description" class="deal__desc">{{ b.description }}</p>
           <div class="deal__bottom">
             <div class="deal__prices">
-              <span v-if="b.originalPrice" class="deal__old">NT$ {{ b.originalPrice }}</span>
-              <span class="deal__now">NT$ {{ b.price }}</span>
+              <span v-if="b.originalPrice" class="deal__old">{{ money(b.originalPrice) }}</span>
+              <span class="deal__now">{{ money(b.price) }}</span>
               <span class="deal__time">約 {{ b.durationMinutes }} 分鐘</span>
             </div>
             <el-button type="warning" round @click="goReserve(b.id)">立即預約</el-button>
@@ -43,7 +43,7 @@
         <h3>{{ item.name }}</h3>
         <p class="description">{{ item.description }}</p>
         <div class="service-card__meta">
-          <span class="price-tag">NT$ {{ item.price }}</span>
+          <span class="price-tag">{{ money(item.price) }}</span>
           <span class="duration">約 {{ item.durationMinutes }} 分鐘</span>
         </div>
         <el-button type="primary" round style="width: 100%" @click="goReserve(item.id)">
@@ -57,6 +57,7 @@
 </template>
 
 <script setup>
+import { money } from '@/utils/reservationView'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { listServices } from '@/api/service'
@@ -110,10 +111,10 @@ onMounted(fetchServices)
   margin-bottom: 24px;
   padding: 28px 28px 24px;
   border-radius: var(--radius-md);
-  color: var(--paper);
+  color: var(--chrome-text);
   background:
     radial-gradient(500px 200px at 100% 0%, rgba(63, 179, 194, 0.35), transparent 60%),
-    var(--ink);
+    var(--panel-dark-bg);
   overflow: hidden;
 }
 .page-header::after {
@@ -141,7 +142,7 @@ onMounted(fetchServices)
 }
 .page-header p {
   margin: 0;
-  color: #b7c4c9;
+  color: var(--lead-sub, #b7c4c9);
 }
 .filter {
   margin-bottom: 24px;
@@ -248,22 +249,22 @@ onMounted(fetchServices)
 .deals__fire {
   font-size: 22px;
   font-weight: 800;
-  color: #e6522c;
+  color: var(--price-accent);
 }
 .deals__title small {
   color: var(--ink-text-secondary);
 }
 .deals__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 20px;
 }
 .deal {
   position: relative;
   padding: 22px 20px 18px;
   border-radius: var(--radius-md);
-  border: 2px solid #f0a53a;
-  background: linear-gradient(135deg, #fff7e8, #ffeccc);
+  border: 2px solid var(--deal-line, #f0a53a);
+  background: linear-gradient(135deg, var(--deal-a, #fff7e8), var(--deal-b, #ffeccc));
   box-shadow: 0 8px 24px rgba(230, 82, 44, 0.15);
 }
 .deal__ribbon {
@@ -272,7 +273,7 @@ onMounted(fetchServices)
   right: 16px;
   padding: 6px 12px 8px;
   border-radius: 0 0 10px 10px;
-  background: #e6522c;
+  background: #c2410c;
   color: #fff;
   font-weight: 700;
   font-size: 14px;
@@ -280,7 +281,7 @@ onMounted(fetchServices)
 .deal h3 {
   margin: 0 70px 10px 0;
   font-size: 19px;
-  color: #14202b;
+  color: var(--ink);
 }
 .deal__items {
   display: flex;
@@ -291,15 +292,15 @@ onMounted(fetchServices)
 .deal__chip {
   padding: 2px 10px;
   border-radius: 999px;
-  background: #fff;
-  border: 1px solid #f0a53a;
-  color: #8a5a00;
+  background: var(--surface);
+  border: 1px solid var(--deal-line, #f0a53a);
+  color: var(--alert-text);
   font-size: 13px;
 }
 .deal__desc {
   margin: 0 0 10px;
   font-size: 14px;
-  color: #5a4a2a;
+  color: var(--deal-desc, #5a4a2a);
 }
 .deal__bottom {
   display: flex;
@@ -313,18 +314,18 @@ onMounted(fetchServices)
 }
 .deal__old {
   text-decoration: line-through;
-  color: #909399;
+  color: var(--deal-old, #6b6e74);
   font-size: 14px;
 }
 .deal__now {
   font-size: 28px;
   font-weight: 800;
-  color: #e6522c;
+  color: var(--price-accent);
   line-height: 1.1;
 }
 .deal__time {
   font-size: 12px;
-  color: #8a7a5a;
+  color: var(--deal-time, #6f6144);
 }
 
 @media (prefers-reduced-motion: reduce) {

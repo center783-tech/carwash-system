@@ -22,6 +22,8 @@ import org.springframework.mail.MailException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -99,9 +101,6 @@ public class CouponController {
         }
         String name = member.getRealName() != null && !member.getRealName().isBlank()
                 ? member.getRealName() : member.getUsername();
-        String discount = coupon.getDiscountType() == DiscountType.FIXED
-                ? "折抵 NT$" + coupon.getDiscountValue().stripTrailingZeros().toPlainString()
-                : coupon.getDiscountValue().stripTrailingZeros().toPlainString() + "% 折扣";
         boolean hasThreshold = coupon.getMinAmount() != null && coupon.getMinAmount().signum() > 0;
         String threshold = hasThreshold
                 ? "最低消費 NT$" + coupon.getMinAmount().stripTrailingZeros().toPlainString() : "無最低消費";
@@ -109,7 +108,7 @@ public class CouponController {
             mailService.sendEmail(member.getEmail(), "【洗車預約系統】您收到一張優惠券",
                     name + " 您好，\n\n我們為您發放了一張優惠券：\n\n"
                             + "優惠券代碼：" + coupon.getCode() + "\n"
-                            + "優惠內容：" + discount + "\n"
+                            + "優惠內容：" + discountText(coupon) + "\n"
                             + "使用門檻：" + threshold + "\n"
                             + "有效期限：" + coupon.getEndDate() + "\n\n"
                             + "登入後在「我的優惠券」即可查看，預約時選擇使用，也可以到店出示。\n\n"
@@ -120,6 +119,19 @@ public class CouponController {
             log.warn("Coupon notification mail failed. memberId={}, couponId={}", member.getId(), coupon.getId(), e);
             return false;
         }
+    }
+
+    /** 折扣文字，寫法和前端 utils/coupon.js 一致：85 → 85 折、90 → 9 折、折 NT$100 */
+    static String discountText(Coupon coupon) {
+        BigDecimal value = coupon.getDiscountValue();
+        if (coupon.getDiscountType() == DiscountType.FIXED) {
+            return "折 NT$" + new DecimalFormat("#,##0.##").format(value);
+        }
+        if (value.compareTo(BigDecimal.valueOf(100)) >= 0) {
+            return "不打折";
+        }
+        boolean twoDigits = value.stripTrailingZeros().scale() == 0 && value.compareTo(BigDecimal.TEN) > 0;
+        return (twoDigits ? value : value.movePointLeft(1)).stripTrailingZeros().toPlainString() + " 折";
     }
 
     /** 會員到店出示優惠券：開始 10 分鐘倒數，時間到自動變成已使用 */

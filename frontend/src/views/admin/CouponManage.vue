@@ -10,13 +10,11 @@
     <el-table :data="coupons" v-loading="loading">
       <el-table-column prop="code" label="代碼" />
       <el-table-column label="折扣">
-        <template #default="{ row }">
-          {{ row.discountType === 'FIXED' ? `折抵 NT$${row.discountValue}` : `${row.discountValue}% 折扣` }}
-        </template>
+        <template #default="{ row }">{{ discountText(row) }}</template>
       </el-table-column>
       <el-table-column label="最低消費">
         <template #default="{ row }">
-          {{ row.minAmount > 0 ? `NT$${row.minAmount}` : '無門檻' }}
+          {{ row.minAmount > 0 ? formatMoney(row.minAmount) : '沒有最低消費' }}
         </template>
       </el-table-column>
       <el-table-column prop="startDate" label="生效日" />
@@ -34,17 +32,20 @@
         <el-form-item label="代碼"><el-input v-model="form.code" /></el-form-item>
         <el-form-item label="折扣類型">
           <el-select v-model="form.discountType">
-            <el-option label="定額折抵" value="FIXED" />
-            <el-option label="百分比折扣" value="PERCENTAGE" />
+            <el-option label="折金額（例如折 NT$100）" value="FIXED" />
+            <el-option label="打折（例如 9 折）" value="PERCENTAGE" />
           </el-select>
         </el-form-item>
-        <el-form-item label="折扣數值">
-          <el-input-number v-model="form.discountValue" :min="0" />
-          <span class="hint">定額請輸入金額；百分比請輸入 1~100（例如 90 代表 9 折）</span>
+        <el-form-item :label="isPercent ? '打幾折' : '折多少錢'">
+          <el-input-number v-model="form.discountValue" :min="0" :max="isPercent ? 100 : undefined" aria-describedby="discount-hint" />
+          <div id="discount-hint" class="hint discount-hint">
+            {{ isPercent ? '輸入 90 代表 9 折，輸入 85 代表 85 折。' : '輸入要折的金額，例如 100 代表折 NT$100。' }}
+            <strong v-if="form.discountValue > 0">會員會看到：{{ discountText(form) }}</strong>
+          </div>
         </el-form-item>
         <el-form-item label="最低消費"><el-input-number v-model="form.minAmount" :min="0" /></el-form-item>
-        <el-form-item label="生效日期"><el-date-picker v-model="form.startDate" type="date" :editable="false" /></el-form-item>
-        <el-form-item label="到期日期"><el-date-picker v-model="form.endDate" type="date" :editable="false" /></el-form-item>
+        <el-form-item label="生效日期"><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" :editable="false" /></el-form-item>
+        <el-form-item label="到期日期"><el-date-picker v-model="form.endDate" type="date" value-format="YYYY-MM-DD" :editable="false" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -54,6 +55,11 @@
 
     <!-- 發放給會員：先列出 10 筆，點選後一次發放 -->
     <el-dialog v-model="issueDialogVisible" title="發放給會員" width="640px">
+      <p v-if="issuingCoupon" class="issuing">
+        正在發放 <strong>{{ issuingCoupon.code }}</strong>
+        <strong class="issuing__value">{{ discountText(issuingCoupon) }}</strong>
+        <span class="issuing__terms">{{ minAmountText(issuingCoupon) }}・到 {{ formatDate(issuingCoupon.endDate) }}</span>
+      </p>
       <el-input
           v-model="keyword"
           placeholder="搜尋姓名、電話、Email"
@@ -101,9 +107,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import AdminNav from '@/components/AdminNav.vue'
 import { listActiveCoupons, createCoupon, listMembersForAdmin, issueCouponToMembers } from '@/api/coupon'
+import { discountText, formatDate, formatMoney, minAmountText } from '@/utils/coupon'
 
 const coupons = ref([])
 const loading = ref(false)
@@ -111,7 +118,7 @@ const saving = ref(false)
 const issuing = ref(false)
 const dialogVisible = ref(false)
 const issueDialogVisible = ref(false)
-const currentCouponId = ref(null)
+const issuingCoupon = ref(null)
 const keyword = ref('')
 const members = ref([])
 const memberTotal = ref(0)
@@ -124,9 +131,7 @@ const form = reactive({
   code: '', discountType: 'FIXED', discountValue: 0, minAmount: 0, startDate: null, endDate: null
 })
 
-function formatDate(date) {
-  return date ? new Date(date).toISOString().slice(0, 10) : null
-}
+const isPercent = computed(() => form.discountType === 'PERCENTAGE')
 
 async function fetchCoupons() {
   loading.value = true
@@ -140,7 +145,7 @@ async function fetchCoupons() {
 async function handleCreate() {
   saving.value = true
   try {
-    await createCoupon({ ...form, startDate: formatDate(form.startDate), endDate: formatDate(form.endDate) })
+    await createCoupon({ ...form })
     ElMessage.success('優惠券建立成功')
     dialogVisible.value = false
     fetchCoupons()
@@ -150,7 +155,7 @@ async function handleCreate() {
 }
 
 function openIssueDialog(row) {
-  currentCouponId.value = row.id
+  issuingCoupon.value = row
   keyword.value = ''
   selected.clear()
   issueDialogVisible.value = true
@@ -189,7 +194,7 @@ function toggleMember(m) {
 async function handleIssue() {
   issuing.value = true
   try {
-    const result = await issueCouponToMembers(currentCouponId.value, [...selected])
+    const result = await issueCouponToMembers(issuingCoupon.value.id, [...selected])
     if (result.emailFailed === 0) {
       ElMessage.success(`已發放給 ${result.issued} 位會員，並寄送通知信`)
     } else {
@@ -215,6 +220,29 @@ onMounted(fetchCoupons)
   justify-content: space-between;
   align-items: center;
 }
+.el-button {
+  min-height: 44px;
+}
+.issuing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-dim);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.issuing__value {
+  font-size: 18px;
+  color: var(--rinse-deep);
+}
+.issuing__terms {
+  font-size: 13px;
+  color: var(--el-color-info);
+}
 .member-list {
   margin-top: 12px;
   min-height: 80px;
@@ -233,10 +261,11 @@ onMounted(fetchCoupons)
   text-align: left;
   border: 1px solid var(--paper-dim);
   border-radius: var(--radius-md);
-  background: #fff;
+  background: var(--surface, #fff);
 }
 /* 選取狀態只用邊框與背景表示（不顯示打勾） */
 .member-row--on {
+  --ink-text-secondary: var(--el-color-info); /* 底色變深，小灰字跟著加深才看得清楚 */
   border-color: var(--rinse);
   background: var(--el-color-primary-light-9);
   box-shadow: inset 0 0 0 1px var(--rinse);
@@ -264,6 +293,15 @@ onMounted(fetchCoupons)
   margin-right: 12px;
   font-size: 13px;
   color: var(--ink-text-secondary);
+}
+.hint.discount-hint {
+  width: 100%;
+  color: var(--el-color-info);
+  margin-top: 4px;
+  line-height: 1.6;
+}
+.discount-hint strong {
+  color: var(--ink);
 }
 .hint {
   display: block;

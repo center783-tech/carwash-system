@@ -49,7 +49,11 @@ function openDialog(row) {
 }
 
 async function handleDelete(vehicleId) {
-  await ElMessageBox.confirm('確定要刪除這輛車嗎？', '刪除車輛', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm('確定要刪除這輛車嗎？', '刪除車輛', { type: 'warning', confirmButtonType: 'danger' })
+  } catch {
+    return
+  }
   await deleteVehicle(authStore.userId, vehicleId)
   ElMessage.success('已刪除')
   fetchVehicles()

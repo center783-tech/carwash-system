@@ -99,10 +99,10 @@ onMounted(async () => {
   margin-bottom: 20px;
   padding: 28px 28px 24px;
   border-radius: var(--radius-md);
-  color: var(--paper);
+  color: var(--chrome-text);
   background:
     radial-gradient(500px 200px at 100% 0%, rgba(63, 179, 194, 0.35), transparent 60%),
-    var(--ink);
+    var(--panel-dark-bg);
 }
 .eyebrow {
   display: block;
@@ -126,7 +126,7 @@ onMounted(async () => {
   flex-wrap: wrap;
   margin-bottom: 20px;
   padding: 20px;
-  background: #fff;
+  background: var(--surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }
@@ -198,7 +198,7 @@ onMounted(async () => {
 }
 .review {
   padding: 16px 20px;
-  background: #fff;
+  background: var(--surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
 }

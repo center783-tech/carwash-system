@@ -393,6 +393,37 @@ class ReservationServiceImplTest {
         assertThat(result.getTotalAmount()).isEqualByComparingTo("270.0"); // 300 * 0.9
     }
 
+    private MemberCoupon fixedCouponStarting(LocalDate startDate) {
+        Coupon coupon = Coupon.builder().id(5L).discountType(DiscountType.FIXED)
+                .discountValue(BigDecimal.TEN).minAmount(BigDecimal.ZERO)
+                .startDate(startDate).endDate(LocalDate.now().plusDays(30)).status(1).build();
+        MemberCoupon memberCoupon = MemberCoupon.builder().id(15L).member(member).coupon(coupon).isUsed(0).build();
+        when(memberCouponRepository.findById(15L)).thenReturn(Optional.of(memberCoupon));
+        return memberCoupon;
+    }
+
+    @Test
+    void createReservation_couponNotStarted_throwsAndDoesNotUseCoupon() {
+        fixedCouponStarting(LocalDate.now().plusDays(1));
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 15L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("尚未生效");
+
+        verify(memberCouponRepository, never()).markUsedIfAvailable(anyLong(), any());
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void createReservation_couponStartsToday_canBeUsed() {
+        fixedCouponStarting(LocalDate.now());
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        reservationService.createReservation(1L, 1L, java.util.List.of(1L), null, 1L, date, startTime, 15L, null);
+
+        verify(memberCouponRepository).markUsedIfAvailable(eq(15L), any());
+    }
+
     @Test
     void createReservation_usedCoupon_throwsBusinessException() {
         Coupon coupon = Coupon.builder().id(3L).discountType(DiscountType.FIXED)

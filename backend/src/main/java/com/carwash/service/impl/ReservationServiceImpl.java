@@ -19,6 +19,7 @@ import com.carwash.service.ReservationService;
 import com.carwash.service.StoreCancelOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -157,6 +158,10 @@ public class ReservationServiceImpl implements ReservationService {
             Coupon coupon = memberCoupon.getCoupon();
             if (coupon.getStatus() == 0 || coupon.getEndDate().isBefore(LocalDate.now())) {
                 throw new BusinessException("優惠券已失效");
+            }
+            // 開始日當天就能使用；和上面的過期檢查用同一個「今天」（程式啟動時已固定為台北時區）
+            if (coupon.getStartDate() != null && coupon.getStartDate().isAfter(LocalDate.now())) {
+                throw new BusinessException("優惠券尚未生效");
             }
             if (totalAmount.compareTo(coupon.getMinAmount()) < 0) {
                 throw new BusinessException("未達優惠券最低使用金額");
@@ -432,6 +437,15 @@ public class ReservationServiceImpl implements ReservationService {
             return reservationRepository.findByMemberId(memberId, pageable);
         }
         return reservationRepository.findByMemberIdAndStatusIn(memberId, statuses, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Reservation> listForMember(Long memberId, List<ReservationStatus> statuses, Pageable pageable) {
+        List<ReservationStatus> wanted = statuses == null || statuses.isEmpty()
+                ? List.of(ReservationStatus.values()) : statuses;
+        return reservationRepository.findForMember(memberId, wanted, LocalDate.now(clock),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
     }
 
     @Override

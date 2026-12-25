@@ -18,7 +18,7 @@
     <div class="summary">
       <div class="summary__item"><span>訂單數</span><strong>{{ rows.length }}</strong></div>
       <div class="summary__item"><span>已收款</span><strong>{{ paidCount }}</strong></div>
-      <div class="summary__item"><span>實收現金</span><strong>NT$ {{ paidTotal.toLocaleString() }}</strong></div>
+      <div class="summary__item"><span>實收現金</span><strong>NT$ {{ formatAmount(paidTotal) }}</strong></div>
     </div>
 
     <!-- 分頁放在列表上方，不用捲到最底下才能換頁 -->
@@ -61,9 +61,9 @@
       </el-table-column>
       <el-table-column label="金額" width="100" align="right" sortable="custom" column-key="paid">
         <template #default="{ row }">
-          <strong v-if="row.paidAmount != null">{{ row.paidAmount }}</strong>
-          <span v-else class="muted">應收 {{ row.payableAmount }}</span>
-          <div v-if="row.discountAmount > 0" class="cell-sub">折扣 -{{ row.discountAmount }}</div>
+          <strong v-if="row.paidAmount != null">{{ formatAmount(row.paidAmount) }}</strong>
+          <span v-else class="muted">應收 {{ formatAmount(row.payableAmount) }}</span>
+          <div v-if="row.discountAmount > 0" class="cell-sub">折扣 -{{ formatAmount(row.discountAmount) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="狀態／付款" min-width="120">
@@ -103,9 +103,9 @@
         </div>
         <div class="rcard-main">{{ row.plateNumber }}・{{ row.serviceName }}</div>
         <div class="rcard-sub">
-          <template v-if="row.paidAmount != null">實收 NT$ {{ row.paidAmount }}（現金）</template>
-          <template v-else>未付款・應收 NT$ {{ row.payableAmount }}</template>
-          <template v-if="row.discountAmount > 0">・折扣 {{ row.discountAmount }}</template>
+          <template v-if="row.paidAmount != null">實收 NT$ {{ formatAmount(row.paidAmount) }}（現金）</template>
+          <template v-else>未付款・應收 NT$ {{ formatAmount(row.payableAmount) }}</template>
+          <template v-if="row.discountAmount > 0">・折扣 {{ formatAmount(row.discountAmount) }}</template>
         </div>
         <div class="rcard-sub">
           員工：{{ row.employeeName || '—' }}・操作人：{{ row.operatorName || '—' }}
@@ -130,6 +130,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import AdminNav from '@/components/AdminNav.vue'
+import { formatAmount } from '@/utils/adminMoney'
 import { useAdminAuthStore } from '@/store/auth'
 import { getAdminBranchId } from '@/utils/branchContext'
 import DateRangeSelects from '@/components/DateRangeSelects.vue'
@@ -288,7 +289,7 @@ onMounted(() => {
   gap: 2px;
   min-width: 120px;
   padding: 10px 16px;
-  background: #fff;
+  background: var(--surface, #fff);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
 }

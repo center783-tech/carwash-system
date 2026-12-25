@@ -154,7 +154,7 @@ function backToPassword() {
   justify-content: flex-start;
   align-items: center;
   height: 100vh;
-  background: #1f2937;
+  background: var(--login-bg, #1f2937);
   padding: 0 8vw;
   overflow: hidden;
 }
@@ -168,23 +168,23 @@ function backToPassword() {
 .auth-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(20, 32, 43, 0.92) 0%, rgba(20, 32, 43, 0.7) 35%, rgba(20, 32, 43, 0.15) 70%, rgba(20, 32, 43, 0.05) 100%);
+  background: var(--login-shade, linear-gradient(90deg, rgba(20, 32, 43, 0.92) 0%, rgba(20, 32, 43, 0.7) 35%, rgba(20, 32, 43, 0.15) 70%, rgba(20, 32, 43, 0.05) 100%));
 }
 .auth-card {
   position: relative;
   z-index: 1;
   width: 360px;
   /* 毛玻璃：白底約 60%，背景只透出柔和的色塊，不影響文字閱讀 */
-  --el-card-bg-color: rgba(255, 255, 255, 0.6);
-  background: rgba(255, 255, 255, 0.6);
+  --el-card-bg-color: var(--login-glass, rgba(255, 255, 255, 0.6));
+  background: var(--login-glass, rgba(255, 255, 255, 0.6));
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--login-glass, rgba(255, 255, 255, 0.6));
 }
 .totp-hint {
   margin: 0 0 12px;
   font-size: 13px;
-  color: #475569;
+  color: var(--login-hint-text, #475569);
 }
 .totp-code :deep(input) {
   font-size: 20px;
@@ -198,12 +198,12 @@ function backToPassword() {
 }
 /* 輸入框維持實心白底 */
 .auth-card :deep(.el-input__wrapper) {
-  background: #fff;
+  background: var(--surface, #fff);
 }
 @media (max-width: 900px) {
   .auth-page { justify-content: center; padding: 0 16px; }
   /* 手機卡片置中，整體壓暗讓卡片四周對比一致 */
-  .auth-shade { background: rgba(20, 32, 43, 0.45); }
+  .auth-shade { background: var(--login-shade-narrow, rgba(20, 32, 43, 0.45)); }
   /* 手機的登入框縮小：變窄、內距與標題縮小 */
   .auth-card { width: min(300px, 100%); }
   .auth-card :deep(.el-card__body) { padding: 16px 18px; }
