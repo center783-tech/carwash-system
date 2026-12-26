@@ -100,9 +100,15 @@
         <p>把傳統洗車場常見的現場排隊、打電話問時段，整個搬到線上。</p>
       </div>
 
-      <ol class="steps">
-        <li v-for="(s, i) in steps" :key="s.title" class="step reveal" :style="{ transitionDelay: i * 120 + 'ms' }">
-          <div class="step__num">{{ String(i + 1).padStart(2, '0') }}</div>
+      <ol ref="stepsEl" class="steps">
+        <li
+          v-for="(s, i) in steps"
+          :key="s.title"
+          class="step"
+          :class="stepDelays && (stepDelays[i] === undefined ? 'step--wait' : 'step--play')"
+          :style="{ '--delay': `${stepDelays?.[i] ?? 0}ms` }"
+        >
+          <div class="step__num">{{ i + 1 }}</div>
           <h3>{{ s.title }}</h3>
           <p>{{ s.text }}</p>
         </li>
@@ -172,6 +178,7 @@ import ctaImg from '@/assets/images/cta-foam-car.jpg'
 import MagneticLink from '@/components/home/MagneticLink.vue'
 import ServiceFlipCard from '@/components/home/ServiceFlipCard.vue'
 import { HEADLINE_WORDS, headlineIndex } from '@/utils/headline'
+import { watchSteps } from '@/utils/entrance'
 import ServiceAccordion from '@/components/ServiceAccordion.vue'
 import WeatherStrip from '@/components/WeatherStrip.vue'
 import { listServices } from '@/api/service'
@@ -254,6 +261,11 @@ function setupReveal() {
   targets.forEach((el) => observer.observe(el))
 }
 
+// 預約流程的四步驟：捲進畫面才依序進場。null＝不做動畫；空物件＝全部等待中；有值的那步開始播
+const stepsEl = ref(null)
+const stepDelays = ref(null)
+let stopStepsEntrance = null
+
 // Hero 背景視差：捲動時照片比頁面慢一點往上移；標題的詞也跟著捲動位置換
 const wordIndex = ref(0)
 let ticking = false
@@ -270,6 +282,10 @@ function onScroll() {
 
 onMounted(async () => {
   setupReveal()
+  stopStepsEntrance = watchSteps([...stepsEl.value.children], {
+    arm: () => { stepDelays.value = {} },
+    play: (i, delay) => { stepDelays.value[i] = delay }
+  })
   onVisibility()
   document.addEventListener('visibilitychange', onVisibility)
   if ('IntersectionObserver' in window) {
@@ -294,6 +310,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   observer?.disconnect()
+  stopStepsEntrance?.()
   heroObserver?.disconnect()
   document.removeEventListener('visibilitychange', onVisibility)
   window.removeEventListener('scroll', onScroll)
@@ -681,20 +698,52 @@ html.dark .home {
 .step {
   position: relative;
   padding-top: 28px;
-  border-top: 1px solid var(--g-mid);
+  border-top: 1px solid transparent; /* 細線改由 ::after 畫，才能由左往右長出來 */
 }
-.step::before {
+.step::before,
+.step::after {
   content: '';
   position: absolute;
   top: -1px;
   left: 0;
-  width: 0;
+  transform-origin: left;
+}
+.step::before {
+  z-index: 1;
+  width: 56px;
   height: 3px;
   background: var(--g-lime);
-  transition: width 1s ease 0.4s;
 }
-.step.is-visible::before {
-  width: 56px;
+.step::after {
+  right: 0;
+  height: 1px;
+  background: var(--g-mid);
+}
+/* 進場：內容由左滑入淡入，上方的線同時畫出；延遲由 utils/entrance.js 給 */
+.step--wait > * {
+  opacity: 0;
+}
+.step--wait::before,
+.step--wait::after {
+  transform: scaleX(0);
+}
+.step--play > * {
+  animation: step-in 0.8s ease-out var(--delay) both;
+}
+.step--play::before,
+.step--play::after {
+  animation: step-line 0.8s ease-out var(--delay) both;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+@keyframes step-line {
+  from {
+    transform: scaleX(0);
+  }
 }
 .step__num {
   margin-bottom: 14px;
@@ -994,6 +1043,14 @@ html.dark .home {
     opacity: 1;
     transform: none;
     transition: none;
+  }
+  /* 開著頁面才改系統設定時，也直接顯示 */
+  .steps .step > *,
+  .steps .step::before,
+  .steps .step::after {
+    opacity: 1;
+    transform: none;
+    animation: none;
   }
 }
 </style>
