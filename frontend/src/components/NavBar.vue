@@ -402,20 +402,36 @@ html:active-view-transition .nav {
     margin-right: -8px;
   }
 }
-/* 空間夠的電腦畫面字放大一級；1100px 以下和手機維持原字級，才不會折行 */
+/* 電腦畫面的字級：1101px 起隨視窗放大，1440px 以上固定在最大；1100px 以下和手機維持原字級，才不會折行 */
 @media (min-width: 1101px) {
+  .nav {
+    --grow: clamp(0px, 100vw - 1101px, 339px);
+    --nav-brand: calc(24px + var(--grow) * 12 / 339); /* 24 → 36 */
+    --nav-text: calc(17px + var(--grow) * 13 / 339); /* 17 → 30 */
+    --nav-hit: calc(44px + var(--grow) * 10 / 339); /* 按鈕高度 44 → 54 */
+  }
   .nav__brand {
-    font-size: 24px;
+    font-size: var(--nav-brand);
+    line-height: 1.4;
   }
   .nav--small .nav__brand {
-    font-size: 21px;
+    font-size: calc(var(--nav-brand) * 0.875);
   }
   .nav__btn,
   .nav__user,
   .nav__branch,
   .nav__branch :deep(.el-select__wrapper),
   .nav__member-menu :deep(.mm__tab) {
-    font-size: 17px;
+    font-size: var(--nav-text);
+    line-height: 1.4;
+  }
+  .nav__btn,
+  .nav__branch :deep(.el-select__wrapper),
+  .nav__member-menu :deep(.mm__tab) {
+    min-height: var(--nav-hit);
+  }
+  .nav:not(.nav--member) .nav__branch {
+    width: calc(150px + var(--grow) * 60 / 339);
   }
 }
 /* 首頁留白比其他頁多，較窄的電腦畫面把間距收一點，帳號才不會被擠掉 */
