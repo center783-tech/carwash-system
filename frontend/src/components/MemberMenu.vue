@@ -170,11 +170,12 @@ onBeforeUnmount(() => {
 }
 .mm__tab--on,
 .mm__tab--current {
-  background: var(--tab-on, var(--rinse));
+  background: var(--menu-bar-on-bg);
+  color: var(--menu-bar-on-text);
 }
 .mm__tab:focus-visible {
-  outline: 2px solid var(--menu-bar-text);
-  outline-offset: -3px;
+  outline: 2px solid var(--menu-bar-focus);
+  outline-offset: var(--menu-bar-focus-offset);
 }
 /* 補住按鈕列和面板之間的空隙，滑鼠移下去不會算離開 */
 .mm::after {
