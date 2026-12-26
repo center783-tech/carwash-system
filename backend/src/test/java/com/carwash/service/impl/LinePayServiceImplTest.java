@@ -175,7 +175,7 @@ class LinePayServiceImplTest {
         assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
         assertThat(payment.getTransactionNo()).isEqualTo(TX_ID);
         assertThat(payment.getReservation().getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
-        verify(mailNotifier).reservationConfirmed(payment.getReservation());
+        verify(mailNotifier).reservationConfirmed(payment.getReservation(), List.of(payment));
     }
 
     @Test
@@ -214,7 +214,7 @@ class LinePayServiceImplTest {
         service.confirm(TX_ID, "LP1");
 
         assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
-        verify(mailNotifier, never()).reservationConfirmed(any());
+        verify(mailNotifier, never()).reservationConfirmed(any(), any());
     }
 
     @Test

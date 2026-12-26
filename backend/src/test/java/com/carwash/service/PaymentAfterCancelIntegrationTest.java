@@ -5,10 +5,13 @@ import com.carwash.constant.PaymentProviders;
 import com.carwash.constant.PaymentStatus;
 import com.carwash.constant.ReservationStatus;
 import com.carwash.entity.Member;
+import com.carwash.entity.ParkingZone;
 import com.carwash.entity.Payment;
 import com.carwash.entity.Reservation;
+import com.carwash.entity.ServiceItem;
 import com.carwash.entity.Vehicle;
 import com.carwash.repository.MemberRepository;
+import com.carwash.repository.ParkingZoneRepository;
 import com.carwash.repository.PaymentRepository;
 import com.carwash.repository.ReservationRepository;
 import com.carwash.repository.ServiceItemRepository;
@@ -23,6 +26,7 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -46,15 +50,18 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -64,7 +71,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 預約取消與付款成功交錯時不能「收了錢卻沒退款」。
+ * 預約取消與付款成功交錯時不能「收了錢卻沒退款」；預約變成已確認時，確認信只寄一次。
  * 用真的資料庫（驗證鎖與交易）＋本機假的藍新／LINE Pay HTTP 伺服器，不會連到真實金流。
  */
 @SpringBootTest
@@ -149,6 +156,8 @@ class PaymentAfterCancelIntegrationTest {
     @Autowired NewebPayService newebPayService;
     @Autowired LinePayService linePayService;
     @Autowired ReservationService reservationService;
+    @Autowired PaymentService paymentService;
+    @Autowired ParkingZoneRepository parkingZoneRepository;
     @Autowired UnpaidReservationScheduler scheduler;
     @Autowired MemberRepository memberRepository;
     @Autowired VehicleRepository vehicleRepository;
@@ -440,6 +449,157 @@ class PaymentAfterCancelIntegrationTest {
         assertThat(reservationStatus()).isEqualTo(ReservationStatus.PENDING);
     }
 
+    // ------------------------------------------------------------------ 確認信：待確認變成已確認時寄一次，其他時候都不寄
+
+    @Test
+    void creatingReservationOrStartingPayment_sendsNoMail() throws Exception {
+        ParkingZone zone = parkingZoneRepository.save(ParkingZone.builder().branchId(1L).name("it" + orderNo).capacity(1).status(1).build());
+        Reservation created = reservationService.createReservation(member.getId(), vehicle.getId(),
+                List.of(shortService().getId()), null, zone.getId(), LocalDate.now().plusDays(4), LocalTime.of(10, 10), null, null);
+        try {
+            assertThat(created.getStatus()).isEqualTo(ReservationStatus.PENDING);
+            newebPayService.createPaymentForm(created.getId(), member.getId(), PaymentMethod.CREDIT_CARD);
+            paymentService.createCashPayment(created.getId(), member.getId());
+
+            verify(mailService, after(300).never()).sendEmail(any(), any(), any());
+        } finally {
+            jdbc.update("delete from payments where reservation_id = ?", created.getId());
+            jdbc.update("delete from reservation_services where reservation_id = ?", created.getId());
+            jdbc.update("delete from reservations where id = ?", created.getId());
+            jdbc.update("delete from parking_zones where id = ?", zone.getId());
+        }
+    }
+
+    @RepeatedTest(3)
+    void newebPay_repeatedAndConcurrentNotifies_sendOneMail() throws Exception {
+        payment(PaymentProviders.NEWEBPAY, PaymentMethod.CREDIT_CARD);
+        String body = successNotify();
+
+        assertThat(inParallel(4, () -> newebPayService.handleNotify(body))).isEqualTo(4);
+        newebPayService.handleNotify(body);
+
+        assertOneConfirmedMail("付款狀態：已付款 NT$500");
+    }
+
+    @Test
+    void newebPay_failedPayment_sendsNoMail() throws Exception {
+        payment(PaymentProviders.NEWEBPAY, PaymentMethod.CREDIT_CARD);
+
+        newebPayService.handleNotify(notify("MPG03009"));
+
+        assertThat(reservationStatus()).isEqualTo(ReservationStatus.PENDING);
+        verify(mailService, after(300).never()).sendEmail(any(), any(), any());
+    }
+
+    /** 通知遺失、排程補查才發現已付款，也要寄 */
+    @Test
+    void newebPay_paidFoundByScheduler_sendsOneMail() throws Exception {
+        queryBody = queryResult("1");
+        overdue(PaymentProviders.NEWEBPAY, PaymentMethod.CREDIT_CARD);
+
+        runScheduler();
+        newebPayService.handleNotify(successNotify()); // 通知遲到
+
+        assertOneConfirmedMail("付款狀態：已付款 NT$500");
+    }
+
+    @Test
+    void linePay_repeatedConfirmAndQuery_sendOneMail() {
+        Payment payment = payment(PaymentProviders.LINE_PAY, PaymentMethod.LINE_PAY);
+
+        assertThat(linePayService.confirm(LINE_TX, orderNo)).isTrue();
+        linePayService.confirm(LINE_TX, orderNo);
+        linePayService.queryPaymentStatus(payment.getId(), member.getId());
+
+        assertOneConfirmedMail("付款狀態：已付款 NT$500");
+    }
+
+    @Test
+    void linePay_cancelledOnPaymentPage_sendsNoMail() {
+        payment(PaymentProviders.LINE_PAY, PaymentMethod.LINE_PAY);
+
+        linePayService.cancel(orderNo);
+
+        assertThat(reservationStatus()).isEqualTo(ReservationStatus.PENDING);
+        verify(mailService, after(300).never()).sendEmail(any(), any(), any());
+    }
+
+    @Test
+    void storeConfirm_thenConfirmAgainAndReassign_sendsOneMail() {
+        reservationService.confirm(reservation.getId(), null);
+        reservationService.confirm(reservation.getId(), null);
+        reservationService.assignEmployee(reservation.getId(), null);
+        paymentService.collectCash(reservation.getId()); // 確認後才收現金
+
+        assertOneConfirmedMail("目前狀態：已確認\n\n");
+    }
+
+    @Test
+    void collectCash_thenConfirm_sendsOneMail() {
+        paymentService.collectCash(reservation.getId());
+        reservationService.confirm(reservation.getId(), null);
+
+        assertOneConfirmedMail("付款狀態：已付款 NT$500");
+    }
+
+    /** 店家連點、兩台同時按，或剛好和付款通知同時進來：後到的會失敗或略過，信只有一封 */
+    @RepeatedTest(5)
+    void confirmRacing_sendsOneMail() throws Exception {
+        payment(PaymentProviders.NEWEBPAY, PaymentMethod.CREDIT_CARD);
+        String body = successNotify();
+
+        assertThat(inParallel(4, () -> {
+            if (Thread.currentThread().getName().endsWith("1")) {
+                newebPayService.handleNotify(body);
+            } else {
+                reservationService.confirm(reservation.getId(), null);
+            }
+        })).isPositive();
+
+        assertThat(reservationStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertOneConfirmedMail("您的洗車預約已確認");
+    }
+
+    private void assertOneConfirmedMail(String content) {
+        verify(mailService, after(400).times(1)).sendEmail(eq("pay-test@example.invalid"), eq("【洗車預約系統】預約已確認"),
+                contains(content));
+        verifyNoMoreInteractions(mailService);
+    }
+
+    /** 同時執行 n 次，回傳成功的次數 */
+    private int inParallel(int n, ThrowingRunnable action) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        CyclicBarrier start = new CyclicBarrier(n);
+        AtomicInteger ok = new AtomicInteger();
+        try {
+            Callable<Void> task = () -> {
+                start.await();
+                try {
+                    action.run();
+                    ok.incrementAndGet();
+                } catch (ConcurrencyFailureException e) {
+                    // 版本衝突：畫面會請店家重新整理
+                }
+                return null;
+            };
+            for (var f : pool.invokeAll(Collections.nCopies(n, task))) {
+                f.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        return ok.get();
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
+    private ServiceItem shortService() {
+        return serviceItemRepository.findAll().stream()
+                .filter(s -> s.getBranchId() == 1L && s.getDurationMinutes() <= 100).findFirst().orElseThrow();
+    }
+
     // ------------------------------------------------------------------ 工具
 
     /** 略過 ShedLock 的 AOP（它會讓 20 秒內的第二次呼叫直接跳過） */
@@ -487,7 +647,11 @@ class PaymentAfterCancelIntegrationTest {
     }
 
     private String successNotify() throws Exception {
-        byte[] src = ("{\"Status\":\"SUCCESS\",\"Message\":\"授權成功\",\"Result\":{\"Amt\":500,\"TradeNo\":\"T1\","
+        return notify("SUCCESS");
+    }
+
+    private String notify(String status) throws Exception {
+        byte[] src = ("{\"Status\":\"" + status + "\",\"Message\":\"授權結果\",\"Result\":{\"Amt\":500,\"TradeNo\":\"T1\","
                 + "\"MerchantOrderNo\":\"" + orderNo + "\"}}").getBytes(StandardCharsets.UTF_8);
         int pad = 32 - src.length % 32;
         byte[] padded = Arrays.copyOf(src, src.length + pad);

@@ -359,7 +359,7 @@ public class LinePayServiceImpl implements LinePayService {
         if (reservation.getStatus() == ReservationStatus.PENDING) {
             reservation.setStatus(ReservationStatus.CONFIRMED);
             reservationRepository.save(reservation);
-            mailNotifier.reservationConfirmed(reservation);
+            mailNotifier.reservationConfirmed(reservation, List.of(payment));
         }
         return new PaidOutcome(true, null, null);
     }

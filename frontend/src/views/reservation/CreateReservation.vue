@@ -52,7 +52,7 @@
     <!-- Step 2: 選日期時段 -->
     <div v-else-if="activeStep === 1">
       <el-alert type="info" :closable="false" show-icon style="margin-bottom: 16px">
-        預約需在 12 小時前完成，目前最早可預約 {{ earliestLabel }}。
+        預約需在 12 小時前完成，目前可預約 {{ earliest.label }} 之後的時段。
       </el-alert>
 
       <div class="date-picker-block">
@@ -109,20 +109,10 @@
       <div class="date-picker-block" style="margin-top: 12px">
         <label>3. 選擇時段</label>
         <p v-if="!form.reservationDate" class="coupon-empty">請先選擇日期</p>
-        <div v-else v-loading="slotsLoading" class="slot-grid">
-          <button
-              v-for="s in visibleSlots"
-              :key="s.time"
-              type="button"
-              class="slot-cell"
-              :class="{ 'slot-cell--active': form.timeSlotStart === s.time }"
-              :disabled="s.available === 0"
-              @click="form.timeSlotStart = s.time"
-          >
-            {{ s.time }}
-            <small>{{ s.available === 0 ? '額滿' : `剩 ${s.available}` }}</small>
-          </button>
+        <div v-else v-loading="slotsLoading" class="slot-area">
+          <SlotPicker v-model="form.timeSlotStart" :slots="visibleSlots" />
         </div>
+        <p v-if="form.timeSlotStart" class="slot-chosen">已選 {{ timeRangeText }}</p>
         <p v-if="form.reservationDate" class="coupon-empty">
           營業時間：上午班 08:00–12:00、下午班 13:00–17:00（有加開時另有晚班 19:00–22:00）。服務需在同一個班別內做完，不跨午休，所以耗時的服務不會開放太接近下班的時段{{ selectedServices.length ? `（${selectedServices.map((s) => s.name).join('、')}共約 ${totalMinutes} 分鐘）` : '' }}。
         </p>
@@ -277,10 +267,12 @@ import {
   bookingBlockReason, couponState, discountText, formatDate, isUsable, minAmountText, taipeiToday
 } from '@/utils/coupon'
 import { useAuthStore } from '@/store/auth'
+import SlotPicker from '@/components/reservation/SlotPicker.vue'
 import VehicleFormDialog from '@/components/VehicleFormDialog.vue'
 import FloatField from '@/components/FloatField.vue'
 import SubmitButton from '@/components/SubmitButton.vue'
 import { useSubmitState } from '@/composables/useSubmitState'
+import { bookableSlots, earliestBookable } from '@/utils/slotPicker'
 import { createFieldGroup, phoneRule } from '@/utils/fieldGroup'
 import { money } from '@/utils/reservationView'
 
@@ -396,12 +388,8 @@ function earliestAllowed() {
   return d
 }
 
-const earliestLabel = computed(() => {
-  const d = earliestAllowed()
-  const mm = String(d.getMinutes() <= 30 ? (d.getMinutes() === 0 ? 0 : 30) : 0).padStart(2, '0')
-  const h = d.getMinutes() > 30 ? d.getHours() + 1 : d.getHours()
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(h).padStart(2, '0')}:${mm}`
-})
+// 畫面顯示與過濾時段用同一個門檻；換日期或服務時重算，頁面開久了也不會過期
+const earliest = ref(earliestBookable())
 
 // 營業時間最晚到 22:00（晚班加開時），如果連當天 22:00 都不滿 12 小時，這天就整天不能選
 function isDateDisabled(date) {
@@ -446,41 +434,15 @@ function selectDay(date) {
   form.zoneId = null
 }
 
-// 選到的那天如果剛好是「12 小時門檻」落在的那一天，時段選擇要限制最早可選時間；
-// 之後的日期因為一整天都滿足 12 小時，不用再限制。
-// form.reservationDate 現在已經是 value-format="YYYY-MM-DD" 給的字串，直接比對字串，
-// 不要再包一層 new Date() 去解析，避免跟上面同樣的時區問題。
-const minTimeForSelectedDate = computed(() => {
-  if (!form.reservationDate) return undefined
-
-  const earliest = earliestAllowed()
-  if (form.reservationDate !== toDateString(earliest)) return undefined
-
-  // 無條件進位到下一個 30 分鐘刻度，確保顯示出來的最早時段一定滿足 12 小時（不會因為無條件捨去而少算）
-  let hours = earliest.getHours()
-  let minutes = earliest.getMinutes()
-  if (minutes === 0) {
-    // 剛好整點不用進位
-  } else if (minutes <= 30) {
-    minutes = 30
-  } else {
-    minutes = 0
-    hours += 1
-  }
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
-})
-
 // 太早（不滿 12 小時）的時段直接不顯示，剩下的時段會標示剩餘車位或「額滿」
-const visibleSlots = computed(() => {
-  const min = minTimeForSelectedDate.value
-  return min ? slots.value.filter((s) => s.time >= min) : slots.value
-})
+const visibleSlots = computed(() => bookableSlots(slots.value, form.reservationDate, earliest.value))
 
 // 選好服務與日期後，查當天每個時段的剩餘車位（所有車位區加總）
 watch(
     () => [form.serviceIds.join(','), form.reservationDate],
     async ([serviceKey, date]) => {
       slots.value = []
+      earliest.value = earliestBookable()
       if (!serviceKey || !date) return
       slotsLoading.value = true
       try {
@@ -488,8 +450,8 @@ watch(
         // 回來時使用者可能已改選別的日期或服務，過期的結果不要蓋掉
         if (form.serviceIds.join(',') === serviceKey && form.reservationDate === date) {
           slots.value = result
-          // 換了服務後，原本選的時段可能已經額滿
-          if (form.timeSlotStart && !result.some((s) => s.time === form.timeSlotStart && s.available > 0)) {
+          // 換了服務後，原本選的時段可能已經額滿或來不及預約
+          if (form.timeSlotStart && !visibleSlots.value.some((s) => s.time === form.timeSlotStart && s.available > 0)) {
             form.timeSlotStart = null
             form.zoneId = null
           }
@@ -867,36 +829,13 @@ onMounted(async () => {
   font-size: 12px;
   color: var(--ink-text-secondary);
 }
-.slot-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 8px;
-  min-height: 24px;
+.slot-area {
+  min-height: 60px;
 }
-.slot-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8px 0;
-  font: inherit;
-  cursor: pointer;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--paper-dim);
-  border-radius: var(--radius-md);
-}
-.slot-cell small {
-  font-size: 11px;
-  color: var(--ink-text-secondary);
-}
-.slot-cell:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-.slot-cell--active {
-  --ink-text-secondary: var(--el-color-info); /* 底色變深，小灰字跟著加深才看得清楚 */
-  border-color: var(--rinse);
-  background: var(--el-color-primary-light-9);
+.slot-chosen {
+  margin: 12px 0 0;
+  font-weight: 700;
+  color: var(--rinse-deep);
 }
 .zone-picker {
   margin-top: 16px;

@@ -92,6 +92,10 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BusinessException("預約時段須在 12 小時後，請選擇更晚的日期或時段");
         }
 
+        if (!BusinessHours.onSlot(timeSlotStart)) {
+            throw new BusinessException("預約時段須以 " + BusinessHours.SLOT_STEP_MINUTES + " 分鐘為單位，請重新選擇時段");
+        }
+
         if (closedDateRepository.existsByBranchIdAndClosedDate(member.getBranchId(), reservationDate)) {
             throw new BusinessException("該日為休息日，不開放預約，請改選其他日期");
         }
@@ -191,10 +195,8 @@ public class ReservationServiceImpl implements ReservationService {
                 .remark(remark)
                 .build();
 
-        Reservation saved = reservationRepository.save(reservation);
-
-        mailNotifier.reservationCreated(saved);
-        return saved;
+        // 剛建立還是待確認，不寄信；變成已確認時才寄（見 ReservationMailNotifier.reservationConfirmed）
+        return reservationRepository.save(reservation);
     }
 
     private static String statusText(ReservationStatus status) {
@@ -234,7 +236,7 @@ public class ReservationServiceImpl implements ReservationService {
         reservation.setStatus(ReservationStatus.CONFIRMED);
         Reservation saved = reservationRepository.save(reservation);
         if (wasPending) {
-            mailNotifier.reservationConfirmed(saved);
+            mailNotifier.reservationConfirmed(saved, saved.getPayments());
         }
         return saved;
     }

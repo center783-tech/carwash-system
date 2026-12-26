@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 /**
- * 預約的 Email 通知：預約建立成功、店家確認預約、預約取消、店家在洗車前照片留言時寄給會員。
+ * 預約的 Email 通知：預約變成已確認、預約取消、店家在洗車前照片留言時寄給會員。剛建立（待確認）不寄。
  * 信件內容在交易內組好（避免交易結束後讀不到關聯資料），交易成功提交後才在背景寄出；
  * 寄信慢或失敗都不影響預約本身。沒有 Email 的會員（例如 LINE 自動建立）不寄。
  */
@@ -38,7 +38,7 @@ public class ReservationMailNotifier {
     private final MailService mailService;
     private final String appBaseUrl;
 
-    // 單一執行緒依序寄出，「預約成功」一定比「預約已確認」先到
+    // 單一執行緒依序寄出，同一筆預約的「已確認」一定比「已取消」先到
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "reservation-mail");
         t.setDaemon(true);
@@ -51,18 +51,16 @@ public class ReservationMailNotifier {
         this.appBaseUrl = appBaseUrl.endsWith("/") ? appBaseUrl.substring(0, appBaseUrl.length() - 1) : appBaseUrl;
     }
 
-    /** 會員建立預約成功（待確認）。 */
-    public void reservationCreated(Reservation reservation) {
-        send(reservation, "【洗車預約系統】預約成功通知",
-                "您的洗車預約已建立成功，以下是預約內容：",
-                "目前狀態：待確認。店家確認後會再寄信通知您。");
-    }
-
-    /** 預約從待確認變成已確認（店家按確認，或付款完成）。 */
-    public void reservationConfirmed(Reservation reservation) {
+    /**
+     * 預約從待確認變成已確認（店家按確認、收現金，或線上付款成功自動確認）；只在狀態真的改變時呼叫，每筆預約只寄一次。
+     * payments 是確認當下的付款單，有已付款的才寫付款金額。
+     */
+    public void reservationConfirmed(Reservation reservation, List<Payment> payments) {
+        BigDecimal paid = sumOf(payments, PaymentStatus.PAID);
         send(reservation, "【洗車預約系統】預約已確認",
-                "店家已確認您的洗車預約，以下是預約內容：",
-                "目前狀態：已確認。請於預約時間準時到店。如需取消，請在預約開始 " + SelfCancelPolicy.HOURS
+                "您的洗車預約已確認，以下是預約內容：",
+                "目前狀態：已確認\n" + (paid.signum() > 0 ? "付款狀態：已付款 " + money(paid) + "\n" : "")
+                        + "\n請於預約時間準時到店。如需取消，請在預約開始 " + SelfCancelPolicy.HOURS
                         + " 小時前登入網站操作；之後無法自行取消，請聯絡店家。");
     }
 

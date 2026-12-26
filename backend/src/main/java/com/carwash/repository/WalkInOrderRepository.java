@@ -41,6 +41,12 @@ public interface WalkInOrderRepository extends JpaRepository<WalkInOrder, Long> 
                                       @Param("start") LocalTime start,
                                       @Param("end") LocalTime end);
 
+    /** 線上預約用：這些停車區在指定日期所有還沒完成的現場訂單的佔用時間（條件要和 countActiveInZoneOverlapping 一致） */
+    @Query("select new com.carwash.repository.SeatUse(o.zone.id, o.orderTime, o.estimatedEndTime) from WalkInOrder o "
+            + "where o.zone.id in :zoneIds and o.orderDate = :date "
+            + "and o.deleted = false and o.status <> com.carwash.constant.WalkInOrderStatus.COMPLETED")
+    List<SeatUse> findActiveSeatUses(@Param("zoneIds") java.util.Collection<Long> zoneIds, @Param("date") LocalDate date);
+
     /** 線上預約用：某員工在指定日期、預估時段與 [start, end) 重疊、還沒完成的現場訂單數 */
     @Query("select count(o) from WalkInOrder o where o.employee.id = :employeeId and o.orderDate = :date "
             + "and o.deleted = false and o.status <> com.carwash.constant.WalkInOrderStatus.COMPLETED "

@@ -517,7 +517,7 @@ public class NewebPayServiceImpl implements NewebPayService {
         if (reservation.getStatus() == ReservationStatus.PENDING) {
             reservation.setStatus(ReservationStatus.CONFIRMED);
             reservationRepository.save(reservation);
-            mailNotifier.reservationConfirmed(reservation);
+            mailNotifier.reservationConfirmed(reservation, List.of(payment));
         }
         return null;
     }
