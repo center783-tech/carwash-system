@@ -198,7 +198,7 @@ html:active-view-transition .nav {
 }
 
 .nav__user {
-  font-weight: 500;
+  font-weight: 400;
   min-width: 0;
   max-width: 40vw;
   overflow: hidden;
@@ -220,7 +220,7 @@ html:active-view-transition .nav {
   padding: 0 14px;
   font: inherit;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 400;
   color: inherit;
   background: transparent;
   border: 0;
@@ -407,8 +407,8 @@ html:active-view-transition .nav {
   .nav {
     --grow: clamp(0px, 100vw - 1101px, 339px);
     --nav-brand: calc(24px + var(--grow) * 12 / 339); /* 24 → 36 */
-    --nav-text: calc(17px + var(--grow) * 13 / 339); /* 17 → 30 */
-    --nav-hit: calc(44px + var(--grow) * 10 / 339); /* 按鈕高度 44 → 54 */
+    --nav-text: calc(17px + var(--grow) * 9 / 339); /* 17 → 26 */
+    --nav-hit: calc(44px + var(--grow) * 6 / 339); /* 按鈕高度 44 → 50 */
   }
   .nav__brand {
     font-size: var(--nav-brand);

@@ -180,7 +180,7 @@ onBeforeUnmount(() => {
   color: inherit;
   font: inherit;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 400;
   white-space: nowrap;
   cursor: pointer;
 }
