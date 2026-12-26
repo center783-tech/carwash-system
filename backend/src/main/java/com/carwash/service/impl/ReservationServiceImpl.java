@@ -92,6 +92,10 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BusinessException("預約時段須在 12 小時後，請選擇更晚的日期或時段");
         }
 
+        if (!BusinessHours.onSlot(timeSlotStart)) {
+            throw new BusinessException("預約時段須以 " + BusinessHours.SLOT_STEP_MINUTES + " 分鐘為單位，請重新選擇時段");
+        }
+
         if (closedDateRepository.existsByBranchIdAndClosedDate(member.getBranchId(), reservationDate)) {
             throw new BusinessException("該日為休息日，不開放預約，請改選其他日期");
         }

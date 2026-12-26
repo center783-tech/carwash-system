@@ -12,6 +12,8 @@ import com.carwash.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -256,20 +258,42 @@ class ReservationServiceImplTest {
 
     @Test
     void createReservation_serviceEndsAfterClosingTime_throwsBusinessException() {
-        // 30 分鐘的服務，16:45 開始會做到 17:15，超過下午班下班時間
+        // 30 分鐘的服務，16:40 開始會做到 17:10，超過下午班下班時間
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(16, 45), null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(16, 40), null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無法預約");
 
         verify(reservationRepository, never()).save(any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"10:05", "10:11", "10:59", "10:10:01", "10:10:00.000000001"})
+    void createReservation_startNotOnTenMinuteSlot_throwsBusinessException(String start) {
+        assertThatThrownBy(() -> reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.parse(start), null, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("10 分鐘為單位");
+
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"08:00", "10:10", "10:20", "10:30", "11:30", "16:30"})
+    void createReservation_startOnTenMinuteSlot_success(String start) {
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Reservation result = reservationService.createReservation(
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.parse(start), null, null);
+
+        assertThat(result.getTimeSlotStart()).isEqualTo(LocalTime.parse(start));
+    }
+
     @Test
     void createReservation_crossesLunchBreak_throwsBusinessException() {
-        // 30 分鐘的服務，11:45 開始會做到 12:15，跨到午休
+        // 30 分鐘的服務，11:40 開始會做到 12:10，跨到午休
         assertThatThrownBy(() -> reservationService.createReservation(
-                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(11, 45), null, null))
+                1L, 1L, java.util.List.of(1L), null, 1L, date, LocalTime.of(11, 40), null, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("無法預約");
     }

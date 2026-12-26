@@ -10,6 +10,7 @@ import com.carwash.exception.ResourceNotFoundException;
 import com.carwash.repository.SessionOverrideRepository;
 import com.carwash.repository.ParkingZoneRepository;
 import com.carwash.repository.ReservationRepository;
+import com.carwash.repository.SeatUse;
 import com.carwash.repository.ServiceItemRepository;
 import com.carwash.repository.WalkInOrderRepository;
 import com.carwash.service.ParkingZoneService;
@@ -114,20 +115,35 @@ public class ParkingZoneServiceImpl implements ParkingZoneService {
 
         var overrides = sessionOverrideRepository.overridesFor(branchId, date);
 
+        // 當天佔位的預約與現場單一次查出來，再逐格計算；不要在迴圈裡查資料庫
+        List<SeatUse> uses = seatUses(zones, date);
+
         // 只列出「做得完」的時段：沒營業的班別、午休，以及做完會超過該班下班時間的時段都不會出現
         List<SlotAvailabilityResponse> slots = new ArrayList<>();
         for (LocalTime start = BusinessHours.firstStart(); start.isBefore(BusinessHours.lastEnd());
              start = start.plusMinutes(BusinessHours.SLOT_STEP_MINUTES)) {
             if (!BusinessHours.fits(overrides, start, duration)) continue;
+            LocalTime slotStart = start;
             LocalTime end = start.plusMinutes(duration);
             int available = 0;
             for (ParkingZone zone : zones) {
-                long used = usedSeats(zone.getId(), date, start, end);
+                long used = uses.stream()
+                        .filter(u -> zone.getId().equals(u.zoneId()) && u.overlaps(slotStart, end))
+                        .count();
                 available += (int) Math.max(zone.getCapacity() - used, 0);
             }
             slots.add(new SlotAvailabilityResponse(start.format(SLOT_FORMAT), available));
         }
         return slots;
+    }
+
+    /** 這些車位區當天所有佔位的時間，條件和 usedSeats 相同（只差沒有限定時段） */
+    private List<SeatUse> seatUses(List<ParkingZone> zones, LocalDate date) {
+        if (zones.isEmpty()) return List.of();
+        List<Long> zoneIds = zones.stream().map(ParkingZone::getId).toList();
+        List<SeatUse> uses = new ArrayList<>(reservationRepository.findSeatUses(zoneIds, date));
+        uses.addAll(walkInOrderRepository.findActiveSeatUses(zoneIds, date));
+        return uses;
     }
 
     /** 已用車位 = 線上預約 + 還沒完成的現場單（兩邊共用名額） */

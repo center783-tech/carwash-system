@@ -26,6 +26,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                           @org.springframework.data.repository.query.Param("start") LocalTime start,
                           @org.springframework.data.repository.query.Param("end") LocalTime end);
 
+    /** 這些車位區在指定日期的所有未取消預約的佔用時間（條件要和 countOverlapping 一致） */
+    @Query("select new com.carwash.repository.SeatUse(r.zone.id, r.timeSlotStart, r.timeSlotEnd) from Reservation r "
+            + "where r.zone.id in :zoneIds and r.reservationDate = :date "
+            + "and r.status <> com.carwash.constant.ReservationStatus.CANCELLED")
+    List<SeatUse> findSeatUses(@Param("zoneIds") java.util.Collection<Long> zoneIds, @Param("date") LocalDate date);
+
     /** 同一台車在指定日期內，與 [start, end) 時段重疊的未取消預約數 */
     @org.springframework.data.jpa.repository.Query("select count(r) from Reservation r "
             + "where r.vehicle.id = :vehicleId and r.reservationDate = :date "
