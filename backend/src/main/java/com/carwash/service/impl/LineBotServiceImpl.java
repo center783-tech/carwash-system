@@ -6,15 +6,17 @@ import com.carwash.constant.ShiftPeriod;
 import com.carwash.entity.ServiceItem;
 import com.carwash.service.GeminiService;
 import com.carwash.service.GeminiService.ChatTurn;
+import com.carwash.service.LineBotAnswers;
 import com.carwash.service.LineBotService;
+import com.carwash.service.LineBotTopic;
 import com.carwash.service.ServiceItemService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -45,17 +48,15 @@ public class LineBotServiceImpl implements LineBotService {
     /** 使用者訊息太長就截斷，避免浪費 Gemini 額度 */
     private static final int USER_TEXT_LIMIT = 500;
 
-    private static final String FALLBACK_REPLY = "抱歉，小幫手暫時無法回覆，請稍後再試，或直接到官網預約 🙏";
+    private static final String FALLBACK_REPLY = "抱歉，小幫手暫時無法回覆這個問題，請稍後再試。常見問題可以點下方按鈕查看 🙏";
     private static final String NON_TEXT_REPLY = "目前小幫手只看得懂文字訊息喔，請用文字描述您的問題 😊";
 
     private final LineProperties props;
     private final GeminiService geminiService;
     private final ServiceItemService serviceItemService;
+    private final LineBotAnswers answers;
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
-
-    @Value("${app.base-url:http://localhost:5300/carwash}")
-    private String appBaseUrl;
 
     private final RestClient restClient = RestClient.create();
     // Gemini 回覆要幾秒，用虛擬執行緒處理，Webhook 先回 200 避免 LINE 判定逾時重送
@@ -102,7 +103,7 @@ public class LineBotServiceImpl implements LineBotService {
         }
     }
 
-    private void handleEvent(JsonNode event) {
+    void handleEvent(JsonNode event) {
         String replyToken = event.path("replyToken").asText(null);
         if (!StringUtils.hasText(replyToken)) {
             return;
@@ -114,12 +115,19 @@ public class LineBotServiceImpl implements LineBotService {
 
         switch (event.path("type").asText()) {
             case "follow" -> reply(replyToken, "感謝加入洗享快官方帳號！🚗✨\n"
-                    + "有任何洗車服務、價格、營業時間的問題都可以直接問我，"
-                    + "線上預約請到：" + bookingUrl());
+                    + "有任何洗車服務、價格、營業時間的問題都可以直接問我，也可以點下方按鈕。\n"
+                    + "線上預約請到：" + answers.bookingUrl());
             case "message" -> {
                 JsonNode message = event.path("message");
                 if (!"text".equals(message.path("type").asText())) {
                     reply(replyToken, NON_TEXT_REPLY);
+                    return;
+                }
+                String text = message.path("text").asText("");
+                // 常見話題直接回固定答案，不用 Gemini 額度，也不寫進對話紀錄
+                Optional<LineBotTopic> topic = LineBotTopic.match(text);
+                if (topic.isPresent()) {
+                    reply(replyToken, answers.answer(topic.get()));
                     return;
                 }
                 String userId = event.path("source").path("userId").asText(null);
@@ -127,7 +135,7 @@ public class LineBotServiceImpl implements LineBotService {
                 if (oneOnOne && userId != null) {
                     showLoading(userId);
                 }
-                reply(replyToken, askGemini(userId, message.path("text").asText("")));
+                reply(replyToken, askGemini(userId, text));
             }
             default -> {
                 // 其他事件（unfollow、postback…）目前不處理
@@ -161,7 +169,7 @@ public class LineBotServiceImpl implements LineBotService {
                 .append("1. 一律使用繁體中文，語氣親切，回答精簡（300 字以內），使用純文字，不要用 Markdown 語法。\n")
                 .append("2. 價格、時長、營業時間只能依照下方資料回答，資料沒有的不要自己編造，請客人來電或到官網詢問。\n")
                 .append("3. 你無法查詢或修改客人的預約、付款與優惠券；要預約、改期或取消，請客人到官網操作：")
-                .append(bookingUrl()).append('\n')
+                .append(answers.bookingUrl()).append('\n')
                 .append("4. 與洗車、汽車保養無關的問題，簡短禮貌地帶回本店服務。\n\n");
 
         sb.append("營業時段（實際以官網可預約時段為準）：\n");
@@ -187,14 +195,6 @@ public class LineBotServiceImpl implements LineBotService {
             sb.append("（暫時無法取得，請客人到官網查看）\n");
         }
         return sb.toString();
-    }
-
-    /** 有設定 LIFF 就給 LIFF 網址，在 LINE 裡點開會直接以 LINE 身分登入；否則給一般網址 */
-    private String bookingUrl() {
-        String liffId = props.getLogin().getLiffId();
-        return StringUtils.hasText(liffId)
-                ? "https://liff.line.me/" + liffId + "/reservations/create"
-                : appBaseUrl + "/reservations/create";
     }
 
     private List<ChatTurn> loadHistory(String userId) {
@@ -244,7 +244,21 @@ public class LineBotServiceImpl implements LineBotService {
         ObjectNode msg = body.putArray("messages").addObject();
         msg.put("type", "text");
         msg.put("text", text);
+        addTopicButtons(msg);
         postToLine(REPLY_URL, body);
+    }
+
+    /** 每則回覆下方的話題按鈕（Quick Reply）。LINE 限制最多 13 個、標籤最多 20 字；只有手機版 LINE 會顯示 */
+    private static void addTopicButtons(ObjectNode msg) {
+        ArrayNode items = msg.putObject("quickReply").putArray("items");
+        for (LineBotTopic topic : LineBotTopic.values()) {
+            ObjectNode item = items.addObject();
+            item.put("type", "action");
+            ObjectNode action = item.putObject("action");
+            action.put("type", "message");
+            action.put("label", topic.label());
+            action.put("text", topic.label());
+        }
     }
 
     /** 顯示「輸入中」動畫，等 Gemini 回覆時使用者比較不會以為沒反應（只支援一對一聊天） */
@@ -255,7 +269,8 @@ public class LineBotServiceImpl implements LineBotService {
         postToLine(LOADING_URL, body);
     }
 
-    private void postToLine(String url, ObjectNode body) {
+    /** 測試會覆寫，避免連到真正的 LINE */
+    void postToLine(String url, ObjectNode body) {
         String token = props.getBot().getChannelAccessToken();
         if (!StringUtils.hasText(token)) {
             log.warn("尚未設定 LINE_CHANNEL_ACCESS_TOKEN，無法呼叫 {}", url);

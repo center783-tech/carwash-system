@@ -88,8 +88,8 @@ public class ReservationServiceImpl implements ReservationService {
 
         // 預約時段必須在「現在的 12 小時後」(或之後)，這條規則本身就涵蓋了「不能預約現在以前的時段」
         LocalDateTime reservationDateTime = LocalDateTime.of(reservationDate, timeSlotStart);
-        if (reservationDateTime.isBefore(LocalDateTime.now().plusHours(12))) {
-            throw new BusinessException("預約時段須在 12 小時後，請選擇更晚的日期或時段");
+        if (reservationDateTime.isBefore(LocalDateTime.now().plusHours(BusinessHours.MIN_LEAD_HOURS))) {
+            throw new BusinessException("預約時段須在 " + BusinessHours.MIN_LEAD_HOURS + " 小時後，請選擇更晚的日期或時段");
         }
 
         if (!BusinessHours.onSlot(timeSlotStart)) {
