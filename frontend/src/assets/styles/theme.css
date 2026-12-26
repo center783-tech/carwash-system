@@ -24,13 +24,6 @@
   --surface: #ffffff;
   --on-primary: #ffffff;
   --field-border: #778a92;
-  /* 會員電腦版上方選單：淡色底，選中（含滑鼠移上去打開的那一顆）是品牌青綠底白字 */
-  --menu-bar-bg: #dcebed;
-  --menu-bar-text: var(--ink);
-  --menu-bar-on-bg: var(--brand-fill);
-  --menu-bar-on-text: var(--on-brand);
-  --menu-bar-focus: var(--rinse-deep);
-  --menu-bar-focus-offset: 1px; /* 框畫在按鈕外的淡色底上，選中的青綠按鈕聚焦時也看得到 */
 
   /* 後台畫面用的顏色（值與淺色外觀相同） */
   --surface-muted: #f3f4f5;
@@ -135,8 +128,8 @@ body,
   font-family: var(--font-body);
 }
 
-/* 首頁很長：#app 只有一個畫面高的話，捲過一屏後 sticky 導覽列就跟著捲走，往上捲叫不回來 */
-#app:has(> .nav--home) {
+/* 有導覽列的頁面：#app 只有一個畫面高的話，捲過一屏後 sticky 導覽列會跟著捲走 */
+#app:has(> .nav) {
   height: auto;
   min-height: 100%;
 }
@@ -325,18 +318,11 @@ html.dark {
   --skeleton-a: #1e2e3d;
   --skeleton-b: #26394a;
   --field-border: #688291;
-  --menu-bar-bg: #0b141c;
-  --menu-bar-text: #e8eff2;
-  --menu-bar-on-bg: var(--tab-on);
-  --menu-bar-on-text: var(--menu-bar-text);
-  --menu-bar-focus: var(--menu-bar-text);
-  --menu-bar-focus-offset: -3px;
   --chrome-bg: #0b141c;
   --chrome-text: #e8eff2;
   --panel-dark-bg: #223444;
   --brand-fill: #1b6f7e;
   --brand-fill-hover: #1d7585;
-  --tab-on: #1b6f7e;
   --sep: #4a6273;
   --divider: rgba(255, 255, 255, 0.18);
   --online-line: #2b4052;

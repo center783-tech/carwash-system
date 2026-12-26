@@ -6,6 +6,8 @@
       v-else
       :model-value="selected"
       :size="compact ? 'default' : 'large'"
+      :popper-class="compact ? 'branch-popper' : ''"
+      :show-arrow="!compact"
       aria-label="選擇分店"
       @change="onChange"
     >
@@ -74,5 +76,23 @@ function onChange(id) {
   margin: 6px 0 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+</style>
+
+<!-- 下拉面板掛在 body 底下，scoped 樣式碰不到 -->
+<style>
+html .el-popper.branch-popper {
+  --el-bg-color-overlay: var(--surface);
+  --el-fill-color-light: transparent;
+  --el-border-radius-base: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+html .branch-popper .el-select-dropdown__item.is-hovering {
+  background: none;
+  color: var(--rinse-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 </style>
