@@ -9,6 +9,9 @@ public final class BusinessHours {
     /** 預約時段的刻度：每 10 分鐘一格。前端的時段一律由 API 提供，不另外寫死 */
     public static final int SLOT_STEP_MINUTES = 10;
 
+    /** 最早只能預約幾小時以後的時段 */
+    public static final int MIN_LEAD_HOURS = 12;
+
     private BusinessHours() {
     }
 

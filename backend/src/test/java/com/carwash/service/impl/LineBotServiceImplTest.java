@@ -22,7 +22,7 @@ class LineBotServiceImplTest {
     void setUp() {
         LineProperties props = new LineProperties();
         props.getBot().setChannelSecret(SECRET);
-        service = new LineBotServiceImpl(props, null, null, null, new ObjectMapper());
+        service = new LineBotServiceImpl(props, null, null, null, null, new ObjectMapper());
     }
 
     @Test

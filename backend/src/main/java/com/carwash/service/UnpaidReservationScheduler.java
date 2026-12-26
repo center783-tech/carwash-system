@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class UnpaidReservationScheduler {
 
-    private static final long PAYMENT_TIMEOUT_HOURS = 2;
+    static final long PAYMENT_TIMEOUT_HOURS = 2;
     /** 剛開的付款頁還可能付款成功：藍新付款頁 15 分鐘失效（見 NewebPayServiceImpl 的 TradeLimit），再留 5 分鐘緩衝 */
     private static final Duration PAYMENT_PAGE_GRACE = Duration.ofMinutes(20);
     /** 查詢失敗後隔多久再查；藍新查詢失敗太多次會鎖住查詢功能 4 小時（TRA10071），不能每分鐘重試 */
