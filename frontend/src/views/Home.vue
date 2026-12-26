@@ -1,6 +1,5 @@
 <template>
   <div class="home">
-    <BubbleTrail />
     <!-- ===== Hero ===== -->
     <section ref="heroEl" class="hero" :class="{ 'hero--paused': heroPaused }">
       <div class="hero__photo" ref="photoEl" :style="{ backgroundImage: `url(${heroImg})` }" aria-hidden="true" />
@@ -170,7 +169,6 @@
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import heroImg from '@/assets/images/hero-car-front.jpg'
 import ctaImg from '@/assets/images/cta-foam-car.jpg'
-import BubbleTrail from '@/components/home/BubbleTrail.vue'
 import MagneticLink from '@/components/home/MagneticLink.vue'
 import ServiceFlipCard from '@/components/home/ServiceFlipCard.vue'
 import { HEADLINE_WORDS, headlineIndex } from '@/utils/headline'

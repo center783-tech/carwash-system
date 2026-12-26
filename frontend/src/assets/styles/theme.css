@@ -24,8 +24,13 @@
   --surface: #ffffff;
   --on-primary: #ffffff;
   --field-border: #778a92;
-  --menu-bar-bg: var(--ink);
-  --menu-bar-text: #ffffff;
+  /* 會員電腦版上方選單：淡色底，選中（含滑鼠移上去打開的那一顆）是品牌青綠底白字 */
+  --menu-bar-bg: #dcebed;
+  --menu-bar-text: var(--ink);
+  --menu-bar-on-bg: var(--brand-fill);
+  --menu-bar-on-text: var(--on-brand);
+  --menu-bar-focus: var(--rinse-deep);
+  --menu-bar-focus-offset: 1px; /* 框畫在按鈕外的淡色底上，選中的青綠按鈕聚焦時也看得到 */
 
   /* 後台畫面用的顏色（值與淺色外觀相同） */
   --surface-muted: #f3f4f5;
@@ -77,7 +82,7 @@
   --toggle-edge: #5f8d96;
   --toggle-sun: #b7791f;
   --toggle-moon: #fdf3c8;
-  --toast-border: transparent;
+  --toast-border: #778a92;
   --toggle-focus: #1c7c8c;
 
   /* 班表 */
@@ -110,13 +115,13 @@
 
   color-scheme: light;
 
-  /* 角落通知（深底） */
-  --toast-bg: var(--ink);
-  --toast-text: #ffffff;
-  --toast-success: #5fc992;
-  --toast-error: #ff9a8f;
-  --toast-warning: var(--wax);
-  --toast-info: #7fd0de;
+  /* 角落通知（白底；邊框是 --toast-border）。狀態色用在圖示底與倒數線，圖示的字是 --toast-bg */
+  --toast-bg: #ffffff;
+  --toast-text: #14202b;
+  --toast-success: #26784a;
+  --toast-error: #b53a30;
+  --toast-warning: #a16207;
+  --toast-info: #2b62b5;
 }
 
 /* ---------- 基礎排版 ---------- */
@@ -322,6 +327,10 @@ html.dark {
   --field-border: #688291;
   --menu-bar-bg: #0b141c;
   --menu-bar-text: #e8eff2;
+  --menu-bar-on-bg: var(--tab-on);
+  --menu-bar-on-text: var(--menu-bar-text);
+  --menu-bar-focus: var(--menu-bar-text);
+  --menu-bar-focus-offset: -3px;
   --chrome-bg: #0b141c;
   --chrome-text: #e8eff2;
   --panel-dark-bg: #223444;
@@ -363,6 +372,7 @@ html.dark {
   --toast-text: #f0f5f7;
   --toast-success: #6be0a3;
   --toast-error: #ffa399;
+  --toast-warning: var(--wax);
   --toast-info: #7fd0de;
   --closed-bg: #26333f;
   --off-text: #a3b1ba;
