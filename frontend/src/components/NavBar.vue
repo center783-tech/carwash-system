@@ -1,8 +1,9 @@
 <template>
   <header ref="navEl" class="nav" :class="{ 'nav--member': authStore.isLoggedIn, 'nav--home': route.name === 'Home', 'nav--solid': header.solid, 'nav--small': header.small, 'nav--hidden': header.hidden }">
-    <router-link to="/" class="nav__brand">洗享快</router-link>
-
-    <BranchSelect compact :locked="authStore.isLoggedIn" reload class="nav__branch" />
+    <div class="nav__lead">
+      <router-link to="/" class="nav__brand">洗享快</router-link>
+      <BranchSelect compact :locked="authStore.isLoggedIn" reload class="nav__branch" />
+    </div>
 
     <div class="nav__spacer" />
 
@@ -195,6 +196,11 @@ html:active-view-transition .nav {
 
 .nav__spacer {
   flex: 1;
+}
+
+/* 手機與平板：這一層不存在，店名和分店照原本的方式排 */
+.nav__lead {
+  display: contents;
 }
 
 .nav__user {
@@ -394,6 +400,48 @@ html:active-view-transition .nav {
   .nav--member .nav__branch {
     width: auto;
   }
+  /* 分店名和「洗享快」的字底切齊，不是上下置中 */
+  .nav__lead {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: inherit;
+  }
+  .nav {
+    --brand-text: 22px;
+  }
+  .nav--small {
+    --brand-text: 19px;
+  }
+  .nav__brand {
+    line-height: 1.4;
+  }
+  /* 字的底緣在基線下方約 0.11 個字高，字級不同時光對齊基線會差 1～2px，用 top 補上；
+     上下負邊距讓下拉框的高度不影響「洗享快」的位置 */
+  .nav__branch {
+    --branch-text: 16px;
+    position: relative;
+    top: calc((var(--brand-text) - var(--branch-text)) * 0.11);
+    margin-block: -20px;
+    font-size: var(--branch-text);
+    line-height: 1.4;
+  }
+  .nav:not(.nav--member) .nav__branch {
+    --branch-text: 14px;
+  }
+  .nav__branch :deep(.el-select__wrapper) {
+    min-height: 40px;
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .nav__branch :deep(.el-select) {
+    display: block;
+  }
+  /* 顯示的分店名原本是絕對定位，不會被當成基線；放回一般排列才能和「洗享快」對齊 */
+  .nav__branch :deep(.el-select__placeholder) {
+    position: static;
+    transform: none;
+  }
 }
 /* 其他頁在較窄的電腦畫面，右邊扣掉捲軸只剩 9px，按鈕不能往外推超過這個寬度，否則整頁會多出橫向捲動 */
 @media (min-width: 901px) and (max-width: 1160px) {
@@ -410,28 +458,31 @@ html:active-view-transition .nav {
     --nav-text: calc(17px + var(--grow) * 9 / 339); /* 17 → 26 */
     --nav-hit: calc(44px + var(--grow) * 6 / 339); /* 按鈕高度 44 → 50 */
   }
-  .nav__brand {
-    font-size: var(--nav-brand);
-    line-height: 1.4;
+  .nav {
+    --brand-text: var(--nav-brand);
   }
-  .nav--small .nav__brand {
-    font-size: calc(var(--nav-brand) * 0.875);
+  .nav.nav--small {
+    --brand-text: calc(var(--nav-brand) * 0.875);
+  }
+  .nav .nav__brand {
+    font-size: var(--brand-text);
   }
   .nav__btn,
   .nav__user,
-  .nav__branch,
-  .nav__branch :deep(.el-select__wrapper),
   .nav__member-menu :deep(.mm__tab) {
     font-size: var(--nav-text);
     line-height: 1.4;
   }
-  .nav__btn,
-  .nav__branch :deep(.el-select__wrapper),
-  .nav__member-menu :deep(.mm__tab) {
-    min-height: var(--nav-hit);
+  /* 分店名：會員 16 → 20、訪客的下拉 14 → 20，起點和窄畫面相同才不會跳 */
+  .nav--member .nav__branch {
+    --branch-text: calc(16px + var(--grow) * 4 / 339);
   }
   .nav:not(.nav--member) .nav__branch {
-    width: calc(150px + var(--grow) * 60 / 339);
+    --branch-text: calc(14px + var(--grow) * 6 / 339);
+  }
+  .nav__btn,
+  .nav__member-menu :deep(.mm__tab) {
+    min-height: var(--nav-hit);
   }
 }
 /* 首頁留白比其他頁多，較窄的電腦畫面把間距收一點，帳號才不會被擠掉 */
