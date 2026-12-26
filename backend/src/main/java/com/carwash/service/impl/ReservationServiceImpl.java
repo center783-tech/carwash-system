@@ -195,10 +195,8 @@ public class ReservationServiceImpl implements ReservationService {
                 .remark(remark)
                 .build();
 
-        Reservation saved = reservationRepository.save(reservation);
-
-        mailNotifier.reservationCreated(saved);
-        return saved;
+        // 剛建立還是待確認，不寄信；變成已確認時才寄（見 ReservationMailNotifier.reservationConfirmed）
+        return reservationRepository.save(reservation);
     }
 
     private static String statusText(ReservationStatus status) {
@@ -238,7 +236,7 @@ public class ReservationServiceImpl implements ReservationService {
         reservation.setStatus(ReservationStatus.CONFIRMED);
         Reservation saved = reservationRepository.save(reservation);
         if (wasPending) {
-            mailNotifier.reservationConfirmed(saved);
+            mailNotifier.reservationConfirmed(saved, saved.getPayments());
         }
         return saved;
     }

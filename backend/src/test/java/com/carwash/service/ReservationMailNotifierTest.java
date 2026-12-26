@@ -63,39 +63,50 @@ class ReservationMailNotifierTest {
                 .build();
     }
 
-    @Test
-    void reservationCreated_sendsDetails() {
-        notifier.reservationCreated(reservation("a@example.test"));
-
-        ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
+    private String confirmedMail(Reservation r, Payment... payments) {
+        notifier.reservationConfirmed(r, List.of(payments));
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(mailService, timeout(2000)).sendEmail(eq("a@example.test"), subject.capture(), body.capture());
-        assertThat(subject.getValue()).contains("預約成功");
-        assertThat(body.getValue())
-                .contains("王小明 您好")
-                .contains("預約編號：42")
-                .contains("2026/11/12（週四）")
-                .contains("10:00 ~ 11:30")
-                .contains("ABC-1234")
-                .contains("精緻洗車、打蠟")
-                .contains("NT$800")
-                .contains("待確認")
-                .contains("https://example.test/carwash/reservations");
+        verify(mailService, timeout(2000)).sendEmail(eq("a@example.test"), eq("【洗車預約系統】預約已確認"), body.capture());
+        return body.getValue();
+    }
+
+    /** 客人只會收到這一封，內容要獨立看得懂；線上付款是自動確認，不能寫「店家已確認」 */
+    @Test
+    void confirmed_paidOnline_fullText() {
+        assertThat(confirmedMail(reservation("a@example.test"), payment(PaymentStatus.FAILED, "800"), payment(PaymentStatus.PAID, "800.00")))
+                .isEqualTo("""
+                        王小明 您好，
+
+                        您的洗車預約已確認，以下是預約內容：
+
+                        預約編號：42
+                        預約日期：2026/11/12（週四）
+                        預約時段：10:00 ~ 11:30
+                        車牌號碼：ABC-1234
+                        服務項目：精緻洗車、打蠟
+                        停車區：A 區
+                        金額：NT$800
+
+                        目前狀態：已確認
+                        付款狀態：已付款 NT$800
+
+                        請於預約時間準時到店。如需取消，請在預約開始 2 小時前登入網站操作；之後無法自行取消，請聯絡店家。
+
+                        查看我的預約：https://example.test/carwash/reservations
+
+                        此信件由系統自動寄出，請勿直接回覆。""");
     }
 
     @Test
-    void reservationConfirmed_sendsConfirmedMail() {
-        notifier.reservationConfirmed(reservation("a@example.test"));
-
-        ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
-        verify(mailService, timeout(2000)).sendEmail(eq("a@example.test"), subject.capture(), anyString());
-        assertThat(subject.getValue()).contains("預約已確認");
+    void confirmed_notPaid_doesNotMentionPayment() {
+        assertThat(confirmedMail(reservation("a@example.test"), payment(PaymentStatus.UNPAID, "800")))
+                .contains("目前狀態：已確認").contains("2 小時前").doesNotContain("付款").doesNotContain("店家已確認");
     }
 
     @Test
     void memberWithoutEmail_doesNotSend() throws InterruptedException {
-        notifier.reservationCreated(reservation(null));
-        notifier.reservationCreated(reservation(" "));
+        notifier.reservationConfirmed(reservation(null), List.of());
+        notifier.reservationConfirmed(reservation(" "), List.of());
         Thread.sleep(200);
         verifyNoInteractions(mailService);
     }
@@ -103,7 +114,7 @@ class ReservationMailNotifierTest {
     @Test
     void insideTransaction_sendsOnlyAfterCommit() {
         TransactionSynchronizationManager.initSynchronization();
-        notifier.reservationCreated(reservation("a@example.test"));
+        notifier.reservationConfirmed(reservation("a@example.test"), List.of());
 
         verify(mailService, after(200).never()).sendEmail(anyString(), anyString(), anyString());
         List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
@@ -114,8 +125,8 @@ class ReservationMailNotifierTest {
     @Test
     void mailFailure_doesNotThrow() {
         doThrow(new RuntimeException("smtp down")).when(mailService).sendEmail(anyString(), anyString(), anyString());
-        notifier.reservationCreated(reservation("a@example.test"));
-        notifier.reservationConfirmed(reservation("a@example.test"));
+        notifier.reservationConfirmed(reservation("a@example.test"), List.of());
+        notifier.reservationCancelled(reservation("a@example.test"), CancelReason.STORE, List.of());
         // 第一封失敗不影響第二封
         verify(mailService, timeout(2000).times(2)).sendEmail(anyString(), anyString(), anyString());
     }

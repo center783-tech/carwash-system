@@ -92,7 +92,7 @@ class ReservationServiceImplTest {
         assertThat(result.getStatus()).isEqualTo(ReservationStatus.PENDING);
         assertThat(result.getEmployee()).isNull();
         assertThat(result.getTimeSlotEnd()).isEqualTo(LocalTime.of(10, 30));
-        verify(mailNotifier).reservationCreated(result);
+        verifyNoInteractions(mailNotifier); // 待確認時不寄信
     }
 
     @Test
@@ -104,7 +104,7 @@ class ReservationServiceImplTest {
         reservationService.confirm(5L, null);
 
         assertThat(r.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
-        verify(mailNotifier).reservationConfirmed(r);
+        verify(mailNotifier).reservationConfirmed(r, r.getPayments());
     }
 
     @Test
@@ -114,8 +114,11 @@ class ReservationServiceImplTest {
         when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
 
         reservationService.confirm(5L, null);
+        when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
+        reservationService.confirm(5L, 1L); // 已確認後改派員工
 
-        verify(mailNotifier, never()).reservationConfirmed(any());
+        assertThat(r.getEmployee()).isEqualTo(employee);
+        verifyNoInteractions(mailNotifier);
     }
 
     @Test

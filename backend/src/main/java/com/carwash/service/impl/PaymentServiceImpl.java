@@ -72,7 +72,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (reservation.getStatus() == ReservationStatus.PENDING) {
             reservation.setStatus(ReservationStatus.CONFIRMED);
             reservationRepository.save(reservation);
-            mailNotifier.reservationConfirmed(reservation);
+            mailNotifier.reservationConfirmed(reservation, List.of(payment));
         }
         return paymentRepository.save(payment);
     }
@@ -101,7 +101,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (reservation.getStatus() == ReservationStatus.PENDING) {
             reservation.setStatus(ReservationStatus.CONFIRMED);
             reservationRepository.save(reservation);
-            mailNotifier.reservationConfirmed(reservation);
+            mailNotifier.reservationConfirmed(reservation, List.of(payment));
         }
 
         return paymentRepository.save(payment);
