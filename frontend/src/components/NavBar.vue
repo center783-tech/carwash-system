@@ -16,7 +16,7 @@
       </svg>
       <span class="nav__logout-text">登出</span>
     </button>
-    <button v-else type="button" class="nav__login" @click="go('/login')">立即登入</button>
+    <button v-else type="button" class="nav__login" @click="go('/login')"><span class="nav__login-lead">立即</span>登入</button>
     <ThemeToggle />
     <button type="button" class="nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
       <span class="nav__menu-icon" />
@@ -140,6 +140,23 @@ function handleLogout() {
   text-decoration: none;
   letter-spacing: 0.02em;
 }
+/* 空間不夠時只縮短分店名與帳號（加刪節號），標誌和按鈕不縮、不折行 */
+.nav__brand,
+.nav__login,
+.nav__logout,
+.nav__menu-btn {
+  flex: none;
+  white-space: nowrap;
+}
+.nav__branch {
+  flex: 0 1 150px;
+  min-width: 0;
+}
+.nav__branch :deep(.branch-select__name) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .nav__spacer {
   flex: 1;
@@ -148,6 +165,7 @@ function handleLogout() {
 .nav__user {
   color: var(--ink);
   font-weight: 500;
+  min-width: 0;
   max-width: 40vw;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -340,11 +358,16 @@ function handleLogout() {
 
 /* 電腦版登入後用上方選單，取代右邊的抽屜按鈕；窄螢幕維持原本的手機選單 */
 @media (min-width: 901px) {
-  /* 電腦版每一頁的導覽列位置都一樣（不跟各頁內容寬度對齊），換頁時選單才不會跳 */
+  /* 首頁以外，電腦版每一頁的導覽列位置都一樣（不跟各頁內容寬度對齊），換頁時選單才不會跳 */
   /* 用視窗寬度算，有沒有捲軸都一樣；右邊扣掉捲軸寬（100vw - 100%），按鈕才不會左右移 */
   .nav {
     padding-left: max(24px, calc((100vw - 1100px) / 2));
     padding-right: calc(max(24px, (100vw - 1100px) / 2) - (100vw - 100%));
+  }
+  /* 首頁內容是滿版、左右各留 8vw（Home.vue 的 .hero、.section），導覽列跟著對齊 */
+  .nav--home {
+    padding-left: 8vw;
+    padding-right: 8vw;
   }
   .nav__brand,
   .nav__member-menu,
@@ -365,6 +388,18 @@ function handleLogout() {
     margin-left: 8px;
   }
 }
+/* 首頁留白比其他頁多，較窄的電腦畫面把間距收一點，帳號才不會被擠掉 */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .nav--home.nav--member {
+    gap: 10px;
+  }
+  .nav--home .nav__member-menu {
+    margin-left: 0;
+  }
+  .nav--home .nav__member-menu :deep(.mm__tab) {
+    padding: 0 16px;
+  }
+}
 @media (max-width: 900px) {
   .nav__member-menu {
     display: none;
@@ -375,6 +410,10 @@ function handleLogout() {
   .nav {
     gap: 8px;
     padding: 12px var(--nav-right, 16px) 12px var(--nav-left, 16px);
+  }
+  /* 手機的導覽列捲動後高度不變，不用補高度，補了內容反而會往下跳 */
+  .nav--small {
+    margin-bottom: 0;
   }
   /* 手機不放登出按鈕（空間讓給使用者名稱），改從選單登出 */
   .nav__logout {
@@ -392,6 +431,43 @@ function handleLogout() {
   }
   .nav__login {
     padding: 0 14px;
+  }
+  .nav__login-lead {
+    display: none;
+  }
+  /* 會員的分店欄只佔名稱需要的寬度；不夠時先縮分店名（至少留一個字加刪節號），再縮帳號 */
+  .nav--member .nav__branch {
+    flex: 0 1000 auto;
+    width: auto;
+    min-width: 2.5em;
+  }
+}
+
+/* 訪客的分店要能切換：間距與內距收一點，下拉裡的分店名才看得到 */
+@media (max-width: 480px) {
+  .nav:not(.nav--member) {
+    gap: 4px;
+  }
+  /* 彈性空格本身也會多佔一個間距，改由分店欄往右推 */
+  .nav:not(.nav--member) .nav__spacer {
+    display: none;
+  }
+  .nav:not(.nav--member) .nav__branch {
+    margin-left: auto;
+  }
+  .nav:not(.nav--member) .nav__login {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  /* 開關的軌道是 48px，只收掉外框左右的留白 */
+  .nav:not(.nav--member) > .tt {
+    width: 48px;
+  }
+  .nav__branch :deep(.el-select__wrapper) {
+    gap: 4px;
+    padding-left: 6px;
+    padding-right: 6px;
+    font-size: 13px;
   }
 }
 
