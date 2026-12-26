@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextHeaderState } from './useSmartHeader'
+import { isSolid, nextHeaderState } from './useSmartHeader'
 
 const at = (last, hidden = false) => ({ last, hidden, small: false })
 
@@ -18,5 +18,10 @@ describe('首頁導覽列捲動', () => {
   it('選單開著、滑鼠或焦點在導覽列上時不收起', () => {
     expect(nextHeaderState(at(300), 600, true).hidden).toBe(false)
     expect(nextHeaderState(at(600, true), 601, true).hidden).toBe(false)
+  })
+
+  it('只有在最頂端才透明，拉過頭或極小的捲動不算離開', () => {
+    expect([-30, 0, 8].map(isSolid)).toEqual([false, false, false])
+    expect([9, 60, 900].map(isSolid)).toEqual([true, true, true])
   })
 })

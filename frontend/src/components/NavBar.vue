@@ -1,24 +1,18 @@
 <template>
-  <header ref="navEl" class="nav" :class="{ 'nav--member': authStore.isLoggedIn, 'nav--home': route.name === 'Home', 'nav--small': header.small, 'nav--hidden': header.hidden }">
-    <router-link to="/" class="nav__brand">洗享快</router-link>
-
-    <MemberMenu v-if="authStore.isLoggedIn" :coupon-count="unusedCoupons" class="nav__member-menu" />
+  <header ref="navEl" class="nav" :class="{ 'nav--member': authStore.isLoggedIn, 'nav--home': route.name === 'Home', 'nav--solid': header.solid, 'nav--small': header.small, 'nav--hidden': header.hidden }">
+    <div class="nav__lead">
+      <router-link to="/" class="nav__brand">洗享快</router-link>
+      <BranchSelect compact :locked="authStore.isLoggedIn" reload class="nav__branch" />
+    </div>
 
     <div class="nav__spacer" />
 
-    <BranchSelect compact :locked="authStore.isLoggedIn" reload class="nav__branch" />
+    <MemberMenu v-if="authStore.isLoggedIn" :coupon-count="unusedCoupons" class="nav__member-menu" />
     <span v-if="authStore.isLoggedIn" class="nav__user">{{ authStore.username }}</span>
-    <button v-if="authStore.isLoggedIn" type="button" class="nav__logout" @click="handleLogout">
-      <svg class="nav__logout-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-        <path d="M16 17l5-5-5-5" />
-        <path d="M21 12H9" />
-      </svg>
-      <span class="nav__logout-text">登出</span>
-    </button>
-    <button v-else type="button" class="nav__login" @click="go('/login')"><span class="nav__login-lead">立即</span>登入</button>
-    <ThemeToggle />
-    <button type="button" class="nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
+    <ThemeToggle class="nav__theme" />
+    <button v-if="authStore.isLoggedIn" type="button" class="nav__btn nav-wash nav__logout" @click="handleLogout">登出</button>
+    <button v-else type="button" class="nav__btn nav-wash nav__login" @click="go('/login')"><span class="nav__login-lead">立即</span>登入</button>
+    <button type="button" class="nav__btn nav-wash nav__menu-btn" aria-label="開啟選單" @click="menuOpen = true">
       <span class="nav__menu-icon" />
     </button>
 
@@ -97,27 +91,51 @@ function handleLogout() {
 </script>
 
 <style scoped>
+/* 最頂端沒有底色，離開最頂端（nav--solid）才有。字色、滑過的底色都由下面的變數決定，選單與開關跟著用 */
 .nav {
+  --nav-hover: rgba(20, 96, 110, 0.12);
+  --nav-hover-flat: #dbe7e9;
+  /* 開關：透明底、細框，球與月亮和字同色（只改導覽列裡的，後台與登入頁不受影響） */
+  --toggle-track: transparent;
+  --toggle-edge: currentColor;
+  --toggle-sun: currentColor;
+  --toggle-moon: currentColor;
+  --toggle-focus: currentColor;
+
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 16px var(--nav-right, 40px) 16px var(--nav-left, 40px);
-  background: var(--paper);
-  border-bottom: 1px solid var(--paper-dim);
+  color: var(--ink);
+  background-color: transparent;
   position: sticky;
   top: 0;
   z-index: 100;
+  transition: transform 0.35s, padding-top 0.3s, padding-bottom 0.3s, color 0.25s, background-color 0.25s, box-shadow 0.25s;
 }
-
-/* 首頁往下捲：縮小（少掉的高度用 margin 補回來，內容才不會跳），再捲就收起 */
-.nav {
-  transition: transform 0.35s, padding-top 0.3s, padding-bottom 0.3s, margin-bottom 0.3s;
+html.dark .nav {
+  --nav-hover: rgba(255, 255, 255, 0.14);
+  --nav-hover-flat: #2b3a47;
 }
+/* 首頁：浮在主圖上，不佔版面高度，主圖才會延伸到後面；縮小時內容也不會跳 */
+.nav--home {
+  position: fixed;
+  left: 0;
+  right: 0;
+}
+html .nav--home:not(.nav--solid) {
+  --nav-hover: rgba(255, 255, 255, 0.2);
+  --nav-hover-flat: #3d5257;
+  color: #fff;
+}
+.nav--solid {
+  background-color: var(--paper);
+  box-shadow: var(--shadow-card);
+}
+/* 首頁往下捲：縮小，再捲就收起 */
 .nav--small {
   padding-top: 8px;
   padding-bottom: 8px;
-  margin-bottom: 16px;
-  box-shadow: var(--shadow-card);
 }
 .nav--small .nav__brand {
   font-size: 19px;
@@ -125,6 +143,10 @@ function handleLogout() {
 /* 只有收起時才加 transform：平常加了會讓裡面的手機選單跟著定位錯掉 */
 .nav--hidden {
   transform: translateY(-100%);
+}
+/* 切換深淺色時有自己的畫圓轉場，導覽列要和頁面同時換色 */
+html:active-view-transition .nav {
+  transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .nav {
@@ -136,15 +158,13 @@ function handleLogout() {
   font-family: var(--font-display);
   font-size: 22px;
   font-weight: 700;
-  color: var(--ink);
+  color: inherit;
   text-decoration: none;
   letter-spacing: 0.02em;
 }
 /* 空間不夠時只縮短分店名與帳號（加刪節號），標誌和按鈕不縮、不折行 */
 .nav__brand,
-.nav__login,
-.nav__logout,
-.nav__menu-btn {
+.nav__btn {
   flex: none;
   white-space: nowrap;
 }
@@ -155,16 +175,36 @@ function handleLogout() {
 .nav__branch :deep(.branch-select__name) {
   display: block;
   overflow: hidden;
+  color: inherit;
   text-overflow: ellipsis;
+}
+/* 訪客的分店下拉：透明底、細框線，字和箭頭跟著導覽列 */
+.nav__branch :deep(.el-select__wrapper) {
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px currentColor inset;
+  color: inherit;
+}
+.nav__branch :deep(.el-select__wrapper.is-focused) {
+  box-shadow: 0 0 0 2px currentColor inset;
+}
+.nav__branch :deep(.el-select__placeholder),
+.nav__branch :deep(.el-select__suffix),
+.nav__branch :deep(.el-select__caret) {
+  color: inherit;
 }
 
 .nav__spacer {
   flex: 1;
 }
 
+/* 手機與平板：這一層不存在，店名和分店照原本的方式排 */
+.nav__lead {
+  display: contents;
+}
+
 .nav__user {
-  color: var(--ink);
-  font-weight: 500;
+  font-weight: 400;
   min-width: 0;
   max-width: 40vw;
   overflow: hidden;
@@ -172,65 +212,12 @@ function handleLogout() {
   white-space: nowrap;
 }
 
-.nav__logout {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 18px;
-  font: inherit;
-  font-size: 15px;
-  letter-spacing: 0.04em;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-.nav__logout-icon {
-  transition: transform 0.2s ease;
-}
-.nav__logout:hover {
-  color: var(--paper);
-  background: var(--ink);
-  border-color: var(--ink);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--ink) 22%, transparent);
-}
-.nav__logout:hover .nav__logout-icon {
-  transform: translateX(2px);
-}
-.nav__logout:focus-visible {
-  outline: 2px solid var(--rinse-deep);
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .nav__logout,
-  .nav__logout-icon {
-    transition: none;
-  }
+.nav__theme {
+  color: inherit;
 }
 
-/* 未登入時的主要動作，用品牌色實心按鈕跟「選單」區隔 */
-.nav__login {
-  min-height: 44px;
-  padding: 0 18px;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  color: #fff;
-  background: var(--brand-fill);
-  border: 1px solid var(--brand-fill);
-  border-radius: 999px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.nav__login:hover {
-  filter: brightness(1.08);
-}
-
-.nav__menu-btn {
+/* 登出、登入、手機選單：平常只有字，滑過或鍵盤聚焦才有模糊底（.nav-wash） */
+.nav__btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -239,11 +226,34 @@ function handleLogout() {
   padding: 0 14px;
   font: inherit;
   font-size: 15px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--paper-dim);
-  border-radius: 999px;
+  font-weight: 400;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   cursor: pointer;
+}
+/* 按鈕沒有框，最右邊那顆的字要對齊頁面內容，不是對齊看不見的按鈕邊 */
+.nav__btn:last-of-type {
+  margin-right: -14px;
+}
+.nav__branch :deep(.el-select__wrapper:hover),
+.nav__branch :deep(.el-select__wrapper.is-focused) {
+  background-color: var(--nav-hover);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.nav__btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+/* 不支援模糊的瀏覽器改用實色，字才不會和照片混在一起 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nav,
+  html.dark .nav,
+  html .nav--home:not(.nav--solid) {
+    --nav-hover: var(--nav-hover-flat);
+  }
 }
 
 /* 三條線的選單圖示 */
@@ -273,6 +283,7 @@ function handleLogout() {
 }
 
 .menu {
+  color: var(--ink); /* 抽屜在 header 裡，不能跟著主圖上的白字 */
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -371,8 +382,7 @@ function handleLogout() {
   }
   .nav__brand,
   .nav__member-menu,
-  .nav__branch,
-  .nav__login {
+  .nav__branch {
     flex: none;
     white-space: nowrap;
   }
@@ -384,8 +394,95 @@ function handleLogout() {
   .nav--member .nav__menu-btn {
     display: none;
   }
-  .nav__member-menu {
-    margin-left: 8px;
+  .nav__logout {
+    margin-right: -14px;
+  }
+  .nav--member .nav__branch {
+    width: auto;
+  }
+  /* 分店名和「洗享快」的字底切齊，不是上下置中 */
+  .nav__lead {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: inherit;
+  }
+  .nav {
+    --brand-text: 22px;
+  }
+  .nav--small {
+    --brand-text: 19px;
+  }
+  .nav__brand {
+    line-height: 1.4;
+  }
+  /* 字的底緣在基線下方約 0.11 個字高，字級不同時光對齊基線會差 1～2px，用 top 補上；
+     上下負邊距讓下拉框的高度不影響「洗享快」的位置 */
+  .nav__branch {
+    --branch-text: 16px;
+    position: relative;
+    top: calc((var(--brand-text) - var(--branch-text)) * 0.11);
+    margin-block: -20px;
+    font-size: var(--branch-text);
+    line-height: 1.4;
+  }
+  .nav:not(.nav--member) .nav__branch {
+    --branch-text: 14px;
+  }
+  .nav__branch :deep(.el-select__wrapper) {
+    min-height: 40px;
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .nav__branch :deep(.el-select) {
+    display: block;
+  }
+  /* 顯示的分店名原本是絕對定位，不會被當成基線；放回一般排列才能和「洗享快」對齊 */
+  .nav__branch :deep(.el-select__placeholder) {
+    position: static;
+    transform: none;
+  }
+}
+/* 其他頁在較窄的電腦畫面，右邊扣掉捲軸只剩 9px，按鈕不能往外推超過這個寬度，否則整頁會多出橫向捲動 */
+@media (min-width: 901px) and (max-width: 1160px) {
+  .nav:not(.nav--home) .nav__btn:last-of-type,
+  .nav:not(.nav--home) .nav__logout {
+    margin-right: -8px;
+  }
+}
+/* 電腦畫面的字級：1101px 起隨視窗放大，1440px 以上固定在最大；1100px 以下和手機維持原字級，才不會折行 */
+@media (min-width: 1101px) {
+  .nav {
+    --grow: clamp(0px, 100vw - 1101px, 339px);
+    --nav-brand: calc(24px + var(--grow) * 12 / 339); /* 24 → 36 */
+    --nav-text: calc(17px + var(--grow) * 9 / 339); /* 17 → 26 */
+    --nav-hit: calc(44px + var(--grow) * 6 / 339); /* 按鈕高度 44 → 50 */
+  }
+  .nav {
+    --brand-text: var(--nav-brand);
+  }
+  .nav.nav--small {
+    --brand-text: calc(var(--nav-brand) * 0.875);
+  }
+  .nav .nav__brand {
+    font-size: var(--brand-text);
+  }
+  .nav__btn,
+  .nav__user,
+  .nav__member-menu :deep(.mm__tab) {
+    font-size: var(--nav-text);
+    line-height: 1.4;
+  }
+  /* 分店名：會員 16 → 20、訪客的下拉 14 → 20，起點和窄畫面相同才不會跳 */
+  .nav--member .nav__branch {
+    --branch-text: calc(16px + var(--grow) * 4 / 339);
+  }
+  .nav:not(.nav--member) .nav__branch {
+    --branch-text: calc(14px + var(--grow) * 6 / 339);
+  }
+  .nav__btn,
+  .nav__member-menu :deep(.mm__tab) {
+    min-height: var(--nav-hit);
   }
 }
 /* 首頁留白比其他頁多，較窄的電腦畫面把間距收一點，帳號才不會被擠掉 */
@@ -393,11 +490,8 @@ function handleLogout() {
   .nav--home.nav--member {
     gap: 10px;
   }
-  .nav--home .nav__member-menu {
-    margin-left: 0;
-  }
   .nav--home .nav__member-menu :deep(.mm__tab) {
-    padding: 0 16px;
+    padding: 0 14px;
   }
 }
 @media (max-width: 900px) {
@@ -410,10 +504,6 @@ function handleLogout() {
   .nav {
     gap: 8px;
     padding: 12px var(--nav-right, 16px) 12px var(--nav-left, 16px);
-  }
-  /* 手機的導覽列捲動後高度不變，不用補高度，補了內容反而會往下跳 */
-  .nav--small {
-    margin-bottom: 0;
   }
   /* 手機不放登出按鈕（空間讓給使用者名稱），改從選單登出 */
   .nav__logout {
@@ -428,9 +518,6 @@ function handleLogout() {
     min-width: 0;
     max-width: 28vw;
     font-size: 14px;
-  }
-  .nav__login {
-    padding: 0 14px;
   }
   .nav__login-lead {
     display: none;
@@ -484,6 +571,40 @@ function handleLogout() {
   }
   .nav__menu-btn {
     padding: 0;
+  }
+  .nav__btn:last-of-type {
+    margin-right: -8px;
+  }
+}
+</style>
+
+<!-- 選單按鈕（MemberMenu）和登出、登入共用，所以不加 scoped -->
+<style>
+/* 模糊底由上往下蓋滿按鈕，離開時往上收 */
+.nav-wash {
+  position: relative;
+  z-index: 0;
+}
+.nav-wash::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--nav-hover);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  clip-path: inset(0 0 100% 0);
+  transition: clip-path 0.18s ease-in;
+}
+.nav-wash:hover::before,
+.nav-wash:focus-visible::before,
+.nav-wash--on::before {
+  clip-path: inset(0);
+  transition: clip-path 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-wash.nav-wash::before {
+    transition: none;
   }
 }
 </style>

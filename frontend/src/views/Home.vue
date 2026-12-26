@@ -431,6 +431,20 @@ html.dark .home {
     linear-gradient(90deg, rgba(16, 69, 79, 0.88) 0%, rgba(16, 69, 79, 0.62) 45%, rgba(16, 69, 79, 0.2) 100%),
     linear-gradient(0deg, rgba(10, 40, 46, 0.55) 0%, transparent 40%);
 }
+/* 導覽列浮在主圖上（白字、沒有底色），最上面要夠暗 */
+.hero__shade::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 26, 32, 0.78) 0, rgba(8, 26, 32, 0.66) 80px, transparent 220px);
+}
+/* 深色模式整張再暗一點 */
+html.dark .hero__shade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 13, 18, 0.45);
+}
 
 .hero__text {
   position: relative;
